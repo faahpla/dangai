@@ -9,6 +9,7 @@ import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
 import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
+import { CacheDeMovimento } from './movimento'
 import { subirServidor, type Conteudo, type ServidorLigado } from './servidor'
 
 /**
@@ -29,6 +30,8 @@ const configSchema = z.object({ porta: z.number().int().min(1024).max(65535).def
 type ConfigDoClaude = z.infer<typeof configSchema>
 
 let ctxGuardado: ContextoDoModulo | null = null
+/** O movimento dos planos (userData do modulo, nunca a Biblioteca). */
+let movimento: CacheDeMovimento | null = null
 let servidor: ServidorLigado | null = null
 let erroAoSubir: string | null = null
 const pendentes = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
@@ -240,6 +243,31 @@ async function reconhecerPersonagens(args: Record<string, unknown>): Promise<Con
   ]
 }
 
+interface ClipeDaBusca {
+  caminho: string
+  duracao: number
+  [k: string]: unknown
+}
+
+/** A busca da janela + o MOVIMENTO de cada plano (medido aqui, com cache). */
+async function buscarNaBiblioteca(args: Record<string, unknown>): Promise<unknown> {
+  const limite = Math.min(200, Number(args['limite']) || 40)
+  const ordenar = args['ordenar'] === 'movimento'
+  const minMov = typeof args['minMovimento'] === 'number' ? args['minMovimento'] : null
+  const minDur = typeof args['minDuracao'] === 'number' ? args['minDuracao'] : 0
+  const medir = args['movimento'] !== false || ordenar || minMov !== null
+  const filtra = ordenar || minMov !== null || minDur > 0
+  const r = await pedirAJanela<{ total: number; clipes: ClipeDaBusca[] }>('biblioteca', { ...args, ...(filtra ? { ate: 3000 } : {}) }, 180_000)
+  let clipes = r.clipes.filter((c) => c.duracao >= minDur)
+  if (medir && movimento) {
+    const v = await movimento.medir(clipes.map((c) => ({ caminho: c.caminho })))
+    clipes = clipes.map((c, i) => ({ ...c, movimento: v[i] }))
+  }
+  if (minMov !== null) clipes = clipes.filter((c) => typeof c['movimento'] === 'number' && (c['movimento'] as number) >= minMov)
+  if (ordenar) clipes.sort((a, b) => ((b['movimento'] as number | null) ?? -1) - ((a['movimento'] as number | null) ?? -1))
+  return { total: filtra ? clipes.length : r.total, clipes: clipes.slice(0, limite) }
+}
+
 async function chamar(nome: string, args: Record<string, unknown>): Promise<Conteudo[]> {
   switch (nome) {
     case 'estado':
@@ -333,7 +361,7 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
       return [texto(`Desfeito. Restam ${h!.length} passos.`)]
     }
     case 'buscar_na_biblioteca':
-      return [json(await pedirAJanela('biblioteca', args, 180_000))]
+      return [json(await buscarNaBiblioteca(args))]
     case 'presets_de_legenda':
       return [json(await pedirAJanela('legenda', args))]
     case 'buscar_fala': {
@@ -391,6 +419,7 @@ async function ligar(ctx: ContextoDoModulo): Promise<void> {
 }
 
 async function desligar(ctx: ContextoDoModulo): Promise<void> {
+  movimento?.gravar()
   const s = servidor
   servidor = null
   for (const [id, p] of pendentes) {
@@ -418,6 +447,7 @@ export const claude: ModuloDoMain = {
 
   configurar(ctx) {
     ctxGuardado = ctx
+    movimento = CacheDeMovimento.na(ctx.pasta('dados'))
   },
 
   registrarIpc(ctx) {
@@ -442,6 +472,7 @@ export const claude: ModuloDoMain = {
   desligar,
 
   async antesDeSair() {
+    movimento?.gravar()
     if (servidor) await servidor.fechar()
     servidor = null
   },

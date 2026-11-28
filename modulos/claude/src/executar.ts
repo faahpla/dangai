@@ -120,6 +120,8 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
       const anime = normal(String(p.args['anime'] ?? ''))
       const ep = /s(\d+)\s*e(\d+)/i.exec(String(p.args['episodio'] ?? ''))
       const limite = Math.min(200, Number(p.args['limite']) || 40)
+      // O main pede mais (`ate`) quando vai ordenar por movimento: ordena tudo e corta depois.
+      const ate = Math.max(limite, Math.min(3000, Number(p.args['ate']) || 0))
       // "perto": so as cenas daquele trecho do episodio (o minuto que a fala/o roteiro diz).
       const perto = segundosDe(p.args['perto'])
       if (perto !== null && !ep) throw new Error('"perto" precisa do episodio (ex.: episodio "S01E12", perto "14:32").')
@@ -141,7 +143,7 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
       if (perto !== null) achados.sort((a, b) => distancia(a) - distancia(b))
       return {
         total: achados.length,
-        clipes: achados.slice(0, limite).map((c) => ({
+        clipes: achados.slice(0, ate).map((c) => ({
           caminho: c.path,
           anime: c.animeTitle || c.anime,
           episodio: `S${String(c.season).padStart(2, '0')}E${String(c.episode).padStart(2, '0')}`,

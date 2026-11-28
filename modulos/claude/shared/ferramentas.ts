@@ -277,7 +277,11 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
   },
   {
     name: 'buscar_na_biblioteca',
-    description: 'Procura clipes ja cortados na Biblioteca do Dangai (todos os episodios): por texto (anime, personagem, etiqueta), personagem ou episodio (ex.: "S01E07"). favoritas: true = so as cenas que o usuario marcou com a estrela (as preferidas dele: use primeiro quando servirem). Cada clipe diz se e favorita.',
+    description:
+      'Procura clipes ja cortados na Biblioteca do Dangai (todos os episodios): por texto (anime, personagem, etiqueta), personagem ou episodio (ex.: "S01E07"). ' +
+      'favoritas: true = so as cenas que o usuario marcou com a estrela (as preferidas dele: use primeiro quando servirem). Cada clipe diz se e favorita e o MOVIMENTO ' +
+      '(diferenca media entre quadros, a do ranking-animacao.py: > 25 muito animado, < 10 parado). ordenar: "movimento" = os mais animados primeiro ' +
+      '(o ranking do episodio: rode ANTES de escolher o gancho e as cenas de poder; a 1a vez num episodio mede tudo, ~20-40 s, depois fica no cache).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -289,6 +293,10 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
         favoritas: { type: 'boolean', description: 'So as favoritas (a estrela da Biblioteca).' },
         perto: str('Com episodio: so as cenas perto deste momento do episodio ("12:30" ou segundos), da mais perto para a mais longe.'),
         raio: num('Segundos para cada lado do "perto" (padrao 15).'),
+        ordenar: { type: 'string', enum: ['movimento'], description: 'movimento = os mais animados primeiro.' },
+        minMovimento: num('So clipes com movimento >= isto (ex.: 10).'),
+        minDuracao: num('So clipes com pelo menos estes segundos (o ranking usa 0,5).'),
+        movimento: { type: 'boolean', description: 'false = nao medir o movimento (mais rapido).' },
       },
     },
   },
