@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.17.1',
+    itens: [
+      'Thumbnail, divisor "Brilho dentro": o "Brilho fora" agora chega no mesmo nível do "Rasgo com brilho" (o mesmo halo largo, na mesma cor). 100 no Brilho fora = o Rasgo com brilho em 100. Quem usava o Brilho fora baixinho vai ver o halo mais forte: baixe o valor se passar do ponto.',
+    ],
+  },
+  {
     versao: '2.17.0',
     itens: [
       'Marca d’água por canal: em Configurações → Marca d’água, cadastre o PNG de cada canal (do tamanho do vídeo, com a marca já no lugar), o modo (Overlay, Normal, Luz suave...) e a força.',
