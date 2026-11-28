@@ -3,7 +3,7 @@ import sharp, { type OverlayOptions } from 'sharp'
 import { ffmpegPath } from '../../../electron/services/ffmpeg-path'
 import { amostrarCamera } from '../../../shared/camera'
 import type { CameraFrame } from '../../../shared/contract'
-import { bezierNoTempo, curvaNoTempo } from '../../../shared/transform'
+import { ritmoDaCena as ritmo } from '../shared/dividir'
 
 /**
  * [claude] O QUE O CLAUDE VE: folhas JPEG com o recorte 9:16 como o Dangai
@@ -64,27 +64,57 @@ export async function aspectoDe(caminho: string): Promise<number | null> {
 }
 
 /**
- * Um quadro no recorte 9:16: `cx` = centro da janela em fracao da largura,
- * `zoom` = quanto amplia dentro da janela. Preto se o ffmpeg nao achou o quadro.
+ * Um quadro no recorte do video: `cx` = centro da janela em fracao da largura,
+ * `zoom` = quanto amplia dentro da janela. `aspecto` = o da janela (9:16 na tela
+ * cheia, 9:8 em cada metade do grid). Preto se o ffmpeg nao achou o quadro.
  */
-async function quadro(caminho: string, t: number, cx: number, zoom: number, ox = 0.5, oy = 0.5): Promise<Buffer> {
+async function quadro(caminho: string, t: number, cx: number, zoom: number, ox = 0.5, oy = 0.5, aspecto = 9 / 16, larg = LARG, alt = ALT): Promise<Buffer> {
   const z = Math.max(1, zoom)
+  const a = aspecto.toFixed(5)
   const filtro =
-    `scale=-2:540,crop=w='trunc(ih*9/16/2)*2':h=ih:x='max(0,min(iw-ih*9/16,${cx.toFixed(4)}*iw-ih*9/32))':y=0,` +
-    `crop=w='trunc(iw/${z.toFixed(4)}/2)*2':h='trunc(ih/${z.toFixed(4)}/2)*2':x='(iw-ow)*${ox.toFixed(3)}':y='(ih-oh)*${oy.toFixed(3)}',scale=${LARG}:${ALT}`
+    `scale=-2:540,crop=w='trunc(min(iw,ih*${a})/2)*2':h=ih:x='max(0,min(iw-ow,${cx.toFixed(4)}*iw-ow/2))':y=0,` +
+    `crop=w='trunc(iw/${z.toFixed(4)}/2)*2':h='trunc(ih/${z.toFixed(4)}/2)*2':x='(iw-ow)*${ox.toFixed(3)}':y='(ih-oh)*${oy.toFixed(3)}',scale=${larg}:${alt}`
   for (let k = 0; k < 4; k++) {
     const ss = Math.max(0, t - 0.15 * k)
     const r = await rodar(['-v', 'error', '-ss', ss.toFixed(3), '-i', caminho, '-frames:v', '1', '-vf', filtro, '-f', 'image2pipe', '-vcodec', 'png', '-'])
     if (r.saida.length > 0) return r.saida
   }
-  return sharp({ create: { width: LARG, height: ALT, channels: 3, background: '#000' } }).png().toBuffer()
+  return sharp({ create: { width: larg, height: alt, channels: 3, background: '#000' } }).png().toBuffer()
+}
+
+/** Uma janela num clipe: onde (cx), quanto amplia e de que ponto. */
+export interface Janela {
+  caminho: string
+  t: number
+  cx: number
+  zoom: number
+  ox?: number
+  oy?: number
+}
+
+/** O GRID: a metade de cima e a de baixo, cada uma 9:8, empilhadas no ladrilho 9:16. */
+async function quadroDoGrid(cima: Janela, baixo: Janela): Promise<Buffer> {
+  const h1 = Math.floor(ALT / 2)
+  const [a, b] = await Promise.all([
+    quadro(cima.caminho, cima.t, cima.cx, cima.zoom, cima.ox, cima.oy, 9 / 8, LARG, h1),
+    quadro(baixo.caminho, baixo.t, baixo.cx, baixo.zoom, baixo.ox, baixo.oy, 9 / 8, LARG, ALT - h1),
+  ])
+  const emenda = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${LARG}" height="1"><rect width="${LARG}" height="1" fill="#ffd400"/></svg>`)
+  return sharp({ create: { width: LARG, height: ALT, channels: 3, background: '#000' } })
+    .composite([
+      { input: a, left: 0, top: 0 },
+      { input: b, left: 0, top: h1 },
+      { input: emenda, left: 0, top: h1 },
+    ])
+    .png()
+    .toBuffer()
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export interface Ladrilho {
-  /** Os quadros, da esquerda para a direita. */
-  quadros: { caminho: string; t: number; cx: number; zoom: number; ox?: number; oy?: number }[]
+  /** Os quadros, da esquerda para a direita. Com `baixo`: o grid (cima e baixo empilhados). */
+  quadros: (Janela & { baixo?: Janela })[]
   rotulo: string
 }
 
@@ -106,7 +136,7 @@ export async function folha(ladrilhos: Ladrilho[], colunas: number): Promise<str
       while (proxima < tarefas.length) {
         const k = proxima++
         const { q } = tarefas[k]!
-        prontos[k] = await quadro(q.caminho, q.t, q.cx, q.zoom, q.ox, q.oy)
+        prontos[k] = q.baixo ? await quadroDoGrid(q, q.baixo) : await quadro(q.caminho, q.t, q.cx, q.zoom, q.ox, q.oy)
       }
     }),
   )
@@ -128,23 +158,23 @@ export async function folha(ladrilhos: Ladrilho[], colunas: number): Promise<str
   return jpg.toString('base64')
 }
 
-/** O ritmo da cena (o grafico) no progresso fr: a bezier desenhada ou o preset, como o render. */
-function ritmo(cena: Record<string, unknown>, fr: number): number {
-  const pontos = cena['curvePoints'] as [number, number, number, number] | null | undefined
-  if (Array.isArray(pontos) && pontos.length === 4) return bezierNoTempo(pontos, fr)
-  const c = cena['curve']
-  return curvaNoTempo(c === 'linear' || c === 'ease-in' || c === 'ease-out' ? c : 'ease-in-out', fr)
-}
+type Caminho = { from?: CameraFrame; to?: CameraFrame; keys?: (CameraFrame & { t: number })[] } | null | undefined
 
 /**
- * O centro e o zoom da janela 9:16 de uma cena no progresso fr (0 = comeco, 1 = fim).
+ * A conta da janela: tela cheia (W1 = 0,316 da largura do 16:9, a janela 9:16) ou
+ * uma metade do grid (W1 = 0,633, a janela 9:8 de 1080x960), no progresso fr.
  * Com CAMERA LIVRE: o caminho inteiro (pontas + chaves do meio, com o ritmo da cena),
  * o x E o y, e a janela presa na borda como o render (24/11: antes so as pontas, sem y).
  */
-export function janelaDaCena(cena: Record<string, unknown>, focoX: number, fr: number): { cx: number; zoom: number; ox: number; oy: number } {
-  const cam = cena['camera'] as { from?: CameraFrame; to?: CameraFrame; keys?: (CameraFrame & { t: number })[] } | null | undefined
-  const fixo = typeof cena['escala'] === 'number' ? Math.max(1, cena['escala']) : 1
-  const o = (cena['escalaOrigem'] as { x?: number; y?: number } | undefined) ?? {}
+function janela(
+  cena: Record<string, unknown>,
+  cam: Caminho,
+  base: { cx: number; efeito: unknown; intensidade: unknown; escala: unknown; origem: unknown; nenhumParado?: boolean },
+  W1: number,
+  fr: number,
+): { cx: number; zoom: number; ox: number; oy: number } {
+  const fixo = typeof base.escala === 'number' ? Math.max(1, base.escala) : 1
+  const o = (base.origem as { x?: number; y?: number } | undefined) ?? {}
   const ox = fixo > 1 ? (o.x ?? 0.5) : 0.5
   const oy = fixo > 1 ? (o.y ?? 0.5) : 0.5
   if (cam?.from && cam.to) {
@@ -152,8 +182,7 @@ export function janelaDaCena(cena: Record<string, unknown>, focoX: number, fr: n
     const z = Math.max(1, c.scale)
     const cx = 0.5 - c.x / 100
     const cy = 0.5 - (c.y ?? 0) / 100
-    // A janela sem zoom (9:16 do 16:9 = 0,316 da largura), presa na fonte; o zoom dentro dela.
-    const W1 = 0.316
+    // A janela sem zoom, presa na fonte; o zoom dentro dela.
     const left1 = Math.min(Math.max(cx - W1 / 2, 0), 1 - W1)
     const W2 = W1 / z
     const left2 = Math.min(Math.max(cx - W2 / 2, left1), left1 + W1 - W2)
@@ -162,10 +191,48 @@ export function janelaDaCena(cena: Record<string, unknown>, focoX: number, fr: n
     const oyCam = 1 - H2 > 1e-6 ? Math.min(Math.max((cy - H2 / 2) / (1 - H2), 0), 1) : 0.5
     return { cx, zoom: z * fixo, ox: fixo > 1 ? ox : oxCam, oy: fixo > 1 ? oy : oyCam }
   }
-  const e = cena['effect']
-  const i = typeof cena['intensity'] === 'number' ? cena['intensity'] : 0.1
-  const zoom = e === 'zoom-in' ? 1 + i * fr : e === 'zoom-out' ? 1 + i * (1 - fr) : 1 + i
-  return { cx: 0.158 + focoX * 0.684, zoom: zoom * fixo, ox, oy }
+  const e = base.efeito
+  const i = typeof base.intensidade === 'number' ? base.intensidade : 0.1
+  const zoom = e === 'zoom-in' ? 1 + i * fr : e === 'zoom-out' ? 1 + i * (1 - fr) : e === 'nenhum' && base.nenhumParado ? 1 : 1 + i
+  return { cx: base.cx, zoom: zoom * fixo, ox, oy }
+}
+
+/** O centro e o zoom da janela 9:16 de uma cena em TELA CHEIA no progresso fr (0 = comeco, 1 = fim). */
+export function janelaDaCena(cena: Record<string, unknown>, focoX: number, fr: number): { cx: number; zoom: number; ox: number; oy: number } {
+  return janela(
+    cena,
+    cena['camera'] as Caminho,
+    { cx: 0.158 + focoX * 0.684, efeito: cena['effect'], intensidade: cena['intensity'], escala: cena['escala'], origem: cena['escalaOrigem'] },
+    0.316,
+    fr,
+  )
+}
+
+/** Largura da janela de uma metade do grid (1080x960, 9:8) no quadro 16:9: 0,633. */
+const W_METADE = 9 / 8 / (16 / 9)
+
+/**
+ * A janela de uma METADE do grid (1080x960: o `cover` com objectPosition do foco,
+ * Scene.tsx > Metade): cx = 0,316 + fx x 0,367 (a conta do grid da skill). A de
+ * baixo tem efeito, intensidade, zoom fixo e camera proprios (null = segue a de cima).
+ */
+export function janelaDaMetade(cena: Record<string, unknown>, focoX: number, fr: number, metade: 'cima' | 'baixo'): { cx: number; zoom: number; ox: number; oy: number } {
+  const b = metade === 'baixo'
+  return janela(
+    cena,
+    (b ? cena['cameraB'] : cena['camera']) as Caminho,
+    {
+      cx: W_METADE / 2 + Math.min(1, Math.max(0, focoX)) * (1 - W_METADE),
+      efeito: b ? (cena['effectB'] ?? cena['effect']) : cena['effect'],
+      intensidade: b ? (cena['intensityB'] ?? cena['intensity']) : cena['intensity'],
+      escala: b ? cena['escalaB'] : cena['escala'],
+      origem: b ? cena['escalaOrigemB'] : cena['escalaOrigem'],
+      // Na metade, "nenhum" e parado de verdade (Metade: scale 1).
+      nenhumParado: true,
+    },
+    W_METADE,
+    fr,
+  )
 }
 
 /**

@@ -7,7 +7,7 @@ import { projectFileSchema, type ProjectFile } from '../../../shared/project-fil
 import { CANAIS_DO_CLAUDE as C, type AcaoDaJanela, type EstadoDoServidor, type RespostaDoClaude } from '../shared/canais'
 import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
-import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, sondar, type Ladrilho } from './imagens'
+import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
 import { subirServidor, type Conteudo, type ServidorLigado } from './servidor'
 
@@ -151,16 +151,33 @@ async function verCenas(arquivo: ArquivoDoProjeto, quais: number[]): Promise<Con
     const foco = typeof img['focusX'] === 'number' ? img['focusX'] : 0.5
     const d = (s['end'] as number) - (s['start'] as number)
     const ss = typeof s['sourceStart'] === 'number' ? s['sourceStart'] : 0
-    const grid = s['imageIndexB'] !== null && s['imageIndexB'] !== undefined ? ' grid' : ''
+    const imgB = typeof s['imageIndexB'] === 'number' ? arquivo.images[s['imageIndexB']] : undefined
+    const grid = imgB ? ' grid' : ''
     // Camera livre: comeco, meio e fim do caminho (o movimento aparece); sem ela, comeco e fim.
-    const livre = Boolean(s['camera'])
+    const livre = Boolean(s['camera']) || Boolean(imgB && s['cameraB'])
     const fracoes = livre ? [0, 0.5, 1] : [0, 1]
+    const instante = (inicio: number, f: number): number => inicio + Math.min(Math.max(0.04, f * d), Math.max(0.05, d - 0.06))
+    // GRID: as duas metades (1080x960 cada), cada uma com a conta dela (28/11: so desenhava a de cima, e com a conta da tela cheia).
+    if (imgB) {
+      const caminhoB = String(imgB['path'] ?? '')
+      const focoB = typeof imgB['focusX'] === 'number' ? imgB['focusX'] : 0.5
+      const ssB = typeof s['sourceStartB'] === 'number' ? s['sourceStartB'] : 0
+      return {
+        quadros: fracoes.map((f) => ({
+          caminho,
+          t: instante(ss, f),
+          ...janelaDaMetade(s, foco, f, 'cima'),
+          baixo: { caminho: caminhoB, t: instante(ssB, f), ...janelaDaMetade(s, focoB, f, 'baixo') },
+        })),
+        rotulo: `#${n} ${(s['start'] as number).toFixed(1)}s${grid}${livre ? ' cam' : ''}`,
+      }
+    }
     return {
-      quadros: fracoes.map((f) => ({ caminho, t: ss + Math.min(Math.max(0.04, f * d), Math.max(0.05, d - 0.06)), ...janelaDaCena(s, foco, f) })),
+      quadros: fracoes.map((f) => ({ caminho, t: instante(ss, f), ...janelaDaCena(s, foco, f) })),
       rotulo: `#${n} ${(s['start'] as number).toFixed(1)}s${grid}${livre ? ' cam' : ''}`,
     }
   })
-  const saida: Conteudo[] = [texto(`Cenas ${numeros.join(', ')}: 1o e ultimo quadro de cada uma, no recorte 9:16 do video.`)]
+  const saida: Conteudo[] = [texto(`Cenas ${numeros.join(', ')}: 1o e ultimo quadro de cada uma, no recorte 9:16 do video (grid: cima e baixo, cada metade 1080x960; linha amarela = a emenda).`)]
   for (let g = 0; g < ladrilhos.length; g += 30) {
     saida.push({ type: 'image', mimeType: 'image/jpeg', data: await folha(ladrilhos.slice(g, g + 30), Math.min(10, ladrilhos.length - g)) })
   }
