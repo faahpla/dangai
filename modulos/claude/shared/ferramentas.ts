@@ -1,5 +1,6 @@
 import { naFolga } from '../../../shared/camera'
 import type { CameraFrame } from '../../../shared/contract'
+import { aplicarSons, type LoteDeSons } from './trilhas'
 /**
  * [claude] AS FERRAMENTAS DO MCP DO DANGAI (17/11) e o que aplica um lote de mudancas.
  *
@@ -30,6 +31,15 @@ export interface DefinicaoDeFerramenta {
   name: string
   description: string
   inputSchema: Record<string, unknown>
+}
+
+const DUCKING: Record<string, unknown> = {
+  description: 'Ducking pela voz: true (6 dB), false/"desligar", ou {abaixoDb, ataqueSec, soltaSec, pausaMinSec}.',
+  anyOf: [
+    { type: 'boolean' },
+    { type: 'string', enum: ['desligar'] },
+    { type: 'object', properties: { abaixoDb: { type: 'number' }, ataqueSec: { type: 'number' }, soltaSec: { type: 'number' }, pausaMinSec: { type: 'number' } } },
+  ],
 }
 
 const num = (description: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ type: 'number', description, ...extra })
@@ -145,16 +155,58 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
         },
         sons: {
           type: 'object',
+          description:
+            'Musica e SFX. Ordem: remover, editar, dividir, adicionar. Musica entra na pancada com inicioSec; SFX longo entra cortado com usarSec + fadeOutSec. ' +
+            'Faixa com dinamica longa (parte baixa e parte alta): dividir em duas com ganhos diferentes.',
           properties: {
             adicionar: {
               type: 'array',
               items: {
                 type: 'object',
-                properties: { arquivo: str('Caminho do som.'), em: num('Instante no video (s).'), ganhoDb: num('Volume em dB (0 = original).'), faixa: num('Faixa de audio (0 = A1). Padrao: a primeira livre a partir da A2.') },
+                properties: {
+                  arquivo: str('Caminho do som.'),
+                  em: num('Instante no video (s).'),
+                  ganhoDb: num('Volume em dB (0 = original).'),
+                  faixa: num('Faixa de audio (0 = A1). Padrao: a primeira livre a partir da A2.'),
+                  inicioSec: num('De que ponto do ARQUIVO comeca (s). Padrao 0.'),
+                  usarSec: num('Quanto toca (s). Padrao: ate o fim do arquivo.'),
+                  fadeInSec: num('Fade de entrada (s).'),
+                  fadeOutSec: num('Fade de saida (s).'),
+                  ducking: DUCKING,
+                },
                 required: ['arquivo', 'em'],
               },
             },
             remover: { type: 'array', items: { type: 'string' }, description: 'ids dos sons (listar_faixas).' },
+            editar: {
+              type: 'array',
+              description: 'Mudar um som que ja esta no projeto (id do listar_faixas).',
+              items: {
+                type: 'object',
+                properties: {
+                  id: str('id do som.'),
+                  arquivo: str('Trocar o arquivo (a musica nova no mesmo lugar).'),
+                  em: num('Mover: instante no video (s).'),
+                  faixa: num('Mover para a faixa (0 = A1).'),
+                  inicioSec: num('De que ponto do arquivo comeca (s).'),
+                  usarSec: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Quanto toca (s); null = ate o fim do arquivo.' },
+                  ganhoDb: num('Volume em dB.'),
+                  fadeInSec: num('Fade de entrada (s).'),
+                  fadeOutSec: num('Fade de saida (s).'),
+                  ducking: DUCKING,
+                },
+                required: ['id'],
+              },
+            },
+            dividir: {
+              type: 'array',
+              description: 'Partir um som em dois no instante "em" do video (a 2a parte continua o arquivo, sem fade no corte), cada parte com o seu ganho.',
+              items: {
+                type: 'object',
+                properties: { id: str('id do som.'), em: num('Instante no video (s).'), ganhoDbAntes: num('Ganho da 1a parte (dB).'), ganhoDbDepois: num('Ganho da 2a parte (dB).') },
+                required: ['id', 'em'],
+              },
+            },
           },
         },
         imagens: {
@@ -367,7 +419,7 @@ export interface MudancaDeCena {
 
 export interface LoteDeMudancas {
   cenas?: MudancaDeCena[]
-  sons?: { adicionar?: { arquivo: string; em: number; ganhoDb?: number; faixa?: number }[]; remover?: string[] }
+  sons?: LoteDeSons
   imagens?: {
     adicionar?: { arquivo: string; em: number; duracao: number; x?: number; y?: number; escala?: number; rotacao?: number }[]
     remover?: string[]
@@ -531,39 +583,8 @@ export function aplicarLote(original: ArquivoDoProjeto, lote: LoteDeMudancas, me
     feito.push(`cena ${m.cena}: ${o.join(', ') || 'nada'}`)
   }
 
-  // Sons.
-  const trilhas = (p.trilhas ??= [])
-  for (const id of lote.sons?.remover ?? []) {
-    const i = trilhas.findIndex((t) => t['id'] === id)
-    if (i < 0) throw new Error(`Nao achei o som "${id}".`)
-    feito.push(`som removido: ${String(trilhas[i]!['fileName'])}`)
-    trilhas.splice(i, 1)
-  }
-  for (const a of lote.sons?.adicionar ?? []) {
-    const dur = medidas.duracao[a.arquivo]
-    if (!(dur && dur > 0)) throw new Error(`Nao consegui medir o som: ${a.arquivo}`)
-    const em = Math.max(0, a.em)
-    const ocupa = (f: number): boolean =>
-      trilhas.some((t) => t['faixa'] === f && (t['at'] as number) < em + dur && (t['at'] as number) + (((t['usarSec'] as number | null) ?? (t['durationSec'] as number)) || 0) > em)
-    let faixa = a.faixa ?? 1
-    if (a.faixa === undefined) while (ocupa(faixa) && faixa < 30) faixa++
-    trilhas.push({
-      id: novoId('som'),
-      path: a.arquivo,
-      fileName: nomeDo(a.arquivo),
-      faixa,
-      at: em,
-      durationSec: dur,
-      inicioSec: 0,
-      usarSec: null,
-      gainDb: entre(a.ganhoDb ?? 0, -40, 12),
-      fadeInSec: 0,
-      fadeOutSec: 0,
-      peaks: [],
-      rms: [],
-    })
-    feito.push(`som ${nomeDo(a.arquivo)} em ${em.toFixed(2)}s (faixa A${faixa + 1})`)
-  }
+  // Sons (musica e SFX): remover, editar, dividir, adicionar (shared/trilhas.ts).
+  if (lote.sons) feito.push(...aplicarSons((p.trilhas ??= []), lote.sons, medidas.duracao, novoId))
 
   // Imagens por cima.
   const sobre = (p.sobreposicoes ??= [])

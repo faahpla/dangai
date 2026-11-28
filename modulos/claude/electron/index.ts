@@ -110,10 +110,10 @@ async function medir(lote: LoteDeMudancas, arquivo: ArquivoDoProjeto): Promise<M
   const confere = (c: string): void => {
     if (!existsSync(c)) throw new Error(`Arquivo nao existe: ${c}`)
   }
-  for (const s of lote.sons?.adicionar ?? []) {
-    confere(s.arquivo)
-    const d = (await sondar(s.arquivo)).duracao
-    if (d) m.duracao[s.arquivo] = d
+  for (const caminho of [...(lote.sons?.adicionar ?? []).map((s) => s.arquivo), ...(lote.sons?.editar ?? []).flatMap((s) => (s.arquivo ? [s.arquivo] : []))]) {
+    confere(caminho)
+    const d = (await sondar(caminho)).duracao
+    if (d) m.duracao[caminho] = d
   }
   for (const i of lote.imagens?.adicionar ?? []) {
     confere(i.arquivo)
@@ -244,8 +244,14 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
             faixa: `A${(t['faixa'] as number) + 1}`,
             em: r(t['at']),
             duracao: r(t['usarSec'] ?? (t['durationSec'] as number) - ((t['inicioSec'] as number) ?? 0)),
+            arquivoDura: r(t['durationSec']),
+            inicioSec: r(t['inicioSec'] ?? 0),
+            usarSec: r(t['usarSec'] ?? null),
             ganhoDb: t['gainDb'],
-            ducking: Boolean(t['ducking']),
+            fadeInSec: r(t['fadeInSec'] ?? 0),
+            fadeOutSec: r(t['fadeOutSec'] ?? 0),
+            ducking: t['ducking'] ?? false,
+            ...(((t['modulos'] as { recap?: { papel?: string } } | undefined)?.recap?.papel) ? { papel: (t['modulos'] as { recap: { papel: string } }).recap.papel } : {}),
           })),
           imagens: (arquivo.sobreposicoes ?? []).map((o) => ({
             id: o['id'],

@@ -109,6 +109,51 @@ console.log('aplicarLote')
   ok(r.length === 3 && r[1]!['camera'] && r[0]!['focoAutomatico'] === true, 'listar_cenas')
 }
 
+console.log('musica e SFX (editar/dividir/adicionar com pedaco)')
+{
+  const p = projeto()
+  const { arquivo: n, feito } = aplicarLote(
+    p,
+    {
+      sons: {
+        editar: [{ id: 'm1', arquivo: 'C:/haruka.mp3', inicioSec: 9.9, usarSec: 40, ganhoDb: -20, ducking: true, fadeInSec: 0 }],
+        dividir: [{ id: 'm1', em: 20, ganhoDbDepois: -17 }],
+        adicionar: [
+          { arquivo: 'C:/magia.mp3', em: 35.6, usarSec: 1.5, fadeOutSec: 0.4, ganhoDb: -8, faixa: 1 },
+          { arquivo: 'C:/riser.mp3', em: 1, inicioSec: 0.2, ducking: { abaixoDb: 4 } },
+        ],
+      },
+    },
+    { duracao: { 'C:/haruka.mp3': 177.2, 'C:/magia.mp3': 49, 'C:/riser.mp3': 2 }, aspecto: {} },
+  )
+  const t = n.trilhas!
+  const a = t.find((x) => x['id'] === 'm1')!
+  const b = t[t.indexOf(a) + 1]!
+  ok(p.trilhas![0]!['path'] === 'C:/m.mp3', 'o original nao muda')
+  ok(a['path'] === 'C:/haruka.mp3' && a['durationSec'] === 177.2 && a['inicioSec'] === 9.9 && a['gainDb'] === -20, 'trocou o arquivo da musica, inicioSec e ganho')
+  ok((a['ducking'] as { abaixoDb: number }).abaixoDb === 6 && (b['ducking'] as { abaixoDb: number }).abaixoDb === 6, 'ducking padrao nas duas partes')
+  ok(a['usarSec'] === 20 && a['fadeOutSec'] === 0 && b['at'] === 20 && b['inicioSec'] === 29.9 && b['usarSec'] === 20 && b['fadeInSec'] === 0 && b['gainDb'] === -17, 'dividida em 20 s: 2a parte continua o arquivo com o ganho dela, sem fade no corte')
+  ok(b['id'] !== 'm1' && feito.some((f) => /dividido em 20/.test(f)), 'a 2a parte tem id novo')
+  const magia = t.find((x) => x['fileName'] === 'magia.mp3')!
+  ok(magia['usarSec'] === 1.5 && magia['fadeOutSec'] === 0.4 && magia['faixa'] === 1, 'SFX longo entra cortado (usarSec + fade)')
+  ok(feito.some((f) => /AVISO: magia.mp3 e haruka.mp3 se cruzam na faixa A2|AVISO: haruka.mp3 e magia.mp3/.test(f)), 'avisa som que atropela outro na mesma faixa')
+  const riser = t.find((x) => x['fileName'] === 'riser.mp3')!
+  ok(riser['inicioSec'] === 0.2 && (riser['ducking'] as { abaixoDb: number }).abaixoDb === 4 && riser['faixa'] === 2, 'adicionar com inicioSec e ducking, na faixa livre')
+  const { arquivo: sem } = aplicarLote(n, { sons: { editar: [{ id: 'm1', ducking: 'desligar', usarSec: null }] } }, { duracao: {}, aspecto: {} })
+  const m1 = sem.trilhas!.find((x) => x['id'] === 'm1')!
+  ok(!('ducking' in m1) && m1['usarSec'] === null, 'desligar o ducking e usarSec null (ate o fim)')
+  const erros: string[] = []
+  for (const sons of [{ editar: [{ id: 'nao' }] }, { dividir: [{ id: 'm1', em: 500 }] }, { editar: [{ id: 'm1', inicioSec: 999 }] }, { editar: [{ id: 'm1', arquivo: 'C:/sem-medida.mp3' }] }])
+    try {
+      aplicarLote(projeto(), { sons } as never, { duracao: {}, aspecto: {} })
+    } catch (e) {
+      erros.push(String(e))
+    }
+  ok(erros.length === 4, `4 pedidos de som errados recusados (${erros.length})`)
+  const v = projectFileSchema.shape.trilhas.safeParse(t)
+  ok(v.success, v.success ? 'as trilhas passam no esquema do nucleo' : JSON.stringify(v.error.issues.slice(0, 3)))
+}
+
 // Um projeto real do PC do Levi (fora do CI): o resultado passa no esquema do Dangai.
 const REAL = 'G:/tmp-medida/nia-referencia-final.dangai'
 if (existsSync(REAL)) {
