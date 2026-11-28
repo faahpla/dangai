@@ -598,14 +598,8 @@ function testarKiumazEBrilhoDentro(T: typeof import('../shared/thumb')): void {
   confere(Math.max(...linha) - Math.min(...linha) <= 3, `liso ao longo da faixa, sem listras (${linha.join(',')})`)
   const forte = T.brilhoPorDentro({ largura: L, altura: A, dados }, null, 100)
   confere(lum(Array.from(forte.slice((100 * L + 540) * 4, (100 * L + 540) * 4 + 3))) > lum(px(540, 100)), 'brilho 100 entra mais fundo que o padrao')
-  // (27/11) O brilho de fora: halo azul em volta, o miolo igual, e mais largo com mais brilho.
-  const fora = T.brilhoPorDentro({ largura: L, altura: A, dados }, null, 0, 50)
-  const pf = (o: Uint8ClampedArray, x: number, y: number): number[] => Array.from(o.slice((y * L + x) * 4, (y * L + x) * 4 + 4))
-  confere(pf(fora, 540, 74)[3]! > 40 && pf(fora, 540, 74)[2]! > pf(fora, 540, 74)[0]!, `brilho fora: halo azul logo acima da forma (alpha ${pf(fora, 540, 74)[3]})`)
-  confere(pf(fora, 540, 100).join() === px(540, 100).join(), 'brilho fora nao muda o miolo do rasgo')
-  confere(pf(fora, 540, 10)[3] === 0, 'brilho fora 50 nao vaza longe')
-  const foraMax = T.brilhoPorDentro({ largura: L, altura: A, dados }, null, 0, 100)
-  confere(pf(foraMax, 540, 60)[3]! > pf(fora, 540, 60)[3]!, `brilho fora 100 mais largo que 50 (${pf(foraMax, 540, 60)[3]} > ${pf(fora, 540, 60)[3]})`)
+  // (28/11) O brilho de FORA e desenhado no canvas (comBrilhoFora, a receita do Rasgo com brilho): o puro so faz o de dentro.
+  confere(T.brilhoPorDentro.length === 2, 'brilhoPorDentro: so forma, tinta e brilho de dentro')
 }
 
 function testarSeta(T: typeof import('../shared/thumb')): void {

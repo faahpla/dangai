@@ -112,7 +112,13 @@ function misturar(hex: string, alvo: [number, number, number], quanto: number): 
  * forma, nitida, na cor do brilho com um pouco de opacidade -- o meio do rasgo
  * fica menos escuro. Pedido do Levi comparando com o thumb de referencia.
  */
-function comBrilho(base: HTMLCanvasElement, forma: PixelsRgba, cor: string | null, brilho: number): HTMLCanvasElement {
+function comBrilho(
+  base: HTMLCanvasElement,
+  forma: PixelsRgba,
+  cor: string | null,
+  brilho: number,
+  opcoes: { miolo?: boolean; embaixo?: HTMLCanvasElement | null } = {},
+): HTMLCanvasElement {
   const b = Math.min(100, Math.max(0, brilho)) / 100
   const tom = cor ? tomDoBrilho(cor) : BRILHO_ORIGINAL
   const pintar = (cssCor: string): HTMLCanvasElement => {
@@ -149,11 +155,43 @@ function comBrilho(base: HTMLCanvasElement, forma: PixelsRgba, cor: string | nul
   esticada(1 + 1.5 * b)
   ctx.filter = 'none'
   ctx.globalAlpha = 1
+  // (28/11) O Brilho fora do Brilho dentro: o brilho que ja vem no PNG do Rasgo com brilho entra por baixo.
+  if (opcoes.embaixo) ctx.drawImage(opcoes.embaixo, 0, 0)
   ctx.drawImage(base, 0, 0)
-  ctx.globalAlpha = 0.75 * b
-  ctx.drawImage(miolo, 0, 0)
-  ctx.globalAlpha = 1
+  if (opcoes.miolo !== false) {
+    ctx.globalAlpha = 0.75 * b
+    ctx.drawImage(miolo, 0, 0)
+    ctx.globalAlpha = 1
+  }
   return out
+}
+
+/**
+ * (28/11) O BRILHO FORA do Brilho dentro com a MESMA receita do Rasgo com brilho
+ * (Levi: "n chega no mesmo nivel"): o brilho que o MEIO.png ja tem em volta (na cor
+ * da tinta) aparece aos poucos ate 15, e o halo esticado e borrado do comBrilho
+ * cresce com o valor -- 100 aqui = o Rasgo com brilho em 100 (sem clarear o miolo,
+ * que e o brilho de dentro).
+ */
+async function comBrilhoFora(base: HTMLCanvasElement, forma: PixelsRgba, tinta: Tinta | null, fora: number): Promise<HTMLCanvasElement> {
+  const meio = await lerPixels(PNG_DO_DIVISOR['rasgo-brilho'])
+  const dados = tinta ? recolorirDivisor('rasgo-brilho', tinta, meio, forma) : new Uint8ClampedArray(meio.dados)
+  const embaixo = document.createElement('canvas')
+  embaixo.width = meio.largura
+  embaixo.height = meio.altura
+  const ctx = embaixo.getContext('2d')!
+  ctx.putImageData(new ImageData(dados as Uint8ClampedArray<ArrayBuffer>, meio.largura, meio.altura), 0, 0)
+  if (fora < 15) {
+    // Aparece aos poucos: 0 = nada em volta (as thumbs de antes nao mudam).
+    const fraco = document.createElement('canvas')
+    fraco.width = embaixo.width
+    fraco.height = embaixo.height
+    const f = fraco.getContext('2d')!
+    f.globalAlpha = fora / 15
+    f.drawImage(embaixo, 0, 0)
+    return comBrilho(base, forma, tinta?.cor ?? null, fora, { miolo: false, embaixo: fraco })
+  }
+  return comBrilho(base, forma, tinta?.cor ?? null, fora, { miolo: false, embaixo })
 }
 
 /** Os pixels do divisor (o original, ou recolorido) num canvas do tamanho do arquivo. */
@@ -163,13 +201,18 @@ async function montar(modelo: ModeloComPng, tinta: Tinta | null, brilho = 0, bri
   const forma = modelo === 'rasgo-brilho' && (tinta || brilho > 0) ? await lerPixels(PNG_DA_FORMA_DO_RASGO) : null
   // (17/11) O brilho por dentro e sempre desenhado (nao ha PNG pronto dele): a forma + a tinta.
   const dados =
-    modelo === 'rasgo-dentro' ? brilhoPorDentro(png, tinta, brilho, brilhoFora) : tinta ? recolorirDivisor(modelo, tinta, png, forma) : new Uint8ClampedArray(png.dados)
+    modelo === 'rasgo-dentro' ? brilhoPorDentro(png, tinta, brilho) : tinta ? recolorirDivisor(modelo, tinta, png, forma) : new Uint8ClampedArray(png.dados)
   const canvas = document.createElement('canvas')
   canvas.width = png.largura
   canvas.height = png.altura
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('O canvas nao abriu.')
   ctx.putImageData(new ImageData(dados as Uint8ClampedArray<ArrayBuffer>, png.largura, png.altura), 0, 0)
+  if (modelo === 'rasgo-dentro' && brilhoFora > 0) {
+    // (28/11) Com brilho fora, a faixa desenhada (inclinado) e a do Rasgo com brilho: a do rasgo cortaria o halo.
+    const fonte = await comBrilhoFora(canvas, png, tinta, brilhoFora)
+    return { tipo: 'imagem', fonte, largura: png.largura, altura: png.altura, centro: CENTRO_DO_DIVISOR[modelo], faixa: FAIXA_DO_DIVISOR['rasgo-brilho'] }
+  }
   const fonte = forma && brilho > 0 ? comBrilho(canvas, forma, cor, brilho) : canvas
   return { tipo: 'imagem', fonte, largura: png.largura, altura: png.altura, centro: CENTRO_DO_DIVISOR[modelo], faixa: FAIXA_DO_DIVISOR[modelo] }
 }
