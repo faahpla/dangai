@@ -194,6 +194,26 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'dividir_cena',
+    description:
+      'Divide UMA cena em duas (a cena parada e longa que vira duas, cortando numa palavra). em = o instante no video (s) ou a PALAVRA ' +
+      'onde a 2a parte comeca (ocorrencia: qual vez dela na cena). Sem clipe: a 2a parte continua o mesmo clipe de onde parou (o C da timeline); ' +
+      'com clipe: a 2a parte ja entra com outro plano (entrada, focoX). A camera livre e partida no corte e a aba Cenas da Biblioteca divide junto. ' +
+      'Valida, grava e reabre; as cenas depois andam uma. Desfaz com "desfazer".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cena: num('Numero da cena (1 = a primeira).'),
+        em: { anyOf: [{ type: 'number' }, { type: 'string' }], description: 'Instante no video (s) dentro da cena, ou a palavra onde a 2a parte comeca.' },
+        ocorrencia: num('Com palavra: qual vez dela dentro da cena (padrao 1).'),
+        clipe: str('A 2a parte com outro clipe (mp4).'),
+        entrada: num('Entrada da 2a parte no clipe (s). Padrao: continua de onde a 1a parou (ou 0 com clipe novo).'),
+        focoX: num('Enquadramento da 2a parte, 0-1.'),
+      },
+      required: ['cena', 'em'],
+    },
+  },
+  {
     name: 'listar_faixas',
     description: 'Os sons (musica, efeitos) e as imagens por cima do projeto aberto: id, arquivo, instante, duracao, volume, faixa.',
     inputSchema: { type: 'object', properties: {} },

@@ -5,6 +5,7 @@ import type { ContextoDoModulo, ModuloDoMain } from '../../../electron/modulos'
 import { saveProjectFile } from '../../../electron/services/project'
 import { projectFileSchema, type ProjectFile } from '../../../shared/project-file'
 import { CANAIS_DO_CLAUDE as C, type AcaoDaJanela, type EstadoDoServidor, type RespostaDoClaude } from '../shared/canais'
+import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
 import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
@@ -94,6 +95,14 @@ async function gravarEReabrir(caminho: string, arquivo: unknown): Promise<void> 
   // O objeto (nao o parse): campos que o esquema nao conhece voltam como vieram.
   saveProjectFile(caminho, arquivo as ProjectFile)
   await pedirAJanela('abrir', { caminho })
+}
+
+/** Guarda o projeto de antes de um "editar"/"dividir_cena" para o "desfazer". */
+function lembrar(caminho: string, antes: unknown): void {
+  const h = historico.get(caminho) ?? []
+  h.push(antes)
+  if (h.length > 30) h.shift()
+  historico.set(caminho, h)
 }
 
 async function medir(lote: LoteDeMudancas, arquivo: ArquivoDoProjeto): Promise<Medidas> {
@@ -277,11 +286,20 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
       const { arquivo: novo, feito } = aplicarLote(arquivo, lote, await medir(lote, arquivo))
       if (!feito.length) return [texto('Nada para mudar.')]
       await gravarEReabrir(caminho, novo)
-      const h = historico.get(caminho) ?? []
-      h.push(arquivo)
-      if (h.length > 30) h.shift()
-      historico.set(caminho, h)
+      lembrar(caminho, arquivo)
       return [texto(`Feito e reaberto:\n- ${feito.join('\n- ')}`)]
+    }
+    case 'dividir_cena': {
+      const pedido = args as unknown as PedidoDeDivisao
+      if (typeof pedido.cena !== 'number' || (typeof pedido.em !== 'number' && typeof pedido.em !== 'string')) {
+        throw new Error('Mande {cena, em} (em = segundos no video ou a palavra).')
+      }
+      if (pedido.clipe && !existsSync(pedido.clipe)) throw new Error(`Arquivo nao existe: ${pedido.clipe}`)
+      const { caminho, arquivo } = await projetoAberto()
+      const r = dividirCena(arquivo, pedido)
+      await gravarEReabrir(caminho, r.arquivo)
+      lembrar(caminho, arquivo)
+      return [texto(`Feito e reaberto: ${r.feito}${r.avisos.length ? `\n- ${r.avisos.join('\n- ')}` : ''}`)]
     }
     case 'desfazer': {
       const { caminho } = await projetoAberto()
