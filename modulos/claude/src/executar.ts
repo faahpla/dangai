@@ -155,6 +155,19 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
         })),
       }
     }
+    case 'personagens': {
+      // Os nomes de cada clipe pedido, da Biblioteca (o "conferir" ve grid com a mesma pessoa).
+      const chave = (c: string): string => c.replace(/\\/g, '/').toLowerCase()
+      const pedidos = new Set((Array.isArray(p.args['caminhos']) ? (p.args['caminhos'] as unknown[]) : []).map((c) => chave(String(c))))
+      if (!n.ler().library) await n.sincronizarBiblioteca().catch(() => undefined)
+      const lib = n.ler().library
+      const saida: Record<string, string[]> = {}
+      for (const c of lib?.clips ?? []) {
+        const k = chave(c.path)
+        if (pedidos.has(k) && c.characters.length) saida[k] = c.characters
+      }
+      return { biblioteca: Boolean(lib), personagens: saida }
+    }
     case 'episodios': {
       const r = await doRecap().listarRascunhos()
       const lista = desembrulhar<{ id: string; episodioId: string; titulo: string; passo: number; atualizadoEm: string }[]>(r)

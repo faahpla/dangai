@@ -30,6 +30,8 @@ const VERSOES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 export const INSTRUCOES =
   'Edita o projeto aberto no Dangai (shorts 9:16 de anime). Fluxo: "estado" -> "listar_cenas" -> "ver_cenas" (imagem do recorte 9:16) -> ' +
   '"editar" com TODAS as mudancas num lote so -> "ver_cenas" de novo para conferir. "desfazer" volta o ultimo lote. ' +
+  'Antes de entregar: "conferir" (o checklist da skill com numero: repetido, congela, close sem grid, gancho, seta sem Ping, musica, volume). ' +
+  'Cena parada e longa: "dividir_cena" numa palavra. Plano animado: buscar_na_biblioteca com ordenar "movimento". ' +
   'focoX vai de 0 (esquerda) a 1 (direita); para centrar um rosto que esta na fracao cx da largura do quadro 16:9: focoX = (cx - 0,158) / 0,684. ' +
   'Prefira zoom-in/zoom-out (pan tira o rosto do centro), entrada no melhor momento do clipe (ver_clipe), corpo inteiro > close. ' +
   'Cenas favoritas do usuario (a estrela da Biblioteca): buscar_na_biblioteca com favoritas: true -- use primeiro quando servirem. ' +

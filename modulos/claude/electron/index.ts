@@ -9,7 +9,8 @@ import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
 import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
-import { CacheDeMovimento } from './movimento'
+import { cacheDeVolume, conferirComMedidas } from './medidas'
+import { CacheDeMedidas, CacheDeMovimento } from './movimento'
 import { subirServidor, type Conteudo, type ServidorLigado } from './servidor'
 
 /**
@@ -32,6 +33,8 @@ type ConfigDoClaude = z.infer<typeof configSchema>
 let ctxGuardado: ContextoDoModulo | null = null
 /** O movimento dos planos (userData do modulo, nunca a Biblioteca). */
 let movimento: CacheDeMovimento | null = null
+/** O volume (LUFS) dos sons, para o conferir. */
+let volume: CacheDeMedidas<number> | null = null
 let servidor: ServidorLigado | null = null
 let erroAoSubir: string | null = null
 const pendentes = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
@@ -340,6 +343,17 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
       lembrar(caminho, arquivo)
       return [texto(`Feito e reaberto:\n- ${feito.join('\n- ')}`)]
     }
+    case 'conferir': {
+      const { caminho, arquivo } = await projetoAberto()
+      const pular = Array.isArray(args['pular']) ? (args['pular'] as unknown[]).map(String) : []
+      let personagens: Record<string, string[]> | undefined
+      if (!pular.includes('personagens')) {
+        const caminhos = arquivo.plan.scenes.flatMap((s) => [s['imageIndex'], s['imageIndexB']]).flatMap((i) => (typeof i === 'number' && arquivo.images[i] ? [String(arquivo.images[i]!['path'])] : []))
+        const r = await pedirAJanela<{ biblioteca: boolean; personagens: Record<string, string[]> }>('personagens', { caminhos }, 180_000).catch(() => null)
+        if (r?.biblioteca) personagens = r.personagens
+      }
+      return [json(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume }))]
+    }
     case 'dividir_cena': {
       const pedido = args as unknown as PedidoDeDivisao
       if (typeof pedido.cena !== 'number' || (typeof pedido.em !== 'number' && typeof pedido.em !== 'string')) {
@@ -420,6 +434,7 @@ async function ligar(ctx: ContextoDoModulo): Promise<void> {
 
 async function desligar(ctx: ContextoDoModulo): Promise<void> {
   movimento?.gravar()
+  volume?.gravar()
   const s = servidor
   servidor = null
   for (const [id, p] of pendentes) {
@@ -448,6 +463,7 @@ export const claude: ModuloDoMain = {
   configurar(ctx) {
     ctxGuardado = ctx
     movimento = CacheDeMovimento.na(ctx.pasta('dados'))
+    volume = cacheDeVolume(ctx.pasta('dados'))
   },
 
   registrarIpc(ctx) {
@@ -473,6 +489,7 @@ export const claude: ModuloDoMain = {
 
   async antesDeSair() {
     movimento?.gravar()
+    volume?.gravar()
     if (servidor) await servidor.fechar()
     servidor = null
   },

@@ -76,29 +76,29 @@ export async function medirMovimento(caminho: string, de?: number, dur?: number)
   return movimentoDosQuadros(cinza(await rodar(args)))
 }
 
-interface Entrada {
-  v: number | null
+interface Entrada<T> {
+  v: T | null
 }
 
 /**
- * O cache: `<userData>/modulos/claude/movimento.json`, chave = caminho|tamanho|data|trecho.
- * Arquivo mudou (outro corte com o mesmo nome) = outra chave.
+ * Um cache de MEDIDA por arquivo, num JSON no userData do modulo (o movimento,
+ * o volume): chave = caminho|tamanho|data|trecho. Arquivo mudou (outro corte com
+ * o mesmo nome) = outra chave. Nunca grava ao lado do arquivo medido.
  */
-export class CacheDeMovimento {
-  private dados: Record<string, Entrada> | null = null
+export class CacheDeMedidas<T> {
+  private dados: Record<string, Entrada<T>> | null = null
   private sujo = false
   private timer: NodeJS.Timeout | null = null
 
-  constructor(private readonly arquivo: string) {}
+  constructor(
+    private readonly arquivo: string,
+    private readonly medirUm: (caminho: string, de?: number, dur?: number) => Promise<T | null>,
+  ) {}
 
-  static na(pasta: string): CacheDeMovimento {
-    return new CacheDeMovimento(join(pasta, 'movimento.json'))
-  }
-
-  private carregar(): Record<string, Entrada> {
+  private carregar(): Record<string, Entrada<T>> {
     if (this.dados) return this.dados
     try {
-      this.dados = existsSync(this.arquivo) ? (JSON.parse(readFileSync(this.arquivo, 'utf8')) as Record<string, Entrada>) : {}
+      this.dados = existsSync(this.arquivo) ? (JSON.parse(readFileSync(this.arquivo, 'utf8')) as Record<string, Entrada<T>>) : {}
     } catch {
       this.dados = {}
     }
@@ -127,10 +127,10 @@ export class CacheDeMovimento {
     }
   }
 
-  /** O movimento de cada pedido, medindo so o que falta (4 de cada vez). */
-  async medir(pedidos: readonly { caminho: string; de?: number; dur?: number }[], paralelo = 4): Promise<(number | null)[]> {
+  /** A medida de cada pedido, medindo so o que falta (`paralelo` de cada vez). */
+  async medir(pedidos: readonly { caminho: string; de?: number; dur?: number }[], paralelo = 4): Promise<(T | null)[]> {
     const dados = this.carregar()
-    const saida: (number | null)[] = new Array(pedidos.length).fill(null)
+    const saida: (T | null)[] = new Array(pedidos.length).fill(null)
     const faltam: number[] = []
     pedidos.forEach((p, i) => {
       const k = this.chave(p.caminho, p.de, p.dur)
@@ -143,7 +143,7 @@ export class CacheDeMovimento {
         while (proxima < faltam.length) {
           const i = faltam[proxima++]!
           const p = pedidos[i]!
-          const v = await medirMovimento(p.caminho, p.de, p.dur)
+          const v = await this.medirUm(p.caminho, p.de, p.dur)
           saida[i] = v
           const k = this.chave(p.caminho, p.de, p.dur)
           if (k) {
@@ -155,5 +155,12 @@ export class CacheDeMovimento {
     )
     if (this.sujo && !this.timer) this.timer = setTimeout(() => this.gravar(), 2000)
     return saida
+  }
+}
+
+/** O movimento dos planos: `<pasta>/movimento.json`. */
+export class CacheDeMovimento extends CacheDeMedidas<number> {
+  static na(pasta: string): CacheDeMovimento {
+    return new CacheDeMovimento(join(pasta, 'movimento.json'), medirMovimento)
   }
 }

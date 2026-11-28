@@ -246,6 +246,27 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'conferir',
+    description:
+      'O CHECKLIST da skill dangai-edicao sobre o projeto aberto (so le, ~20-30 s): devolve os problemas POR CENA, com numero. ' +
+      'Clipe repetido fora do gancho; congelamento (entrada + duracao > clipe - 0,1 s, nas duas metades do grid); close em tela cheia sem grid ' +
+      '(detector de rosto do app, na janela 9:16); grid com o mesmo personagem em cima e embaixo (nomes da Biblioteca); cenas vizinhas parecidas ' +
+      '(o vizinhas.py); cena >= 1,4 s com pouco movimento; gancho (cortes por segundo, cena > 1,2 s); seta sem Ping no mesmo instante; ' +
+      'musica trocando mais de 2 vezes; SFX/musica fora da faixa de volume em relacao a voz do video (-14 LUFS). ' +
+      'ERRO = regra que o Levi ja cobrou; aviso = olhe com ver_cenas. Rode ANTES de entregar e depois de cada lote grande.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pular: {
+          type: 'array',
+          items: { type: 'string', enum: ['rostos', 'movimento', 'vizinhas', 'volume', 'personagens'] },
+          description: 'Medidas para pular (mais rapido).',
+        },
+        detalhes: { type: 'boolean', description: 'Devolve tambem as medidas de cada cena (duracao, movimento, rosto, vizinha) e de cada trilha (LUFS, efetivo).' },
+      },
+    },
+  },
+  {
     name: 'dividir_cena',
     description:
       'Divide UMA cena em duas (a cena parada e longa que vira duas, cortando numa palavra). em = o instante no video (s) ou a PALAVRA ' +
