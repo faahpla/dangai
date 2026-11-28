@@ -20,6 +20,15 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.0',
+    itens: [
+      'Claude (MCP): "conferir" passa o checklist de edição no projeto aberto e diz o problema de cada cena, com número: clipe repetido, cena que congela no fim, close em tela cheia sem grid, grid com a mesma pessoa em cima e embaixo, cenas vizinhas parecidas, cena longa parada, gancho lento ou picotado, seta sem Ping, música trocando demais e efeito sonoro baixo ou alto demais perto da voz.',
+      'Claude (MCP): "dividir_cena" parte uma cena em duas no segundo ou na palavra (a segunda parte pode já entrar com outro clipe), sem mexer no .dangai à mão.',
+      'Claude (MCP): música e efeitos pelo "editar": trocar a música mantendo o lugar, entrar num ponto da faixa, tocar só um pedaço, fades, ducking e dividir uma música em duas com volumes diferentes.',
+      'Claude (MCP): o "ver_cenas" mostra as duas metades do grid, e a busca na Biblioteca diz o quanto cada cena é animada (e ordena pelas mais animadas).',
+    ],
+  },
+  {
     versao: '2.17.1',
     itens: [
       'Thumbnail, divisor "Brilho dentro": o "Brilho fora" agora chega no mesmo nível do "Rasgo com brilho" (o mesmo halo largo, na mesma cor). 100 no Brilho fora = o Rasgo com brilho em 100. Quem usava o Brilho fora baixinho vai ver o halo mais forte: baixe o valor se passar do ponto.',
