@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { roteiroComLigacaoLocal } from '../../shared/ligar-local'
 import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import sharp from 'sharp'
@@ -571,9 +572,19 @@ export function marcaDoGrid(modo?: ModoDoGrid): NonNullable<EstadoDasCenas['grid
  * "Grid" / "Tela cheia" no passo 4, frase a frase. Grava o rascunho e devolve
  * inteiro (como o salvarCenas). Lanca com o recado quando o grid nao cabe.
  */
+/** (29/11) O roteiro com a ligacao local nas frases que a IA nao ligou (shared/ligar-local.ts). */
+function ligado<T extends Roteiro | null>(r: RascunhoDoRecap, roteiro: T): T {
+  if (!roteiro) return roteiro
+  try {
+    return roteiroComLigacaoLocal(roteiro, r.eventos, indiceDoRascunho(r).indice.cues) as T
+  } catch {
+    return roteiro
+  }
+}
+
 export async function gridDaFrase(rascunhoId: string, fraseId: string, ligar: boolean, cena?: number): Promise<CenasGravadas> {
   const antes = lerRascunhoDoDisco(rascunhoId)
-  const roteiroAntes = roteiroAtual(antes)
+  const roteiroAntes = ligado(antes, roteiroAtual(antes))
   if (!roteiroAntes) throw new Error('Nao ha roteiro.')
   const abertoAntes = indiceDoRascunho(antes)
   const indiceAntes = comOsExtras(antes, comMesclas(abertoAntes.indice))
@@ -585,7 +596,7 @@ export async function gridDaFrase(rascunhoId: string, fraseId: string, ligar: bo
     : null
 
   const r = lerRascunhoDoDisco(rascunhoId)
-  const roteiro = roteiroAtual(r)
+  const roteiro = ligado(r, roteiroAtual(r))
   if (!roteiro) throw new Error('Nao ha roteiro.')
   const frase = frasesDoRoteiro(roteiro).find((f) => f.id === fraseId)
   if (!frase) throw new Error('Essa frase nao esta mais no roteiro.')

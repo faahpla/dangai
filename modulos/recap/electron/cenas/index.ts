@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { roteiroComLigacaoLocal } from '../../shared/ligar-local'
 import { temPlanos, type EpisodeIndex } from '../../shared/episodio'
 import { canonizar, nomeNatural } from '@shared/nomes'
 import { roteiroAtual, type Frase, type RascunhoDoRecap, type Roteiro } from '../../shared/roteiro'
@@ -247,7 +248,8 @@ function abrirParaCenas(r: RascunhoDoRecap): { indice: EpisodeIndex; roteiro: No
   // [recap] Plano mesclado pelo Dangai depois do indice: o mesclado no lugar (so le).
   const indice = comMesclas(indiceDoRascunho(r).indice)
   if (!temPlanos(indice)) throw new Error('As cenas do episodio ainda estao sendo cortadas.')
-  return { indice, roteiro }
+  // (29/11) Frase que a IA nao ligou (Gemini fora): a ligacao local, so em memoria (shared/ligar-local.ts).
+  return { indice, roteiro: roteiroComLigacaoLocal(roteiro, r.eventos, indice.cues) }
 }
 
 /**

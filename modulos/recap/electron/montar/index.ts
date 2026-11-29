@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { roteiroComLigacaoLocal } from '../../shared/ligar-local'
 import { dirname, join } from 'node:path'
 import { roteiroAtual, sugestoesDaVersao, type RascunhoDoRecap } from '../../shared/roteiro'
 import { podeIrParaCenas, takeAtual } from '../../shared/voz'
@@ -156,7 +157,7 @@ function minimoDaConfig(): number {
 async function sinaisDoGridDoRascunho(rascunhoId: string): Promise<SinaisDoGrid | null> {
   try {
     const r = lerRascunhoDoDisco(rascunhoId)
-    const roteiro = roteiroAtual(r)
+    const roteiro = roteiroLigado(r)
     if (!roteiro || !takeAtual(r)) return null
     const aberto = indiceDoRascunho(r)
     return await sinaisDoGrid({ indice: comOsExtras(r, comMesclas(aberto.indice)), caminho: aberto.caminho }, roteiro, r.eventos, cenasDoRascunho(r).escolhas)
@@ -165,11 +166,22 @@ async function sinaisDoGridDoRascunho(rascunhoId: string): Promise<SinaisDoGrid 
   }
 }
 
+/** (29/11) O roteiro com a ligacao local nas frases que a IA nao ligou (shared/ligar-local.ts). */
+function roteiroLigado(r: RascunhoDoRecap): ReturnType<typeof roteiroAtual> {
+  const roteiro = roteiroAtual(r)
+  if (!roteiro) return roteiro
+  try {
+    return roteiroComLigacaoLocal(roteiro, r.eventos, indiceDoRascunho(r).indice.cues)
+  } catch {
+    return roteiro
+  }
+}
+
 export async function encaixarNaVoz(rascunhoId: string): Promise<CenasGravadas> {
   const sinais = await sinaisDoGridDoRascunho(rascunhoId)
   const entradas = await entradasDoRascunho(rascunhoId)
   const r = lerRascunhoDoDisco(rascunhoId)
-  const roteiro = roteiroAtual(r)
+  const roteiro = roteiroLigado(r)
   if (!roteiro) throw new Error('Nao ha roteiro.')
   // (27/11) Com os planos dos episodios extras (prefixados): cada cena acha o seu.
   const indice = comOsExtras(r, comMesclas(indiceDoRascunho(r).indice))
@@ -293,7 +305,7 @@ async function montarAqui(
   const entradas = await entradasDoRascunho(rascunhoId)
   // 1. Ler, conferir e encaixar no take aprovado -- sem await ate gravar.
   const r = lerRascunhoDoDisco(rascunhoId)
-  const roteiro = roteiroAtual(r)
+  const roteiro = roteiroLigado(r)
   if (!roteiro || !r.aprovado) throw new Error('Aprove o roteiro antes de abrir no editor.')
   if (!podeIrParaCenas(r, roteiro)) throw new Error('Aprove a voz antes de abrir no editor.')
   const take = takeAtual(r)
