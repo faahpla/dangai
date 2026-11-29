@@ -433,6 +433,14 @@ async function main(): Promise<void> {
     conferir('so preview: o preview', melhorFlash(['gemini-3.8-flash-preview-09-2026', 'gemini-3-pro']), 'gemini-3.8-flash-preview-09-2026')
     conferir('sem flash: um gemini de texto', melhorFlash(['gemini-3-pro', 'gemini-3-pro-image', 'gemma-3-27b-it']), 'gemini-3-pro')
     conferir('nada', melhorFlash([]), null)
+    // (29/11) O Hydrogen e da familia rapida e gratis: entra no automatico, antes dos Flash 3.x; os Gemini 4 pagos nao.
+    conferir(
+      'o Gemini 4 Hydrogen antes dos Flash 3.x',
+      melhorFlash(['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-argon', 'gemini-3.5-flash-lite']),
+      'gemini-4-hydrogen',
+    )
+    conferir('Gemini 4 pago nao entra no lugar do flash', melhorFlash(['gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-neon']), 'gemini-3.8-flash')
+    conferir('sem flash: um gemini de texto, nunca o Gemini 4 pago', melhorFlash(['gemini-4-argon', 'gemini-3-pro']), 'gemini-3-pro')
   }
 
   console.log('sem chave nenhuma: o mesmo fallback de antes, sem rede')

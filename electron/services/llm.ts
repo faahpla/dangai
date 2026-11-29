@@ -974,6 +974,15 @@ export function modelosDeTexto(ids: readonly string[]): string[] {
 }
 
 /**
+ * (29/11/2026) Os modelos da familia rapida e gratis que NAO tem "flash" no nome:
+ * o Gemini 4 Hydrogen (gemini-4-hydrogen, 12/11/2026, no free tier). Os Flash 3.x
+ * vivem dando 503 desde 18/11 e o automatico, que so olhava "flash", nunca chegava
+ * nele. Os outros Gemini 4 (Neon, Carbon, Argon) sao pagos: ficam de fora.
+ */
+const RAPIDO_GRATIS_SEM_FLASH = /^gemini-\d+(?:\.\d+)?-hydrogen(?:$|-)/i
+const GEMINI_4_PAGO = /^gemini-\d+(?:\.\d+)?-(?:neon|carbon|argon)(?:$|-)/i
+
+/**
  * O modelo do automatico: o melhor "flash" estavel e cheio (nao reserva: lite,
  * nano...), do mais novo; senao qualquer Gemini de texto. Os que ja deram 404
  * nesta sessao, e os lotados ou sem cota, ficam de fora.
@@ -987,7 +996,7 @@ export function modelosDeTexto(ids: readonly string[]): string[] {
 export function melhorFlash(ids: readonly string[], soBons = false): string | null {
   const texto = modelosDeTexto(ids.filter((id) => !indisponivel(id) && !(soBons && ehModeloReserva(id))))
   const flashes = texto
-    .filter((id) => id.includes('flash'))
+    .filter((id) => id.includes('flash') || RAPIDO_GRATIS_SEM_FLASH.test(id))
     .sort(
       (a, b) =>
         Number(instavel(a)) - Number(instavel(b)) ||
@@ -995,7 +1004,8 @@ export function melhorFlash(ids: readonly string[], soBons = false): string | nu
         versaoDe(b) - versaoDe(a) ||
         a.length - b.length,
     )
-  return flashes[0] ?? texto[0] ?? null
+  // Sem flash livre: um Gemini de texto, mas nunca um Gemini 4 pago (Neon, Carbon, Argon) por conta propria.
+  return flashes[0] ?? texto.find((id) => !GEMINI_4_PAGO.test(id)) ?? null
 }
 
 /**
