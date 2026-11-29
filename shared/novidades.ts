@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.1',
+    itens: [
+      'Gerar recap, aba Cenas: a sugestão volta a saber de onde cada frase vem. O Gemini andava falhando ao ligar o seu roteiro ao episódio ("demorou demais"), e as frases ficavam sem momento: as sugestões saíam aleatórias e o "Perto deste momento" vazio. Agora, quando o Gemini não liga, o Dangai liga sozinho as frases que citam algo claro do episódio (nomes e palavras das falas), sem IA e sem custo. As outras continuam como antes.',
+    ],
+  },
+  {
     versao: '2.18.0',
     itens: [
       'Claude (MCP): "conferir" passa o checklist de edição no projeto aberto e diz o problema de cada cena, com número: clipe repetido, cena que congela no fim, close em tela cheia sem grid, grid com a mesma pessoa em cima e embaixo, cenas vizinhas parecidas, cena longa parada, gancho lento ou picotado, seta sem Ping, música trocando demais e efeito sonoro baixo ou alto demais perto da voz.',
