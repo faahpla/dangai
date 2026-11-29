@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.2',
+    itens: [
+      'IA (Gemini): no modo automático, o Dangai agora também usa o Gemini 4 Hydrogen, o modelo novo e grátis do Google. Os modelos Flash andam lotados ("demorou demais", "instável"), e o automático só tentava eles. Se o Hydrogen também estiver lotado, ele volta para os Flash como antes. Os Gemini 4 pagos nunca são escolhidos sozinhos.',
+    ],
+  },
+  {
     versao: '2.18.1',
     itens: [
       'Gerar recap, aba Cenas: a sugestão volta a saber de onde cada frase vem. O Gemini andava falhando ao ligar o seu roteiro ao episódio ("demorou demais"), e as frases ficavam sem momento: as sugestões saíam aleatórias e o "Perto deste momento" vazio. Agora, quando o Gemini não liga, o Dangai liga sozinho as frases que citam algo claro do episódio (nomes e palavras das falas), sem IA e sem custo. As outras continuam como antes.',
