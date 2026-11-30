@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.3',
+    itens: [
+      'Cortar episódios: o episódio de anime nunca mais vai para a pasta de filmes. Se o AnCut HUB trocar a pasta dos animes pela dos filmes (ele faz isso ao cortar um filme), o Dangai corta na pasta da Biblioteca e corrige a configuração sozinho.',
+    ],
+  },
+  {
     versao: '2.18.2',
     itens: [
       'IA (Gemini): no modo automático, o Dangai agora também usa o Gemini 4 Hydrogen, o modelo novo e grátis do Google. Os modelos Flash andam lotados ("demorou demais", "instável"), e o automático só tentava eles. Se o Hydrogen também estiver lotado, ele volta para os Flash como antes. Os Gemini 4 pagos nunca são escolhidos sozinhos.',
