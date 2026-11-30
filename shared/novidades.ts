@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.5',
+    itens: [
+      'Cortar episódios: arquivo com outro nome do mesmo anime (“Black Clover (TV) - 115”) agora entra no anime que você já batizou naquela pasta — com as sugestões de nome no batismo e o reconhecimento dos personagens que você já tem. Antes virava um anime novo, sem ninguém.',
+    ],
+  },
+  {
     versao: '2.18.4',
     itens: [
       'Atualizar espera o corte: com um episódio cortando ou esperando você batizar os personagens, o Dangai não atualiza (antes fechava e o corte se perdia).',

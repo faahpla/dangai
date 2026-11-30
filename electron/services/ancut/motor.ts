@@ -6,6 +6,7 @@ import { ambienteDosDados, dadosDeTeste, usaRuntime } from './runtime/pastas'
 import { pythonDoMotor } from './runtime/python-do-motor'
 import { publish } from '../media-server'
 import { getSettings } from '../settings'
+import { animesNaPasta, nomeParaOMotor, pastaInteira } from './nome-do-anime'
 import {
   corrigirNomeLido,
   eventoDoMotor,
@@ -480,6 +481,14 @@ export async function cortar(pedido: PedidoDeCorte, aoEvento: (e: EventoDoCorte)
   const saida = pastaDeSaida()
   if (!saida) return { tipo: 'falhou', mensagem: 'Escolha antes onde guardar as cenas cortadas (a pasta dos animes), no alto desta janela.' }
   if (!existsSync(pedido.video)) return { tipo: 'falhou', mensagem: `O vídeo não está mais no lugar: ${pedido.video}` }
+
+  // O nome do anime que JA mora na pasta, quando o digitado nao tem ninguem
+  // batizado ("Black Clover (TV)" -> "Black Clover 2nd Season"): ver nome-do-anime.ts.
+  if (pedido.tipo !== 'BROLL' && pedido.anime.trim()) {
+    const pastaRel = pedido.pastaDoAnime || (await pastaDoAnime(pedido.anime))?.pasta || ''
+    const nome = pastaRel ? nomeParaOMotor(pedido.anime, animesNaPasta(pastaInteira(saida, pastaRel))) : pedido.anime.trim()
+    if (nome !== pedido.anime.trim()) pedido = { ...pedido, anime: nome, pastaDoAnime: pastaRel }
+  }
 
   return new Promise<EventoDoCorte>((ok) => {
     let ultimo: EventoDoCorte | null = null

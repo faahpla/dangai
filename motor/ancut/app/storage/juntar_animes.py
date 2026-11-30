@@ -175,12 +175,49 @@ def fundir_animes_locais(db: Database, pasta_destino: Path) -> dict:
         if len(por_anime) < 2:
             return {"fundidos": 0, "personagens": 0}
         fica = max(por_anime, key=lambda a: (por_anime[a], -a))
+        return _fundir(c, fica, [a for a in por_anime if a != fica], alvo)
+
+
+def fundir_anime_local_em(db: Database, origem: int, destino: int) -> dict:
+    """Junta um anime LOCAL (sem AniList/MAL) num outro, que pode ser do
+    AniList: os episodios da mesma pasta passam pro destino e personagem de
+    mesmo nome vira um so (30/11).
+
+    O caso do FAAH: o arquivo da Erai-raws ("Black Clover (TV) - 115") criou
+    o anime local "Black Clover (TV)", sem ninguem batizado, na MESMA pasta do
+    "Black Clover 2nd Season" com 46 personagens -- e o batismo dos episodios
+    dele vinha sem nenhuma sugestao. So aceita origem local: dois animes do
+    AniList tem elencos por temporada de proposito.
+    """
+    with db.connect() as c:
+        o = c.execute("SELECT anilist_id, mal_id FROM anime WHERE id=?", (origem,)).fetchone()
+        d = c.execute("SELECT id FROM anime WHERE id=?", (destino,)).fetchone()
+        if not o or not d or origem == destino:
+            return {"fundidos": 0, "personagens": 0, "erro": "anime nao encontrado"}
+        if o["anilist_id"] is not None or o["mal_id"] is not None:
+            return {"fundidos": 0, "personagens": 0, "erro": "a origem tem identidade online"}
+        pastas = {
+            str(Path(str(r["output_root"])).parent).lower()
+            for r in c.execute("SELECT output_root FROM episode WHERE anime_id=? AND output_root IS NOT NULL", (origem,))
+        }
+        r = {"fundidos": 0, "personagens": 0}
+        for alvo in sorted(pastas):
+            parcial = _fundir(c, destino, [origem], alvo)
+            r["personagens"] += parcial["personagens"]
+            r["fundidos"] = max(r["fundidos"], parcial["fundidos"])
+        return r
+
+
+def _fundir(c, fica: int, sais: list[int], alvo: str) -> dict:
+    from ..naming import name_tokens
+
+    if True:
         dela = {
             name_tokens(str(r["name"])): int(r["id"])
             for r in c.execute("SELECT id, name FROM character WHERE anime_id=?", (fica,))
         }
         fundidos = juntados = 0
-        for sai in (a for a in por_anime if a != fica):
+        for sai in sais:
             for r in c.execute("SELECT id, name FROM character WHERE anime_id=?", (sai,)).fetchall():
                 velho, novo = int(r["id"]), dela.get(name_tokens(str(r["name"])))
                 if novo is None:

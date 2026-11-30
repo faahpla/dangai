@@ -1,7 +1,7 @@
 {
   "repositorio": "faahpla/ancut-hub-engine",
-  "commit": "be8305069953a3a2ddb852764f0876b4b39932d5",
-  "resumo": "fix: episodio com 4 digitos no nome do arquivo (0.24.7)",
+  "commit": "8a9e0dc2160249cfb7fc097187feead8e346731c",
+  "resumo": "Juntar um anime local num do AniList da mesma pasta (fundir_anime_local_em)",
   "versao": "0.24.7",
   "sujo": false
 }
