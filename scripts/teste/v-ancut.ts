@@ -55,7 +55,8 @@ ok('sem configuracao: pula capitulos, sem danbooru, anime, compat', so['skipChap
 
 const rec = pedidoParaOMotor({ ...episodio, modo: 'reconhecer' }, { default_threshold: 0.7, use_danbooru: true, pular_capitulos: false, media_kind: 'live', render_export_mode: 'intra' }, 'D:\\Animes')
 ok('reconhecer: analisa e soma por cima do que ja existe', rec['cutOnly'] === false && rec['mergePrevious'] === true)
-ok('as configuracoes do AnCut valem', (rec['params'] as Record<string, number>)['threshold'] === 0.7 && rec['useDanbooru'] === true && rec['skipChapters'] === false && rec['mediaKind'] === 'live' && rec['renderExportMode'] === 'intra')
+ok('as configuracoes do AnCut valem', (rec['params'] as Record<string, number>)['threshold'] === 0.7 && rec['useDanbooru'] === true && rec['skipChapters'] === false && rec['renderExportMode'] === 'intra')
+ok('filme gravado pelo AnCut HUB (media_kind live) nao vale: o Dangai corta anime', rec['mediaKind'] === 'anime')
 const lixo = pedidoParaOMotor(episodio, { default_threshold: Number.NaN, render_export_mode: 'qualquer' }, 'D:\\Animes')
 ok('configuracao estragada volta ao padrao', (lixo['params'] as Record<string, number>)['threshold'] === 0.8 && lixo['renderExportMode'] === 'compat')
 const tortos = pedidoParaOMotor({ ...episodio, temporada: 0, episodio: -3.7 }, {}, 'D:\\Animes')

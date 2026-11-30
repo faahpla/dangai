@@ -251,7 +251,14 @@ export function pedidoParaOMotor(p: PedidoDeCorte, cfg: ConfigDoMotor, saida: st
     skipCreditShots: false,
     skipChapters: cfg.pular_capitulos !== false,
     useDanbooru: cfg.use_danbooru === true,
-    mediaKind: cfg.media_kind === 'live' ? 'live' : 'anime',
+    /*
+     * SEMPRE anime (30/11): o Dangai so corta episodio e B-roll de anime. O
+     * `media_kind` da config e do AnCut HUB, que grava "live" quando corta um
+     * filme -- e o Black Clover passou a ser lido com o leitor de rosto de
+     * gente real (ArcFace, 512), que nao bate com os personagens batizados
+     * (CLIP, 768): "matmul ... 768 is different from 512" e batismo sem sugestao.
+     */
+    mediaKind: 'anime',
     renderExportMode: cfg.render_export_mode === 'off' || cfg.render_export_mode === 'intra' ? cfg.render_export_mode : 'compat',
     titulo: p.titulo ?? '',
     origem: p.origem ?? '',
