@@ -92,6 +92,7 @@ import {
   pastaDeSaida,
   pastaDoAnime,
   responderBatismo,
+  cortando,
 } from './services/ancut/motor'
 import {
   animesVizinhos,
@@ -594,6 +595,9 @@ export function registerIpc(): void {
     // motor trabalhando) segura a troca: o recado volta para a barra.
     const motivo = motivoParaNaoAtualizar()
     if (motivo) throw new Error(motivo)
+    // (30/11) Atualizar fecha o Dangai e mata o motor: o Black Clover 115
+    // parou esperando o batismo e nunca gravou a lista de cenas.
+    if (cortando()) throw new Error('Tem um episódio sendo cortado (ou esperando o batismo). Termine ou cancele o corte antes de atualizar.')
     await installUpdate()
     return null
   })
