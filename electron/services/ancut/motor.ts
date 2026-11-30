@@ -5,6 +5,7 @@ import { ambienteDoRuntime, backendDoRuntime } from './runtime'
 import { ambienteDosDados, dadosDeTeste, usaRuntime } from './runtime/pastas'
 import { pythonDoMotor } from './runtime/python-do-motor'
 import { publish } from '../media-server'
+import { getSettings } from '../settings'
 import {
   corrigirNomeLido,
   eventoDoMotor,
@@ -227,8 +228,33 @@ export function configDoMotor(): ConfigDoMotor {
 export function pastaDeSaida(): string | null {
   const teste = process.env['DANGAI_ANCUT_SAIDA']
   if (teste) return teste
-  const s = configDoMotor().output_dir
-  return typeof s === 'string' && s.trim() ? s : null
+  const cfg = configDoMotor()
+  const s = typeof cfg.output_dir === 'string' && cfg.output_dir.trim() ? cfg.output_dir.trim() : null
+  /*
+   * A PASTA DOS ANIMES NUNCA E A DOS FILMES (30/11). O AnCut HUB antigo (1.23)
+   * grava a pasta do filme por cima da dos animes quando corta um filme -- e
+   * o proximo episodio do Black Clover caiu em D:\Filmes\Corte de Filmes, de
+   * novo, sem ninguem perceber. Com as duas iguais, vale a Biblioteca do
+   * Dangai (D:\Animes), e a config do AnCut volta a apontar para ela.
+   */
+  const filme = typeof cfg.output_dir_filme === 'string' ? cfg.output_dir_filme.trim() : ''
+  if (s && filme && mesmaPasta(s, filme)) {
+    const biblioteca = getSettings().libraryDir.trim()
+    if (biblioteca && !mesmaPasta(biblioteca, filme) && existsSync(biblioteca)) {
+      try {
+        gravarConfigDoMotor({ output_dir: biblioteca })
+      } catch {
+        // Sem gravar, ainda corta no lugar certo: a pasta vai no pedido.
+      }
+      return biblioteca
+    }
+  }
+  return s
+}
+
+function mesmaPasta(a: string, b: string): boolean {
+  const n = (x: string): string => x.replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase()
+  return n(a) === n(b)
 }
 
 // ------------------------------------------------------------- consultas curtas

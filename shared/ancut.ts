@@ -89,6 +89,8 @@ export interface MotorDoAncut {
 /** As configuracoes do AnCut que o pedido usa (o config.json dele, em snake_case). */
 export interface ConfigDoMotor {
   output_dir?: string
+  /** A pasta dos filmes (o AnCut HUB 1.39+). O Dangai so le, para nunca cortar anime nela. */
+  output_dir_filme?: string
   default_threshold?: number
   argmax_margin?: number
   min_shots_per_character?: number
