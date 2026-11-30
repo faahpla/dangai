@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.4',
+    itens: [
+      'Atualizar espera o corte: com um episódio cortando ou esperando você batizar os personagens, o Dangai não atualiza (antes fechava e o corte se perdia).',
+    ],
+  },
+  {
     versao: '2.18.3',
     itens: [
       'Cortar episódios: o episódio de anime nunca mais vai para a pasta de filmes. Se o AnCut HUB trocar a pasta dos animes pela dos filmes (ele faz isso ao cortar um filme), o Dangai corta na pasta da Biblioteca e corrige a configuração sozinho.',
