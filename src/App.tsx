@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
 import { startAutosave } from '@/store/autosave'
 import { desfazer, refazer, startUndo } from '@/store/undo'
@@ -234,7 +235,7 @@ export function App() {
           return
         }
         const deAssistir: readonly (string | null)[] = [
-          'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim', 'salvar', 'salvarComo',
+          'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim', 'salvar', 'salvarComo', 'velocidade2x',
         ]
         if (!deAssistir.includes(acao)) return
       }
@@ -408,6 +409,9 @@ export function App() {
       switch (acao) {
         case 'tocar':
           store.togglePlay()
+          break
+        case 'velocidade2x':
+          useVelocidadeDaPrevia.getState().alternar()
           break
         case 'quadroAnterior':
           store.setPlayhead(store.playhead - 1 / VIDEO_FPS)

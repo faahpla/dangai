@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useVelocidadeDaPrevia } from '../store/velocidade'
 import { Player, type PlayerRef } from '@remotion/player'
 import { marcaNoVideo, useMarcas } from '@/store/marca-dagua'
 import { duracaoDoTrecho, fonteDaLegenda, medidasDo, SEM_SINTESE, VIDEO_FPS } from '@shared/contract'
@@ -83,6 +84,8 @@ export function Preview() {
    * que ela aparece.
    */
   const [player, setPlayer] = useState<PlayerRef | null>(null)
+  // (01/12) O preview em 2x (atalho L): o player e os sons que seguem a agulha.
+  const velocidade = useVelocidadeDaPrevia((s) => s.vel)
 
   const durationInFrames = Math.max(Math.ceil((audio?.durationSec ?? 1) * VIDEO_FPS), 1)
 
@@ -289,6 +292,7 @@ export function Preview() {
               inputProps={inputProps}
               durationInFrames={durationInFrames}
               fps={VIDEO_FPS}
+              playbackRate={velocidade}
               compositionWidth={quadro.width}
               compositionHeight={quadro.height}
               style={{ width: '100%', height: '100%' }}
@@ -302,6 +306,15 @@ export function Preview() {
           {/* A caixa do insert escolhido: mover, escalar e girar no proprio preview. */}
           {!cheio && <TransformNoPreview quadroRef={quadroRef} />}
           {!cheio && <ZoomDoVisor />}
+          {velocidade !== 1 && (
+            <div
+              className="pointer-events-none absolute left-2 top-2 z-20 rounded-sm bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white"
+              title="Preview em velocidade rapida (L volta a 1x)"
+              data-velocidade-da-previa
+            >
+              {velocidade}x
+            </div>
+          )}
           {/* Na tela cheia, clicar no video toca e pausa, como num player. */}
           {cheio && (
             <button
@@ -449,6 +462,7 @@ function SfxPreview() {
 
   const elementos = useRef(new Map<string, HTMLAudioElement>())
   const anterior = useRef(playhead)
+  const vel = useVelocidadeDaPrevia((s) => s.vel)
 
   useEffect(() => {
     const antes = anterior.current
@@ -462,9 +476,10 @@ function SfxPreview() {
       const el = elementos.current.get(id)
       if (!el) continue
       el.currentTime = 0
+      el.playbackRate = vel
       void el.play().catch(() => undefined)
     }
-  }, [playhead, playing, sfxEnabled, sfxManual])
+  }, [playhead, playing, sfxEnabled, sfxManual, vel])
 
   // Pausar o video cala o que estiver tocando -- senao o som continua sozinho
   // depois que a imagem parou.
@@ -541,6 +556,8 @@ function SyncedAudio({
   const playing = useTocando()
   const playhead = useProject((s) => s.playhead)
   const corrigindo = useRef(false)
+  // (01/12) O preview em 2x: a faixa vai na mesma velocidade (a correcao fica em cima dela).
+  const vel = useVelocidadeDaPrevia((s) => s.vel)
 
   useEffect(() => {
     const element = audioRef.current
@@ -559,12 +576,13 @@ function SyncedAudio({
       // atrasava o som uns 100-180ms em relacao a imagem.
       const alvo = useProject.getState().playhead
       if (!loop && Math.abs(element.currentTime - alvo) > 0.03) element.currentTime = alvo
+      element.playbackRate = vel
       void element.play().catch(() => undefined)
     } else {
       element.pause()
       element.playbackRate = 1
     }
-  }, [playing, loop])
+  }, [playing, loop, vel])
 
   useEffect(() => {
     const element = audioRef.current
@@ -606,7 +624,7 @@ function SyncedAudio({
     // Saiu de vez (travou, o sistema engasgou): so um salto recupera.
     if (Math.abs(deriva) > SALTO_SEC) {
       element.currentTime = playhead
-      element.playbackRate = 1
+      element.playbackRate = vel
       return
     }
 
@@ -619,9 +637,9 @@ function SyncedAudio({
      */
     if (Math.abs(deriva) > ENTRA_SEC) corrigindo.current = true
     else if (Math.abs(deriva) < SAI_SEC) corrigindo.current = false
-    const rate = corrigindo.current ? (deriva > 0 ? 1 - DESVIO_MAX : 1 + DESVIO_MAX) : 1
+    const rate = vel * (corrigindo.current ? (deriva > 0 ? 1 - DESVIO_MAX : 1 + DESVIO_MAX) : 1)
     if (element.playbackRate !== rate) element.playbackRate = rate
-  }, [playhead, playing, loop])
+  }, [playhead, playing, loop, vel])
 
   return <audio ref={audioRef} src={url} preload="auto" loop={loop} className="hidden" />
 }
@@ -857,6 +875,7 @@ function TrilhasPreview() {
   const mudas = useProject((s) => s.faixasMudas.audio)
   const playing = useTocando()
   const playhead = useProject((s) => s.playhead)
+  const vel = useVelocidadeDaPrevia((s) => s.vel)
   const elementos = useRef(new Map<string, HTMLAudioElement>())
 
   // O equilibrio do render (a narracao aqui toca crua, la vai a -14 LUFS) e o
@@ -893,7 +912,7 @@ function TrilhasPreview() {
       const alvo = t.inicioSec + (playhead - t.at)
       if (el.paused) {
         el.currentTime = alvo
-        el.playbackRate = 1
+        el.playbackRate = vel
         el.volume = volumeDoTrecho(t, playhead - t.at, extraDb(t, playhead - t.at))
         void el.play().catch(() => undefined)
         continue
@@ -901,16 +920,16 @@ function TrilhasPreview() {
       const atraso = el.currentTime - alvo
       if (Math.abs(atraso) > 0.5) {
         el.currentTime = alvo
-        el.playbackRate = 1
+        el.playbackRate = vel
       } else if (Math.abs(atraso) > ENTRA_SEC) {
-        // Mesma zona morta da narracao: velocidade em 1 exato quase sempre.
-        const rate = atraso > 0 ? 0.97 : 1.03
+        // Mesma zona morta da narracao: velocidade em 1 exato quase sempre (vezes o 2x do preview).
+        const rate = vel * (atraso > 0 ? 0.97 : 1.03)
         if (el.playbackRate !== rate) el.playbackRate = rate
-      } else if (Math.abs(atraso) < SAI_SEC && el.playbackRate !== 1) {
-        el.playbackRate = 1
+      } else if (Math.abs(atraso) < SAI_SEC && el.playbackRate !== vel) {
+        el.playbackRate = vel
       }
     }
-  }, [trilhas, playing, playhead, mudas, ajuste, ducking])
+  }, [trilhas, playing, playhead, mudas, ajuste, ducking, vel])
 
   /*
    * O VOLUME, pelo tempo do proprio <audio>, a cada 40 ms. Tocando do frame 0,

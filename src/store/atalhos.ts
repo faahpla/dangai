@@ -23,6 +23,7 @@ export const ACOES = [
   { id: 'corteSeguinte', nome: 'Ir ao próximo corte', grupo: 'Reprodução', padrao: ['ArrowDown'] },
   { id: 'inicio', nome: 'Ir ao começo', grupo: 'Reprodução', padrao: ['Home'] },
   { id: 'fim', nome: 'Ir ao fim', grupo: 'Reprodução', padrao: ['End'] },
+  { id: 'velocidade2x', nome: 'Preview em 2x / volta a 1x', grupo: 'Reprodução', padrao: ['L'] },
   { id: 'cortar', nome: 'Cortar na agulha (bloco, clipe ou legenda escolhida)', grupo: 'Edição', padrao: ['C'] },
   { id: 'excluir', nome: 'Excluir o que estiver selecionado', grupo: 'Edição', padrao: ['X', 'Delete', 'Backspace'] },
   { id: 'ima', nome: 'Ligar / desligar o ímã', grupo: 'Edição', padrao: ['N'] },
