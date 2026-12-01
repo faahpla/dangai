@@ -74,6 +74,14 @@ export function Framing({
   const slackY = 1 - cropHeight
   const adjustable = slackX > 0.001 || slackY > 0.001
 
+  /*
+   * SHIFT TRAVA O EIXO (01/12): "quando eu segurar o Shift e arrastar na
+   * horizontal ou na vertical, que ele va reto". Guarda onde o arraste
+   * comecou; com Shift, o eixo em que a mao andou MENOS fica no valor do
+   * comeco -- como nos editores.
+   */
+  const inicio = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null)
+
   const focusFromPointer = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       const box = boxRef.current
@@ -85,11 +93,14 @@ export function Framing({
       const x = (event.clientX - rect.left) / rect.width
       const y = (event.clientY - rect.top) / rect.height
 
-      setImageFocus(
-        image.id,
-        slackX > 0 ? (x - cropWidth / 2) / slackX : 0.5,
-        slackY > 0 ? (y - cropHeight / 2) / slackY : 0.5,
-      )
+      let fx = slackX > 0 ? (x - cropWidth / 2) / slackX : 0.5
+      let fy = slackY > 0 ? (y - cropHeight / 2) / slackY : 0.5
+      const i = inicio.current
+      if (event.shiftKey && i) {
+        if (Math.abs(event.clientX - i.x) >= Math.abs(event.clientY - i.y)) fy = i.fy
+        else fx = i.fx
+      }
+      setImageFocus(image.id, fx, fy)
     },
     [image.id, cropWidth, cropHeight, slackX, slackY, setImageFocus],
   )
@@ -109,7 +120,9 @@ export function Framing({
         ref={boxRef}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          focusFromPointer(event)
+          inicio.current = { x: event.clientX, y: event.clientY, fx: image.focusX, fy: image.focusY }
+          // Com Shift o clique nao pula o recorte para o ponteiro: so o arrastar move, num eixo.
+          if (!event.shiftKey) focusFromPointer(event)
         }}
         onPointerMove={(event) => {
           if (event.buttons === 1) focusFromPointer(event)
@@ -153,7 +166,7 @@ export function Framing({
         >
           {zoom && zoom.escala > 1.001 && (
             <div
-              title="O que fica no quadro com o zoom. Arraste para escolher para onde ele aponta."
+              title="O que fica no quadro com o zoom. Arraste para escolher para onde ele aponta (com Shift, anda reto)."
               onPointerDown={(event) => {
                 event.stopPropagation()
                 const caixa = event.currentTarget.parentElement?.getBoundingClientRect()
@@ -163,8 +176,10 @@ export function Framing({
                 const y0 = event.clientY
                 const o0 = zoom.origem
                 const mover = (e: PointerEvent): void => {
-                  const nx = o0.x + (e.clientX - x0) / caixa.width / sobra
-                  const ny = o0.y + (e.clientY - y0) / caixa.height / sobra
+                  // Shift: so no eixo em que a mao andou mais (01/12).
+                  const horizontal = Math.abs(e.clientX - x0) >= Math.abs(e.clientY - y0)
+                  const nx = e.shiftKey && !horizontal ? o0.x : o0.x + (e.clientX - x0) / caixa.width / sobra
+                  const ny = e.shiftKey && horizontal ? o0.y : o0.y + (e.clientY - y0) / caixa.height / sobra
                   zoom.onOrigem({
                     x: Math.round(Math.min(Math.max(nx, 0), 1) * 1000) / 1000,
                     y: Math.round(Math.min(Math.max(ny, 0), 1) * 1000) / 1000,

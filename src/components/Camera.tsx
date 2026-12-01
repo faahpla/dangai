@@ -151,7 +151,7 @@ export function Camera({
     Math.min(Math.max(n, -limite), limite)
 
   const mover = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, reto = false) => {
       const caixa = caixaRef.current
       const inicio = arrasto.current
       if (!caixa || !inicio) return
@@ -163,8 +163,13 @@ export function Camera({
        * que esta a direita, o que em transform significa empurrar a imagem
        * para a esquerda.
        */
-      const dx = ((clientX - inicio.x) / rect.width) * 100
-      const dy = ((clientY - inicio.y) / rect.height) * 100
+      let dx = ((clientX - inicio.x) / rect.width) * 100
+      let dy = ((clientY - inicio.y) / rect.height) * 100
+      // Shift: so no eixo em que a mao andou mais (01/12).
+      if (reto) {
+        if (Math.abs(clientX - inicio.x) >= Math.abs(clientY - inicio.y)) dy = 0
+        else dx = 0
+      }
 
       onChange({
         scale: inicio.de.scale,
@@ -194,7 +199,7 @@ export function Camera({
           aoMexer()
         }}
         onPointerMove={(event) => {
-          if (arrasto.current) mover(event.clientX, event.clientY)
+          if (arrasto.current) mover(event.clientX, event.clientY, event.shiftKey)
         }}
         onPointerUp={() => {
           arrasto.current = null

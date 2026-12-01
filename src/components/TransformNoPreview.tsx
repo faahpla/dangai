@@ -212,9 +212,11 @@ export function TransformNoPreview({ quadroRef }: { quadroRef: React.RefObject<H
 
     const mover = (e: PointerEvent): void => {
       if (modo === 'mover') {
+        // Shift: anda reto, so no eixo em que a mao andou mais (01/12).
+        const horizontal = Math.abs(e.clientX - x0) >= Math.abs(e.clientY - y0)
         ajustar(x.id, patchDoTransform(vivo(), agulha, {
-          x: inicio.x + ((e.clientX - x0) / r.width) * 100,
-          y: inicio.y + ((e.clientY - y0) / r.height) * 100,
+          x: e.shiftKey && !horizontal ? inicio.x : inicio.x + ((e.clientX - x0) / r.width) * 100,
+          y: e.shiftKey && horizontal ? inicio.y : inicio.y + ((e.clientY - y0) / r.height) * 100,
         }))
       } else if (modo === 'escalar') {
         const d = Math.hypot(e.clientX - ox, e.clientY - oy)
