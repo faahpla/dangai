@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.8',
+    itens: [
+      'Segure Shift enquanto arrasta para andar reto: só na horizontal ou só na vertical. Vale no Enquadramento do bloco, no retângulo do zoom, na câmera livre e no insert arrastado na prévia.',
+    ],
+  },
+  {
     versao: '2.18.7',
     itens: [
       'Thumbnail: novo controle "Entre linhas" (aba do texto, logo abaixo do Tamanho). A palavra com Ç ou Ã abria um espaço maior entre as linhas e não dava para mexer; agora você aproxima ou afasta as duas linhas, e no negativo dá para encostar uma palavra na outra.',
