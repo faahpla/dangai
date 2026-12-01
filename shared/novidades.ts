@@ -20,6 +20,14 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.7',
+    itens: [
+      'Thumbnail: novo controle "Entre linhas" (aba do texto, logo abaixo do Tamanho). A palavra com Ç ou Ã abria um espaço maior entre as linhas e não dava para mexer; agora você aproxima ou afasta as duas linhas, e no negativo dá para encostar uma palavra na outra.',
+      'Editor: aperte L para ver o preview em 2x (aparece "2x" no canto do vídeo); L de novo volta a 1x. A narração, a música e os sons vão junto. O vídeo renderizado não muda. Dá para trocar a tecla em Configurações > Atalhos.',
+      'Claude (MCP): a imagem das cenas (ver_cenas) agora mostra certo a cena que tem zoom fixo junto com câmera livre.',
+    ],
+  },
+  {
     versao: '2.18.6',
     itens: [
       'Cortar episódios: o Dangai corta sempre como anime. Depois de cortar um filme no AnCut HUB, ele deixava gravado o modo “pessoas reais”, e o episódio dava erro (“matmul… 768 is different from 512”) e o batismo vinha sem sugestões.',
