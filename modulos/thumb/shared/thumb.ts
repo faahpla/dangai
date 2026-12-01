@@ -92,6 +92,8 @@ export const TAMANHO_MAXIMO = 1.5
  * Photoshop).
  */
 export const ROTACAO_MAXIMA = 15
+/** (01/12) O "Espaco entre linhas" vai de -isto a +isto (px no corpo de 182). */
+export const ENTRE_LINHAS_MAXIMO = 160
 /** O piso do encolher (40 letras de Luckiest Guy ainda cabem). */
 const CORPO_MINIMO = 24
 /** A linha (com o contorno) nunca passa disto: a que passa encolhe sozinha. */
@@ -391,6 +393,12 @@ export const thumbDoProjetoSchema = z.object({
   tamanho: z.number().min(TAMANHO_MINIMO).max(TAMANHO_MAXIMO).default(1),
   /** O divisor na emenda (divisores.ts). Ausente (thumb de antes) = desligado. */
   divisor: divisorSchema.default(divisorPadrao),
+  /**
+   * (01/12) "Espaco entre linhas": px (no corpo de 182, cresce com o tamanho) somados ao vao
+   * automatico. Negativo aproxima ate encostar ou passar uma linha por cima da outra (o "Ç"
+   * e o "Ã" abriam o vao sozinhos: o vao e pela tinta). Ausente (thumb de antes) = 0.
+   */
+  entreLinhas: z.number().min(-ENTRE_LINHAS_MAXIMO).max(ENTRE_LINHAS_MAXIMO).default(0),
   /** A "Rotacao" do bloco de texto (graus, ROTACAO_MAXIMA). Ausente (thumb de antes) = 0. */
   rotacao: z.number().min(-ROTACAO_MAXIMA).max(ROTACAO_MAXIMA).default(0),
   /** (04/11) O estilo do texto (ESTILO). Ausente (thumb de antes) = o de sempre. */
@@ -439,6 +447,7 @@ export function thumbPadrao(textoDeThumb: string | null): ThumbDoProjeto {
     salvoEm: null,
     tamanho: 1,
     divisor: divisorPadrao(),
+    entreLinhas: 0,
     rotacao: 0,
     estilo: 'kizuni',
     degrades: [null, null],
@@ -665,6 +674,7 @@ export function geometriaDaThumb(
     contorno?: { px: number }
     tamanho?: number
     rotacao?: number
+    entreLinhas?: number
     divisor?: { inclinacao?: number; ligado?: boolean; modelo?: ModeloDeDivisor } | null
   },
   medir: MedirTexto,
@@ -724,7 +734,9 @@ export function geometriaDaThumb(
     // encosta nas letras da outra, sem invadir. As duas grandes: o vao das refs, igual a antes.
     const menor = Math.min(...linhas.map((l) => l.cap))
     const contornoMaior = Math.max(...linhas.map((l) => l.contorno))
-    const vao = linhas.length > 1 ? Math.max(menor * VAO_ENTRE_LINHAS, contornoMaior) : 0
+    // (01/12) + o "Espaco entre linhas" dele (pode ser negativo: uma linha encosta ou passa na outra).
+    const ajuste = Math.max(-ENTRE_LINHAS_MAXIMO, Math.min(ENTRE_LINHAS_MAXIMO, t.entreLinhas ?? 0)) * tamanho
+    const vao = linhas.length > 1 ? Math.max(menor * VAO_ENTRE_LINHAS, contornoMaior) + ajuste : 0
     // Empilhadas pela TINTA: o fundo das letras de uma, o vao, o topo das letras da outra -- o mesmo
     // espaco com qualquer fonte, e o bloco das letras no meio da altura do slider.
     const altura = linhas.reduce((s, l) => s + l.cap + l.desce, 0) + vao * (linhas.length - 1)

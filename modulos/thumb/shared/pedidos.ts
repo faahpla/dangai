@@ -31,6 +31,8 @@ export const presetDaThumbSchema = z.object({
   divisor: thumbDoProjetoSchema.shape.divisor,
   /** A "Rotacao" do texto (ausente num preset de antes: 0). */
   rotacao: thumbDoProjetoSchema.shape.rotacao,
+  /** (01/12) O "Espaco entre linhas" (vai com o texto: o "Ç"/"Ã" de uma palavra; ausente = 0). */
+  entreLinhas: thumbDoProjetoSchema.shape.entreLinhas,
   /** (04/11) O estilo (Kizuni, Faah, AJK), o degrade de cada linha, o contorno, a seta e a fonte do PC (ausentes: o de sempre). */
   estilo: thumbDoProjetoSchema.shape.estilo,
   degrades: thumbDoProjetoSchema.shape.degrades,
@@ -167,6 +169,7 @@ export function presetDe(t: ThumbDoProjeto): PresetDaThumb {
     tamanho: t.tamanho,
     divisor: { ...t.divisor },
     rotacao: t.rotacao,
+    entreLinhas: t.entreLinhas,
     estilo: t.estilo,
     degrades: t.degrades,
     contorno: { ...t.contorno },
@@ -196,6 +199,7 @@ export function thumbDoPreset(preset: PresetDaThumb | null, base: ThumbDoProjeto
     tamanho: preset.tamanho,
     divisor: { ...preset.divisor },
     rotacao: preset.rotacao,
+    entreLinhas: preset.entreLinhas,
     estilo: preset.estilo,
     degrades: preset.degrades,
     contorno: { ...preset.contorno },

@@ -105,6 +105,18 @@ async function principal(): Promise<void> {
     confere(semInvadir && encostado && meio, `posicoes "${linhas.join(' / ')}": linha 2 logo abaixo da 1 (vao ${(topoB - a!.base).toFixed(1)} px), contornos sem invadir, bloco no meio`)
   }
   const duasGrandes = T.geometriaDaThumb({ layout: 'duas', linhas: ['poder', 'supremo'], textoY: null }, medir)
+  // (01/12) "Espaco entre linhas": soma ao vao automatico (vezes o tamanho), negativo encosta, o bloco continua no meio.
+  {
+    const vaoDe = (g: ReturnType<typeof T.geometriaDaThumb>): number => g.linhas[1]!.base - g.linhas[1]!.cap - g.linhas[0]!.base
+    const auto = T.geometriaDaThumb({ layout: 'duas', linhas: ['vinganca', 'perfeita'], textoY: 0.5 }, medir)
+    const perto = T.geometriaDaThumb({ layout: 'duas', linhas: ['vinganca', 'perfeita'], textoY: 0.5, entreLinhas: -60 }, medir)
+    const grande = T.geometriaDaThumb({ layout: 'duas', linhas: ['vinganca', 'perfeita'], textoY: 0.5, entreLinhas: -60, tamanho: 1.5 }, medir)
+    const g15 = T.geometriaDaThumb({ layout: 'duas', linhas: ['vinganca', 'perfeita'], textoY: 0.5, tamanho: 1.5 }, medir)
+    confere(Math.abs(vaoDe(auto) - vaoDe(perto) - 60) < 0.01, `entre linhas -60: o vao encolhe 60 px (${vaoDe(auto).toFixed(1)} -> ${vaoDe(perto).toFixed(1)})`)
+    confere(Math.abs(vaoDe(g15) - vaoDe(grande) - 90) < 0.01, 'entre linhas cresce com o tamanho (150%: 90 px)')
+    confere(Math.abs((perto.bloco!.topo + perto.bloco!.base) / 2 - 0.5 * T.ALTURA) < 0.01, 'entre linhas: o bloco continua no meio')
+    confere(T.thumbDoProjetoSchema.safeParse({ ...T.thumbPadrao(null), entreLinhas: undefined }).data?.entreLinhas === 0, 'thumb de antes le entre linhas = 0')
+  }
   confere(Math.abs(duasGrandes.linhas[1]!.base - duasGrandes.linhas[1]!.cap - duasGrandes.linhas[0]!.base - duasGrandes.linhas[0]!.cap * T.VAO_ENTRE_LINHAS) < 1e-9, 'as duas grandes: o vao das refs, igual a antes')
   for (const linhas of [['poder', 'surpreendentemente'], ['inacreditavelmente', 'surpreendentemente'], ['ele despertou o maior poder', 'supremo']] as [string, string][]) {
     const t = { ...T.thumbPadrao(null), linhas }

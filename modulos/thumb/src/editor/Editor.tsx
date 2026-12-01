@@ -65,6 +65,7 @@ import {
   recorteDaImagem,
   ROTACAO_MAXIMA,
   TAMANHO_MAXIMO,
+  ENTRE_LINHAS_MAXIMO,
   TAMANHO_MINIMO,
   textoYPadrao,
   thumbEfetiva,
@@ -1559,6 +1560,7 @@ function AbaDoTexto({ textosProntos }: Pick<PropsDosAjustes, 'textosProntos'>) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] items-start gap-3">
         <Grupo titulo="Tamanho e posição">
           <TamanhoDoTexto />
+          <EntreLinhas />
           <AlturaDoTexto />
           <RotacaoDoTexto />
         </Grupo>
@@ -1755,6 +1757,38 @@ function TamanhoDoTexto() {
           {noMaximo.length === 1 ? ` (linha ${noMaximo[0]!.linha + 1})` : ' (as duas)'}: ela não cresce mais.
         </p>
       )}
+    </div>
+  )
+}
+
+/**
+ * (01/12) "ESPACO ENTRE LINHAS": o vao e automatico pela tinta das letras (o
+ * "Ç" e o "Ã" abrem mais); aqui ele soma ou tira -- negativo encosta, e mais
+ * ainda passa uma palavra por cima da outra. So com as duas linhas.
+ */
+function EntreLinhas() {
+  const useThumb = useLoja()
+  const entre = useThumb((s) => s.thumb?.entreLinhas ?? 0)
+  const duas = useThumb((s) => (s.thumb ? s.thumb.linhas.filter((l) => l.trim()).length > 1 : false))
+  if (!duas) return null
+  return (
+    <div data-thumb="entre-linhas">
+      <Linha label="Entre linhas">
+        <Deslizante
+          valor={entre}
+          min={-ENTRE_LINHAS_MAXIMO}
+          max={ENTRE_LINHAS_MAXIMO}
+          step={1}
+          texto={entre === 0 ? 'auto' : `${entre > 0 ? '+' : ''}${Math.round(entre)} px`}
+          padrao={0}
+          dica="Aproxima ou afasta as duas linhas (negativo encosta uma na outra; o Ç e o Ã abrem o espaço sozinhos)"
+          onChange={(v) => {
+            useThumb.getState().mudar({ entreLinhas: Math.abs(v) < 2 ? 0 : Math.round(v) })
+            useGuias.getState().marcar()
+          }}
+        />
+        <Restaurar ativo={entre !== 0} onClick={() => useThumb.getState().mudar({ entreLinhas: 0 })} title="Volta ao espaço automático" />
+      </Linha>
     </div>
   )
 }
