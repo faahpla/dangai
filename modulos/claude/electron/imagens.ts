@@ -188,8 +188,22 @@ function janela(
     const left2 = Math.min(Math.max(cx - W2 / 2, left1), left1 + W1 - W2)
     const oxCam = W1 - W2 > 1e-6 ? (left2 - left1) / (W1 - W2) : 0.5
     const H2 = 1 / z
-    const oyCam = 1 - H2 > 1e-6 ? Math.min(Math.max((cy - H2 / 2) / (1 - H2), 0), 1) : 0.5
-    return { cx, zoom: z * fixo, ox: fixo > 1 ? ox : oxCam, oy: fixo > 1 ? oy : oyCam }
+    const top2 = Math.min(Math.max(cy - H2 / 2, 0), 1 - H2)
+    const oyCam = 1 - H2 > 1e-6 ? top2 / (1 - H2) : 0.5
+    if (fixo <= 1) return { cx, zoom: z, ox: oxCam, oy: oyCam }
+    // (01/12) ZOOM FIXO + CAMERA (Scene.tsx: a caixa do zoom amplia o que a camera ja enquadrou,
+    // pela origem dela): a janela final fica DENTRO da janela da camera. Antes a origem do zoom
+    // valia sozinha e a camera sumia da conta.
+    const W3 = W2 / fixo
+    const H3 = H2 / fixo
+    const left3 = left2 + (W2 - W3) * ox
+    const top3 = top2 + (H2 - H3) * oy
+    return {
+      cx,
+      zoom: z * fixo,
+      ox: W1 - W3 > 1e-6 ? (left3 - left1) / (W1 - W3) : 0.5,
+      oy: 1 - H3 > 1e-6 ? top3 / (1 - H3) : 0.5,
+    }
   }
   const e = base.efeito
   const i = typeof base.intensidade === 'number' ? base.intensidade : 0.1

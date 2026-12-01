@@ -19,6 +19,7 @@ import { projectFileSchema } from '../../../shared/project-file'
 import { aplicarLote, cameraDosPontos, resumoDasCenas, type ArquivoDoProjeto } from '../shared/ferramentas'
 import { responderRpc, subirServidor } from '../electron/servidor'
 import { escolherFaixa, lerSrt, procurarNasFalas } from '../electron/legendas'
+import { janelaDaCena } from '../electron/imagens'
 
 let falhas = 0
 function ok(cond: unknown, msg: string): void {
@@ -232,6 +233,19 @@ void (async () => {
   const a = procurarNasFalas('C:/x/Anime.S01E07.mkv', falas, 'empresto 500 milhoes')
   ok(a.length === 1 && a[0]!.episodio === 'S01E07' && a[0]!.em === 1231.1, 'acha sem acento, episodio pelo nome')
   ok(procurarNasFalas('ep.mkv', falas, 'dinheiro empresto').length === 1, 'palavras em duas falas seguidas')
+
+  // (01/12) Zoom fixo + camera livre: a janela do zoom fica DENTRO da da camera (antes a camera sumia).
+  {
+    const cena = { camera: { from: { scale: 2, x: 10, y: 10 }, to: { scale: 2, x: 10, y: 10 }, keys: [] }, escala: 2, escalaOrigem: { x: 0, y: 0 }, curve: 'linear' }
+    const j = janelaDaCena(cena, 0.5, 0)
+    const W1 = 0.316
+    const left1 = Math.min(Math.max(j.cx - W1 / 2, 0), 1 - W1)
+    const left = left1 + (W1 - W1 / j.zoom) * j.ox
+    const top = (1 - 1 / j.zoom) * j.oy
+    ok(Math.abs(j.zoom - 4) < 1e-9 && Math.abs(left - 0.321) < 1e-6 && Math.abs(top - 0.15) < 1e-6, `zoom fixo 2x na origem 0,0 dentro da camera 2x: janela em (0,321; 0,15), veio (${left.toFixed(3)}; ${top.toFixed(3)})`)
+    const sem = janelaDaCena({ ...cena, escala: 1 }, 0.5, 0)
+    ok(Math.abs(sem.zoom - 2) < 1e-9 && Math.abs((1 - 1 / 2) * sem.oy - 0.15) < 1e-6, 'sem zoom fixo: a janela da camera como antes')
+  }
 
   console.log(falhas ? `\n${falhas} FALHARAM` : '\ntudo ok')
   process.exitCode = falhas ? 1 : 0
