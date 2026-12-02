@@ -20,6 +20,14 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.19.0',
+    itens: [
+      'Pausa para meme: na linha do tempo, “Pausa p/ meme”. Põe a agulha onde quer, escolhe o meme e o trecho dele (começo e fim). A narração para ali, o meme toca por cima com o som dele, e o vídeo volta de onde parou.',
+      'Na pausa, legendas, cenas, sons e inserts que vêm depois andam junto — nada sai de sincronia. A música e o que estava tocando no ponto pausam e voltam de onde pararam. Tudo é um Ctrl+Z só.',
+      'Shift anda reto de verdade: o lado (horizontal ou vertical) é escolhido uma vez no começo do arraste e não troca no meio, e soltar o Shift não dá pulo.',
+    ],
+  },
+  {
     versao: '2.18.9',
     itens: [
       'Claude (MCP): gasta bem menos token. As respostas vêm mais curtas (o caminho de cada clipe aparece uma vez só, a lista de cenas caiu pela metade) e o Claude troca as cenas de todas as frases do Gerar recap num pedido só, em vez de um por frase.',
