@@ -36,7 +36,7 @@ import { projetoNosTemposNovos } from './escolha-de-cenas'
 export type FatiaDaPausa = Pick<ProjectState, 'inserirPausaParaMeme'>
 
 export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => ({
-  inserirPausaParaMeme: async (meme) => {
+  inserirPausaParaMeme: async (meme, trecho) => {
     const inicio = get()
     if (!inicio.audio || !inicio.plan) return
     if (inicio.cenasTrancadas) {
@@ -51,8 +51,15 @@ export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => 
       return
     }
     const imagem = prep.value.tipo === 'image'
-    // Imagem nao tem duracao: 3 s, como qualquer imagem na faixa (da para esticar depois).
-    const duracao = imagem ? 3 : prep.value.durationSec
+    /*
+     * O TRECHO que ele escolheu na janela (TrechoDoMeme): a pausa tem o tamanho
+     * dele, e a imagem e o som do meme comecam no mesmo ponto. Sem trecho: o
+     * meme inteiro (imagem: 3 s).
+     */
+    const inicioDoMeme = !imagem && trecho ? Math.min(Math.max(trecho.inicioSec, 0), Math.max(prep.value.durationSec - MENOR_PAUSA_SEC, 0)) : 0
+    const duracao = trecho
+      ? Math.min(trecho.duracaoSec, imagem ? trecho.duracaoSec : prep.value.durationSec - inicioDoMeme)
+      : imagem ? 3 : prep.value.durationSec
     if (!(duracao >= MENOR_PAUSA_SEC)) {
       set({ busy: null, error: 'O meme é curto demais para uma pausa.' })
       return
@@ -129,8 +136,9 @@ export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => 
       faixa: faixaDoMeme,
       at: em,
       durationSec: prep.value.durationSec,
-      inicioSec: 0,
-      usarSec: imagem ? duracao : null,
+      inicioSec: inicioDoMeme,
+      // Sempre do tamanho da pausa: o meme acaba quando o video volta.
+      usarSec: duracao,
       x: 0,
       y: 0,
       escala: 1,
@@ -159,8 +167,8 @@ export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => 
         faixa,
         at: em,
         durationSec: som.value.durationSec,
-        inicioSec: 0,
-        usarSec: null,
+        inicioSec: inicioDoMeme,
+        usarSec: Math.min(duracao, Math.max(som.value.durationSec - inicioDoMeme, 0.05)),
         gainDb: 0,
         fadeInSec: 0,
         fadeOutSec: 0,

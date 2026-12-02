@@ -1,4 +1,5 @@
 import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
+import { TrechoDoMeme } from './TrechoDoMeme'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Volume2, X } from 'lucide-react'
@@ -2097,7 +2098,40 @@ function BotaoDeAjuste() {
 function BotaoDaPausa() {
   const inserir = useProject((s) => s.inserirPausaParaMeme)
   const busy = useProject((s) => s.busy)
+  // O meme escolhido, esperando o trecho (a janela TrechoDoMeme).
+  const [escolhido, setEscolhido] = useState<{ path: string; url: string; tipo: 'video' | 'image'; durationSec: number } | null>(null)
+  const abrir = async (meme: string): Promise<void> => {
+    const prep = await window.dangai.prepararSobreposicao(meme)
+    if (!prep.ok || prep.value.tipo === 'som') {
+      useProject.setState({ error: prep.ok ? 'Escolha um vídeo ou uma imagem para o meme (só som não dá).' : prep.error })
+      return
+    }
+    setEscolhido({ path: meme, url: prep.value.url, tipo: prep.value.tipo, durationSec: prep.value.durationSec })
+  }
+  // So em dev: o teste abre a janela sem o dialogo de arquivo do Windows.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    Reflect.set(window, 'dangaiPausa', abrir)
+    return () => {
+      Reflect.deleteProperty(window, 'dangaiPausa')
+    }
+  })
   return (
+    <>
+    {escolhido && (
+      <TrechoDoMeme
+        nome={escolhido.path.split(/[\\/]/).pop() ?? escolhido.path}
+        url={escolhido.url}
+        tipo={escolhido.tipo}
+        duracaoSec={escolhido.durationSec}
+        aoFechar={() => setEscolhido(null)}
+        aoConfirmar={(trecho) => {
+          const meme = escolhido.path
+          setEscolhido(null)
+          void inserir(meme, trecho)
+        }}
+      />
+    )}
     <button
       type="button"
       disabled={busy !== null}
@@ -2107,7 +2141,7 @@ function BotaoDaPausa() {
           const t = classifyFile(c)
           return t === 'video' || t === 'image'
         }) : undefined
-        if (meme) await inserir(meme)
+        if (meme) await abrir(meme)
       }}
       title="Pausa para meme: na agulha, a narração para, o meme toca por cima (com o som dele) e o vídeo volta de onde parou. As legendas e as cenas depois andam junto. Ctrl+Z desfaz."
       className={botaoDaBarra('normal')}
@@ -2115,6 +2149,7 @@ function BotaoDaPausa() {
       <Laugh size={14} strokeWidth={1.5} />
       Pausa p/ meme
     </button>
+    </>
   )
 }
 

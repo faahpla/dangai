@@ -614,7 +614,7 @@ export interface ProjectState {
    * narracao, na agulha, empurra o resto do video e poe o meme por cima.
    * Um passo de Ctrl+Z. Ver store/projeto/pausa.ts.
    */
-  inserirPausaParaMeme: (meme: string) => Promise<void>
+  inserirPausaParaMeme: (meme: string, trecho?: { inicioSec: number; duracaoSec: number }) => Promise<void>
   toggleSfx: () => void
   /** Texto e duracao dos cards de abertura e fechamento. */
   setCard: (qual: 'hook' | 'end', patch: { text?: string; seconds?: number }) => void
