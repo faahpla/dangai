@@ -20,6 +20,14 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.18.9',
+    itens: [
+      'Claude (MCP): gasta bem menos token. As respostas vêm mais curtas (o caminho de cada clipe aparece uma vez só, a lista de cenas caiu pela metade) e o Claude troca as cenas de todas as frases do Gerar recap num pedido só, em vez de um por frase.',
+      'Claude (MCP): a lista de cenas agora traz a fala de cada cena, a imagem das cenas (ver_cenas) chega maior e mais nítida para o Claude, e o conferir vem agrupado com os ERROS primeiro.',
+      'Claude (MCP): mover um som para a faixa "A3" pelo Claude dava erro e não gravava. Agora funciona.',
+    ],
+  },
+  {
     versao: '2.18.8',
     itens: [
       'Segure Shift enquanto arrasta para andar reto: só na horizontal ou só na vertical. Vale no Enquadramento do bloco, no retângulo do zoom, na câmera livre e no insert arrastado na prévia.',
