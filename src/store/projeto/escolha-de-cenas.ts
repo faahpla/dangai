@@ -841,7 +841,7 @@ let lendoRoteiro: Promise<unknown> | null = null
  * que mudou no disco) deixava tudo como estava. Os cortes dentro de um trecho
  * sao POSICOES de palavra, nao segundos: ficam como estao.
  */
-function projetoNosTemposNovos(
+export function projetoNosTemposNovos(
   s: ProjectState,
   mapa: (t: number) => number,
   duracao: number,

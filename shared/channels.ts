@@ -72,6 +72,8 @@ export const IPC = {
   listFontes: 'fontes:list',
   /** (26/11) As familias de fonte instaladas no Windows, para a legenda. */
   fontesDoPc: 'fontes:pc',
+  /** (02/12) A narracao com um silencio no meio: a pausa para o meme. */
+  narracaoComPausa: 'audio:narracao-com-pausa',
   upscaleAssets: 'upscale:assets',
   upscaleVideoPronto: 'upscale:video-pronto',
   /** (16/11) Juntar projetos de ~30 s num video de 60 s+ (ver shared/juntar-projetos.ts). */
@@ -991,6 +993,12 @@ export interface DangaiBridge {
    * 127.0.0.1 das fontes da pasta, para o render achar o arquivo.
    */
   fontesDoPc(): Promise<IpcResult<FamiliaDeFonteDoPc[]>>
+  /**
+   * A PAUSA PARA O MEME (02/12): grava, ao lado da narracao, uma copia com
+   * `duracao` segundos de silencio em `em` e devolve o caminho dela. A de
+   * agora nao e tocada (o Ctrl+Z volta para ela).
+   */
+  narracaoComPausa(caminho: string, em: number, duracao: number): Promise<IpcResult<string>>
   /** Abre a pasta de fontes no explorador. */
   openFontesDir(): Promise<IpcResult<null>>
   /**

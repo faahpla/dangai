@@ -163,6 +163,7 @@ import { getSettings, getSettingsForRenderer, saveSettings } from './services/se
 import { ensureSfxDir, listSfx, sfxDir } from './services/sfx'
 import { caminhoDaFonte, ensureFontesDir, fontesDir, listFontes } from './services/fontes'
 import { fontesDoPc } from './services/fontes-do-pc'
+import { narracaoComPausa } from './services/pausa'
 import {
   ampliarVideoPronto,
   cancelarUpscale,
@@ -532,6 +533,8 @@ export function registerIpc(): void {
       variantes: Object.fromEntries(Object.entries(arquivos).map(([k, caminho]) => [k, publish(caminho)])),
     })),
   )
+
+  handle<[string, number, number], string>(IPC.narracaoComPausa, (caminho, em, duracao) => narracaoComPausa(caminho, em, duracao))
 
   handle<[], null>(IPC.openFontesDir, async () => {
     ensureFontesDir()

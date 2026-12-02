@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { travaDeEixo } from './eixo'
 import { LocateFixed, ScanFace } from 'lucide-react'
 import { medidasDo, type Formato, type ImageAsset } from '@shared/contract'
 import { useProject } from '@/store/project'
@@ -75,12 +76,12 @@ export function Framing({
   const adjustable = slackX > 0.001 || slackY > 0.001
 
   /*
-   * SHIFT TRAVA O EIXO (01/12): "quando eu segurar o Shift e arrastar na
-   * horizontal ou na vertical, que ele va reto". Guarda onde o arraste
-   * comecou; com Shift, o eixo em que a mao andou MENOS fica no valor do
-   * comeco -- como nos editores.
+   * SHIFT ANDA RETO (ver ./eixo): com Shift o recorte anda pelo QUANTO a mao
+   * andou, a partir de onde ele estava quando o Shift entrou -- e nao pula
+   * para o ponteiro. Sem Shift, o ponteiro continua marcando o centro.
    */
-  const inicio = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null)
+  const inicio = useRef<{ x: number; y: number; fx: number; fy: number; shift: boolean } | null>(null)
+  const trava = useRef(travaDeEixo())
 
   const focusFromPointer = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -93,14 +94,29 @@ export function Framing({
       const x = (event.clientX - rect.left) / rect.width
       const y = (event.clientY - rect.top) / rect.height
 
-      let fx = slackX > 0 ? (x - cropWidth / 2) / slackX : 0.5
-      let fy = slackY > 0 ? (y - cropHeight / 2) / slackY : 0.5
-      const i = inicio.current
-      if (event.shiftKey && i) {
-        if (Math.abs(event.clientX - i.x) >= Math.abs(event.clientY - i.y)) fy = i.fy
-        else fx = i.fx
+      let i = inicio.current
+      // O Shift entrou ou saiu no meio do arraste: recomeca a conta dali, sem pulo.
+      if (i && i.shift !== event.shiftKey) {
+        const atual = useProject.getState().images.find((m) => m.id === image.id)
+        i = { x: event.clientX, y: event.clientY, fx: atual?.focusX ?? image.focusX, fy: atual?.focusY ?? image.focusY, shift: event.shiftKey }
+        inicio.current = i
+        trava.current = travaDeEixo()
       }
-      setImageFocus(image.id, fx, fy)
+      if (event.shiftKey && i) {
+        const d = trava.current(event.clientX - i.x, event.clientY - i.y, true)
+        const preso = (v: number): number => Math.min(Math.max(v, 0), 1)
+        setImageFocus(
+          image.id,
+          slackX > 0 ? preso(i.fx + d.dx / rect.width / slackX) : 0.5,
+          slackY > 0 ? preso(i.fy + d.dy / rect.height / slackY) : 0.5,
+        )
+        return
+      }
+      setImageFocus(
+        image.id,
+        slackX > 0 ? (x - cropWidth / 2) / slackX : 0.5,
+        slackY > 0 ? (y - cropHeight / 2) / slackY : 0.5,
+      )
     },
     [image.id, cropWidth, cropHeight, slackX, slackY, setImageFocus],
   )
@@ -120,7 +136,8 @@ export function Framing({
         ref={boxRef}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          inicio.current = { x: event.clientX, y: event.clientY, fx: image.focusX, fy: image.focusY }
+          inicio.current = { x: event.clientX, y: event.clientY, fx: image.focusX, fy: image.focusY, shift: event.shiftKey }
+          trava.current = travaDeEixo()
           // Com Shift o clique nao pula o recorte para o ponteiro: so o arrastar move, num eixo.
           if (!event.shiftKey) focusFromPointer(event)
         }}
@@ -175,11 +192,12 @@ export function Framing({
                 const x0 = event.clientX
                 const y0 = event.clientY
                 const o0 = zoom.origem
+                const travaDoZoom = travaDeEixo()
                 const mover = (e: PointerEvent): void => {
-                  // Shift: so no eixo em que a mao andou mais (01/12).
-                  const horizontal = Math.abs(e.clientX - x0) >= Math.abs(e.clientY - y0)
-                  const nx = e.shiftKey && !horizontal ? o0.x : o0.x + (e.clientX - x0) / caixa.width / sobra
-                  const ny = e.shiftKey && horizontal ? o0.y : o0.y + (e.clientY - y0) / caixa.height / sobra
+                  // Shift: anda reto, num lado so (ver ./eixo).
+                  const d = travaDoZoom(e.clientX - x0, e.clientY - y0, e.shiftKey)
+                  const nx = o0.x + d.dx / caixa.width / sobra
+                  const ny = o0.y + d.dy / caixa.height / sobra
                   zoom.onOrigem({
                     x: Math.round(Math.min(Math.max(nx, 0), 1) * 1000) / 1000,
                     y: Math.round(Math.min(Math.max(ny, 0), 1) * 1000) / 1000,

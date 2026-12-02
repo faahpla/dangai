@@ -1,7 +1,7 @@
 import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Columns2, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Volume2, X } from 'lucide-react'
+import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Volume2, X } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
 import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho } from '@shared/contract'
 import { clipesEscolhidos, idsEscolhidos, useProject, formatTimecode } from '@/store/project'
@@ -789,6 +789,7 @@ export function Timeline() {
 
           {duration > 0 && !isRendering && <BotaoDaFerramenta />}
           {duration > 0 && !isRendering && <BotaoDeAjuste />}
+          {duration > 0 && !isRendering && <BotaoDaPausa />}
           {duration > 0 && !isRendering && (
             <button
               type="button"
@@ -2084,6 +2085,35 @@ function BotaoDeAjuste() {
     >
       <SlidersHorizontal size={14} strokeWidth={1.5} />
       Ajuste
+    </button>
+  )
+}
+
+/**
+ * A PAUSA PARA O MEME (02/12): na agulha, escolhe o meme -- a narracao para,
+ * o meme toca por cima com o som dele, e o video volta de onde parou. Ver
+ * store/projeto/pausa.ts.
+ */
+function BotaoDaPausa() {
+  const inserir = useProject((s) => s.inserirPausaParaMeme)
+  const busy = useProject((s) => s.busy)
+  return (
+    <button
+      type="button"
+      disabled={busy !== null}
+      onClick={async () => {
+        const r = await window.dangai.pickFiles()
+        const meme = r.ok ? r.value.find((c) => {
+          const t = classifyFile(c)
+          return t === 'video' || t === 'image'
+        }) : undefined
+        if (meme) await inserir(meme)
+      }}
+      title="Pausa para meme: na agulha, a narração para, o meme toca por cima (com o som dele) e o vídeo volta de onde parou. As legendas e as cenas depois andam junto. Ctrl+Z desfaz."
+      className={botaoDaBarra('normal')}
+    >
+      <Laugh size={14} strokeWidth={1.5} />
+      Pausa p/ meme
     </button>
   )
 }

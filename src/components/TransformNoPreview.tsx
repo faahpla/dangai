@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { travaDeEixo } from './eixo'
 import { compensarPivo, type Transform2D } from '@shared/transform'
 import { useProject } from '@/store/project'
 import { animado, patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
@@ -209,14 +210,15 @@ export function TransformNoPreview({ quadroRef }: { quadroRef: React.RefObject<H
     let giro = inicio.rotacao
     // Cada mexida le o clipe de AGORA (as chaves mudam a cada passo).
     const vivo = (): typeof x => useProject.getState().sobreposicoes.find((y) => y.id === x.id) ?? x
+    const trava = travaDeEixo()
 
     const mover = (e: PointerEvent): void => {
       if (modo === 'mover') {
-        // Shift: anda reto, so no eixo em que a mao andou mais (01/12).
-        const horizontal = Math.abs(e.clientX - x0) >= Math.abs(e.clientY - y0)
+        // Shift: anda reto, num lado so (ver ./eixo).
+        const d = trava(e.clientX - x0, e.clientY - y0, e.shiftKey)
         ajustar(x.id, patchDoTransform(vivo(), agulha, {
-          x: e.shiftKey && !horizontal ? inicio.x : inicio.x + ((e.clientX - x0) / r.width) * 100,
-          y: e.shiftKey && horizontal ? inicio.y : inicio.y + ((e.clientY - y0) / r.height) * 100,
+          x: inicio.x + (d.dx / r.width) * 100,
+          y: inicio.y + (d.dy / r.height) * 100,
         }))
       } else if (modo === 'escalar') {
         const d = Math.hypot(e.clientX - ox, e.clientY - oy)

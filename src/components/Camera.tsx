@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { travaDeEixo } from './eixo'
 import { CAMERA_SCALE_MAX, medidasDo, type CameraFrame, type ImageAsset } from '@shared/contract'
 import { folgaDaCamera, fonteDaCamera, janelaDaCamera } from '@shared/camera'
 import { useProject } from '@/store/project'
@@ -128,6 +129,7 @@ export function Camera({
 
   const caixaRef = useRef<HTMLDivElement | null>(null)
   const arrasto = useRef<{ x: number; y: number; de: CameraFrame } | null>(null)
+  const trava = useRef(travaDeEixo())
 
   /*
    * O QUADRO MOSTRADO E A FONTE INTEIRA, e nao mais o recorte 9:16.
@@ -163,13 +165,10 @@ export function Camera({
        * que esta a direita, o que em transform significa empurrar a imagem
        * para a esquerda.
        */
-      let dx = ((clientX - inicio.x) / rect.width) * 100
-      let dy = ((clientY - inicio.y) / rect.height) * 100
-      // Shift: so no eixo em que a mao andou mais (01/12).
-      if (reto) {
-        if (Math.abs(clientX - inicio.x) >= Math.abs(clientY - inicio.y)) dy = 0
-        else dx = 0
-      }
+      // Shift: anda reto, num lado so (ver ./eixo).
+      const d = trava.current(clientX - inicio.x, clientY - inicio.y, reto)
+      const dx = (d.dx / rect.width) * 100
+      const dy = (d.dy / rect.height) * 100
 
       onChange({
         scale: inicio.de.scale,
@@ -196,6 +195,7 @@ export function Camera({
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
           arrasto.current = { x: event.clientX, y: event.clientY, de: value }
+          trava.current = travaDeEixo()
           aoMexer()
         }}
         onPointerMove={(event) => {

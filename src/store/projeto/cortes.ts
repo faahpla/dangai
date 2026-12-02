@@ -96,11 +96,36 @@ export const fatiaDosCortes = (set: SetProjeto, get: GetProjeto): FatiaDosCortes
     }
     const { plan, playhead, images } = get()
     if (!plan) return
+    const r = cortarBlocoEm(plan, images, playhead)
+    if (!r) return
+    set({
+      images: r.images,
+      plan: r.plan,
+      planEdited: true,
+      // A segunda metade fica selecionada: quem corta costuma querer mexer
+      // justamente no pedaco novo.
+      selectedScene: r.index + 1,
+      selecionados: [],
+    })
+  },
+})
+
+/**
+ * CORTA O BLOCO que contem `playhead` em dois (o C da linha do tempo, e a
+ * pausa para o meme). A segunda metade continua o clipe de onde a primeira
+ * parou. null = nao ha bloco ali, ou o corte cairia a menos de um quadro da
+ * ponta.
+ */
+export function cortarBlocoEm(
+  plan: NonNullable<ProjectState['plan']>,
+  images: ProjectState['images'],
+  playhead: number,
+): { images: ProjectState['images']; plan: NonNullable<ProjectState['plan']>; index: number } | null {
 
     const index = plan.scenes.findIndex(
       (scene) => playhead > scene.start && playhead < scene.end,
     )
-    if (index === -1) return
+    if (index === -1) return null
 
     const scene = plan.scenes[index]!
     /*
@@ -116,11 +141,11 @@ export const fatiaDosCortes = (set: SetProjeto, get: GetProjeto): FatiaDosCortes
      * um bloco de duracao zero, que some do video.
      */
     const umFrame = 1 / VIDEO_FPS
-    if (playhead - scene.start < umFrame) return
-    if (scene.end - playhead < umFrame) return
+    if (playhead - scene.start < umFrame) return null
+    if (scene.end - playhead < umFrame) return null
 
     const original = images[scene.imageIndex]
-    if (!original) return
+    if (!original) return null
     const originalB = scene.imageIndexB === null ? undefined : images[scene.imageIndexB]
 
     /*
@@ -168,14 +193,5 @@ export const fatiaDosCortes = (set: SetProjeto, get: GetProjeto): FatiaDosCortes
       ...plan.scenes.slice(index + 1).map(reindexar),
     ]
 
-    set({
-      images: [...images.slice(0, at), ...copias, ...images.slice(at)],
-      plan: { ...plan, scenes },
-      planEdited: true,
-      // A segunda metade fica selecionada: quem corta costuma querer mexer
-      // justamente no pedaco novo.
-      selectedScene: index + 1,
-      selecionados: [],
-    })
-  },
-})
+    return { images: [...images.slice(0, at), ...copias, ...images.slice(at)], plan: { ...plan, scenes }, index }
+}

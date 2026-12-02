@@ -162,6 +162,9 @@ const bridge: DangaiBridge = {
 
   fontesDoPc: () => ipcRenderer.invoke(IPC.fontesDoPc) as Promise<IpcResult<FamiliaDeFonteDoPc[]>>,
 
+  narracaoComPausa: (caminho, em, duracao) =>
+    ipcRenderer.invoke(IPC.narracaoComPausa, caminho, em, duracao) as Promise<IpcResult<string>>,
+
   upscaleAssets: (assets, limites) =>
     ipcRenderer.invoke(IPC.upscaleAssets, assets, limites) as Promise<
       IpcResult<Record<string, string> | null>

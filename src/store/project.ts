@@ -70,6 +70,7 @@ import { fatiaDaEscolhaDeCenas } from './projeto/escolha-de-cenas'
 import { fatiaDasCenas } from './projeto/cenas'
 import { fatiaDoVideoPronto } from './projeto/video-pronto'
 import { fatiaDosCortes } from './projeto/cortes'
+import { fatiaDaPausa } from './projeto/pausa'
 import { fatiaDasLegendas } from './projeto/legendas'
 import { fatiaDoEstilo } from './projeto/estilo'
 import { fatiaDasFaixas } from './projeto/faixas'
@@ -608,6 +609,12 @@ export interface ProjectState {
   moveBoundary: (index: number, seconds: number) => void
   /** Parte em dois o bloco sob a agulha, as duas metades com a mesma imagem. */
   splitSceneAtPlayhead: () => void
+  /**
+   * A PAUSA PARA O MEME (02/12): abre um silencio do tamanho do meme na
+   * narracao, na agulha, empurra o resto do video e poe o meme por cima.
+   * Um passo de Ctrl+Z. Ver store/projeto/pausa.ts.
+   */
+  inserirPausaParaMeme: (meme: string) => Promise<void>
   toggleSfx: () => void
   /** Texto e duracao dos cards de abertura e fechamento. */
   setCard: (qual: 'hook' | 'end', patch: { text?: string; seconds?: number }) => void
@@ -1453,6 +1460,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   ...fatiaDoVideoPronto(set, get),
 
   ...fatiaDosCortes(set, get),
+  ...fatiaDaPausa(set, get),
 
   ...fatiaDasLegendas(set, get),
 
