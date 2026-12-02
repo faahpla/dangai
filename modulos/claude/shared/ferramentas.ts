@@ -54,7 +54,8 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
   {
     name: 'listar_cenas',
     description:
-      'As cenas (blocos) do projeto aberto, numeradas de 1: tempo na timeline, clipe, ponto de entrada no clipe (s), enquadramento horizontal (focoX 0-1), efeito, camera livre, grid e zoom fixo.',
+      'As cenas (blocos) do projeto aberto, numeradas de 1: tempo na timeline, a FALA que toca nela, clipe, ponto de entrada no clipe (s), enquadramento horizontal (focoX 0-1), efeito, camera livre, grid e zoom fixo. ' +
+      'Clipes relativos a "pasta" (mande o relativo de volta no editar); campo que falta = o valor de "padrao". Peca so o trecho que precisa (de/ate).',
     inputSchema: {
       type: 'object',
       properties: { de: num('Primeira cena (1 = a primeira). Padrao: 1.'), ate: num('Ultima cena. Padrao: a ultima.') },
@@ -167,7 +168,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
                   arquivo: str('Caminho do som.'),
                   em: num('Instante no video (s).'),
                   ganhoDb: num('Volume em dB (0 = original).'),
-                  faixa: num('Faixa de audio (0 = A1). Padrao: a primeira livre a partir da A2.'),
+                  faixa: { type: ['number', 'string'], description: 'Faixa de audio: "A3" (como o listar_faixas mostra) ou 2 (0 = A1). Padrao: a primeira livre a partir da A2.' },
                   inicioSec: num('De que ponto do ARQUIVO comeca (s). Padrao 0.'),
                   usarSec: num('Quanto toca (s). Padrao: ate o fim do arquivo.'),
                   fadeInSec: num('Fade de entrada (s).'),
@@ -187,7 +188,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
                   id: str('id do som.'),
                   arquivo: str('Trocar o arquivo (a musica nova no mesmo lugar).'),
                   em: num('Mover: instante no video (s).'),
-                  faixa: num('Mover para a faixa (0 = A1).'),
+                  faixa: { type: ['number', 'string'], description: 'Mover para a faixa: "A3" ou 2 (0 = A1).' },
                   inicioSec: num('De que ponto do arquivo comeca (s).'),
                   usarSec: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Quanto toca (s); null = ate o fim do arquivo.' },
                   ganhoDb: num('Volume em dB.'),
@@ -409,17 +410,27 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
   {
     name: 'escolher_cenas_do_recap',
     description:
-      'Gerar recap: troca as cenas de UMA frase (entra travada, o Sugerir nao mexe). cenas na ordem: ' +
-      '[{planoIds, episodio, inSec, outSec, palavra}] copiados do cenas_do_recap (cena de extra vai com o episodio dela e o id prefixado como veio); ' +
-      'palavra = em que palavra da frase a cena entra (a 1a e 0; as outras sobem). O "Abrir no editor" monta cada cena do episodio dela.',
+      'Gerar recap: troca as cenas de VARIAS frases num pedido so (frases: [{frase, cenas}]) -- mande todas as trocas juntas. ' +
+      'Cada frase entra travada (o Sugerir nao mexe). cenas na ordem: [{planoIds, inSec, outSec, palavra}] copiados do cenas_do_recap ' +
+      '(o episodio sai do planoId: com "~" e do extra do prefixo). palavra = em que palavra da frase a cena entra (a 1a e 0; as outras sobem). ' +
+      'Uma frase errada = nada gravado. O "Abrir no editor" monta cada cena do episodio dela.',
     inputSchema: {
       type: 'object',
       properties: {
         episodio: str('O episodio PRINCIPAL do recap (ep_...).'),
-        frase: str('Id da frase (f01...).'),
-        cenas: { type: 'array', items: { type: 'object' }, description: '[{planoIds, episodio, inSec, outSec, palavra}]' },
+        frases: {
+          type: 'array',
+          description: '[{frase: "f01", cenas: [{planoIds, inSec, outSec, palavra}]}]',
+          items: {
+            type: 'object',
+            properties: { frase: str('Id da frase (f01...).'), cenas: { type: 'array', items: { type: 'object' } } },
+            required: ['frase', 'cenas'],
+          },
+        },
+        frase: str('(Uma frase so, jeito antigo) id da frase.'),
+        cenas: { type: 'array', items: { type: 'object' }, description: '(Uma frase so, jeito antigo) as cenas dela.' },
       },
-      required: ['episodio', 'frase', 'cenas'],
+      required: ['episodio'],
     },
   },
   {
@@ -712,6 +723,16 @@ function indicesUsados(cenas: Record<string, unknown>[]): Set<number> {
 
 /** Uma cena do projeto como o Claude le (listar_cenas). */
 export function resumoDasCenas(p: ArquivoDoProjeto, de = 1, ate = Number.POSITIVE_INFINITY): Record<string, unknown>[] {
+  // (01/12) A FALA de cada cena (as palavras do transcript com o meio dentro dela): a imagem
+  // tem que bater com a palavra, e sem isso o Claude adivinhava pelo tempo.
+  const palavras = (((p['transcript'] as { words?: { text?: unknown; start?: unknown; end?: unknown }[] } | undefined)?.words) ?? []).filter(
+    (w) => typeof w.text === 'string' && typeof w.start === 'number' && typeof w.end === 'number',
+  ) as { text: string; start: number; end: number }[]
+  const falaEntre = (a: number, b: number): string =>
+    palavras
+      .filter((w) => (w.start + w.end) / 2 >= a && (w.start + w.end) / 2 < b)
+      .map((w) => w.text)
+      .join(' ')
   return p.plan.scenes
     .map((s, k) => {
       const img = p.images[s['imageIndex'] as number] ?? {}
@@ -726,6 +747,7 @@ export function resumoDasCenas(p: ArquivoDoProjeto, de = 1, ate = Number.POSITIV
         inicio: r(s['start']),
         fim: r(s['end']),
         duracao: r((s['end'] as number) - (s['start'] as number)),
+        ...(palavras.length ? { fala: falaEntre(s['start'] as number, s['end'] as number) } : {}),
         clipe: img['path'],
         entrada: r(s['sourceStart'] ?? 0),
         focoX: r(img['focusX']),
@@ -737,6 +759,8 @@ export function resumoDasCenas(p: ArquivoDoProjeto, de = 1, ate = Number.POSITIV
           : {}),
         curva: curva ?? (Array.isArray(s['curvePoints']) ? `grafico [${(s['curvePoints'] as number[]).join(', ')}]` : (s['curve'] ?? 'ease-in-out')),
         ...(b ? { grid: { clipe: b['path'], entrada: r(s['sourceStartB'] ?? 0), focoX: r(b['focusX']) } } : {}),
+        ...(typeof s['transitionIn'] === 'string' && s['transitionIn'] !== 'cut' && s['transitionIn'] !== 'none' ? { transicao: s['transitionIn'] } : {}),
+        ...(typeof s['rotation'] === 'number' && s['rotation'] !== 0 ? { giro: s['rotation'] } : {}),
         ...(typeof s['escala'] === 'number' && s['escala'] > 1 ? { zoomFixo: s['escala'], origemDoZoom: s['escalaOrigem'] } : {}),
       }
     })

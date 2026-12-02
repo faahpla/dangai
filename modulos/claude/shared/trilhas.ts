@@ -18,13 +18,25 @@ import { DUCKING_PADRAO } from '../../../shared/contract'
  * Puro: a duracao do arquivo novo vem medida pelo main.
  */
 
+/**
+ * A faixa pedida: numero (0 = A1) ou o nome que o listar_faixas mostra ("A3" = 2).
+ * (01/12: o Claude mandou "A3" do listar_faixas e o editar gravou NaN -> projeto invalido.)
+ */
+export function faixaDoPedido(v: number | string): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return Math.max(0, Math.round(v))
+  const m = /^\s*(a)?\s*(\d+)\s*$/i.exec(String(v))
+  if (!m) throw new Error(`Faixa "${String(v)}" nao existe: use "A1".."A30" ou o numero (0 = A1).`)
+  return Math.max(0, m[1] ? Number(m[2]) - 1 : Number(m[2]))
+}
+
 export type DuckingPedido = boolean | 'desligar' | { abaixoDb?: number; ataqueSec?: number; soltaSec?: number; pausaMinSec?: number }
 
 export interface AdicionarSom {
   arquivo: string
   em: number
   ganhoDb?: number
-  faixa?: number
+  /** 0 = A1, ou "A3" (como o listar_faixas mostra). */
+  faixa?: number | string
   inicioSec?: number
   usarSec?: number
   fadeInSec?: number
@@ -36,7 +48,7 @@ export interface EditarSom {
   id: string
   arquivo?: string
   em?: number
-  faixa?: number
+  faixa?: number | string
   inicioSec?: number
   /** null = ate o fim do arquivo. */
   usarSec?: number | null
@@ -139,7 +151,7 @@ export function aplicarSons(trilhas: Trilha[], lote: LoteDeSons, duracao: Record
       o.push(`em ${t['at']} s`)
     }
     if (e.faixa !== undefined) {
-      t['faixa'] = Math.max(0, Math.round(e.faixa))
+      t['faixa'] = faixaDoPedido(e.faixa)
       o.push(`faixa A${(t['faixa'] as number) + 1}`)
     }
     if (e.inicioSec !== undefined) {
@@ -222,7 +234,7 @@ export function aplicarSons(trilhas: Trilha[], lote: LoteDeSons, duracao: Record
     const d = ducking(a.ducking, undefined)
     if (d) nova['ducking'] = d
     const ate = em + duracaoDaTrilha(nova)
-    let faixa = a.faixa ?? 1
+    let faixa = a.faixa === undefined ? 1 : faixaDoPedido(a.faixa)
     if (a.faixa === undefined) while (ocupada(trilhas, faixa, em, ate) && faixa < 30) faixa++
     nova['faixa'] = faixa
     trilhas.push(nova)

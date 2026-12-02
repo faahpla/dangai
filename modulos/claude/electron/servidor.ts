@@ -35,7 +35,11 @@ export const INSTRUCOES =
   'focoX vai de 0 (esquerda) a 1 (direita); para centrar um rosto que esta na fracao cx da largura do quadro 16:9: focoX = (cx - 0,158) / 0,684. ' +
   'Prefira zoom-in/zoom-out (pan tira o rosto do centro), entrada no melhor momento do clipe (ver_clipe), corpo inteiro > close. ' +
   'Cenas favoritas do usuario (a estrela da Biblioteca): buscar_na_biblioteca com favoritas: true -- use primeiro quando servirem. ' +
-  'Legenda: presets_de_legenda lista os presets salvos e diz qual bate com o projeto; aplicar: "<nome>" poe o preset.'
+  'Legenda: presets_de_legenda lista os presets salvos e diz qual bate com o projeto; aplicar: "<nome>" poe o preset. ' +
+  'ECONOMIA (cada chamada rele a conversa inteira): junte tudo num pedido so (editar com todas as cenas; escolher_cenas_do_recap com todas as frases), ' +
+  'peca so o trecho que precisa (listar_cenas de/ate, ver_cenas so as cenas mexidas) e nao repita listar/conferir sem ter mudado nada. ' +
+  'Respostas: caminhos relativos a "pasta" (mande o relativo de volta), campo que falta = vazio/falso ou o "padrao". ' +
+  'Carregue o esquema de uma ferramenta antes da 1a chamada (o "editar" tem muitos campos).'
 
 /** O JSON-RPC puro (sem HTTP), para o teste. null = notificacao (sem resposta). */
 export async function responderRpc(pedido: Rpc, versaoDoApp: string, chamar: ChamarFerramenta): Promise<Record<string, unknown> | null> {

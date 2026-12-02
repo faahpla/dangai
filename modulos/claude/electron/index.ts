@@ -7,7 +7,9 @@ import { projectFileSchema, type ProjectFile } from '../../../shared/project-fil
 import { CANAIS_DO_CLAUDE as C, type AcaoDaJanela, type EstadoDoServidor, type RespostaDoClaude } from '../shared/canais'
 import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
-import { aspectoDe, folha, folhaDeVarios, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
+import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos } from './caminhos'
+import { cenasEnxutas, comPasta, problemasEmTexto, semPadrao } from '../shared/compacto'
+import { aspectoDe, folha, folhaDeVarios, gradeDaFolha, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
 import { cacheDeVolume, conferirComMedidas } from './medidas'
 import { CacheDeMedidas, CacheDeMovimento } from './movimento'
@@ -90,7 +92,42 @@ async function projetoAberto(): Promise<{ caminho: string; arquivo: ArquivoDoPro
 }
 
 const texto = (t: string): Conteudo => ({ type: 'text', text: t })
-const json = (v: unknown): Conteudo => texto(JSON.stringify(v, null, 1))
+// (01/12) JSON sem recuo (~18% menos) e, quando tem caminhos, uma "pasta" so + os relativos.
+const json = (v: unknown, chave = 'itens'): Conteudo => {
+  const { valor, pasta } = comPasta(v, chave)
+  lembrarPasta(pasta)
+  return texto(JSON.stringify(valor))
+}
+
+/** O conferir em texto: o resumo, os ERROS e os avisos agrupados (o conselho comum dito uma vez). */
+function conferenciaEmTexto(r: Awaited<ReturnType<typeof conferirComMedidas>>): string {
+  const l = [r.resumo]
+  const g = r.gancho as { fim: number; fonte: string; cenas: number; cortesPorSegundo: number }
+  l.push(`gancho: ${g.cenas} cenas ate ${Math.round(g.fim * 100) / 100} s (${g.cortesPorSegundo} cortes/s; ${g.fonte}).`)
+  if (r.voz) l.push(`voz no video ${r.voz.noVideo} LUFS (arquivo cru ${r.voz.arquivoCru ?? '?'}).`)
+  l.push(...problemasEmTexto(r.problemas))
+  if (r.ficaramDeFora.length) l.push(`nao conferido: ${r.ficaramDeFora.join('; ')}.`)
+  l.push(`limites: ${r.limites}`)
+  const extra = r as Record<string, unknown>
+  if (extra['cenas']) l.push(`detalhes: ${JSON.stringify({ cenas: extra['cenas'], trilhas: extra['trilhas'], tempos: extra['tempos'] })}`)
+  l.push(`(${r.segundos} s)`)
+  return l.join('\n')
+}
+
+/** As ferramentas que recebem caminho: o relativo (pasta + relativo das respostas) vira o inteiro. */
+const RECEBEM_CAMINHO = new Set(['editar', 'ver_clipe', 'ver_varios', 'dividir_cena', 'buscar_fala'])
+
+async function comCaminhosInteiros(nome: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!RECEBEM_CAMINHO.has(nome)) return args
+  let doProjeto: string[] = []
+  try {
+    const { arquivo } = await projetoAberto()
+    doProjeto = pastasDoProjeto(arquivo.images.map((i) => String(i['path'] ?? '')))
+  } catch {
+    // sem projeto: so as pastas ja ditas
+  }
+  return resolverArgumentos(args, doProjeto)
+}
 
 async function gravarEReabrir(caminho: string, arquivo: unknown): Promise<void> {
   const v = projectFileSchema.safeParse(arquivo)
@@ -184,8 +221,9 @@ async function verCenas(arquivo: ArquivoDoProjeto, quais: number[]): Promise<Con
     }
   })
   const saida: Conteudo[] = [texto(`Cenas ${numeros.join(', ')}: 1o e ultimo quadro de cada uma, no recorte 9:16 do video (grid: cima e baixo, cada metade 1080x960; linha amarela = a emenda).`)]
-  for (let g = 0; g < ladrilhos.length; g += 30) {
-    saida.push({ type: 'image', mimeType: 'image/jpeg', data: await folha(ladrilhos.slice(g, g + 30), Math.min(10, ladrilhos.length - g)) })
+  const { colunas, porFolha } = gradeDaFolha(Math.max(...ladrilhos.map((l) => l.quadros.length)), ladrilhos.length)
+  for (let g = 0; g < ladrilhos.length; g += porFolha) {
+    saida.push({ type: 'image', mimeType: 'image/jpeg', data: await folha(ladrilhos.slice(g, g + porFolha), colunas) })
   }
   return saida
 }
@@ -268,10 +306,12 @@ async function buscarNaBiblioteca(args: Record<string, unknown>): Promise<unknow
   }
   if (minMov !== null) clipes = clipes.filter((c) => typeof c['movimento'] === 'number' && (c['movimento'] as number) >= minMov)
   if (ordenar) clipes.sort((a, b) => ((b['movimento'] as number | null) ?? -1) - ((a['movimento'] as number | null) ?? -1))
-  return { total: filtra ? clipes.length : r.total, clipes: clipes.slice(0, limite) }
+  // Sem o "plano" (e o nome do arquivo) e sem os campos vazios/falsos (personagens [], favorita false).
+  return { total: filtra ? clipes.length : r.total, clipes: clipes.slice(0, limite).map(({ plano: _plano, ...c }) => semPadrao(c as Record<string, unknown>)) }
 }
 
-async function chamar(nome: string, args: Record<string, unknown>): Promise<Conteudo[]> {
+async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<Conteudo[]> {
+  const args = await comCaminhosInteiros(nome, argsCrus)
   switch (nome) {
     case 'estado':
       return [json(await pedirAJanela('estado'))]
@@ -279,14 +319,14 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
       const { arquivo } = await projetoAberto()
       const de = typeof args['de'] === 'number' ? args['de'] : 1
       const ate = typeof args['ate'] === 'number' ? args['ate'] : Number.POSITIVE_INFINITY
-      return [json(resumoDasCenas(arquivo, de, ate))]
+      return [json(cenasEnxutas(resumoDasCenas(arquivo, de, ate)))]
     }
     case 'listar_faixas': {
       const { arquivo } = await projetoAberto()
       const r = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)
       return [
         json({
-          sons: (arquivo.trilhas ?? []).map((t) => ({
+          sons: (arquivo.trilhas ?? []).map((t) => semPadrao({
             id: t['id'],
             arquivo: t['path'],
             faixa: `A${(t['faixa'] as number) + 1}`,
@@ -300,8 +340,8 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
             fadeOutSec: r(t['fadeOutSec'] ?? 0),
             ducking: t['ducking'] ?? false,
             ...(((t['modulos'] as { recap?: { papel?: string } } | undefined)?.recap?.papel) ? { papel: (t['modulos'] as { recap: { papel: string } }).recap.papel } : {}),
-          })),
-          imagens: (arquivo.sobreposicoes ?? []).map((o) => ({
+          }, { inicioSec: 0, fadeInSec: 0, fadeOutSec: 0 })),
+          imagens: (arquivo.sobreposicoes ?? []).map((o) => semPadrao({
             id: o['id'],
             arquivo: o['path'],
             tipo: o['tipo'],
@@ -311,7 +351,7 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
             y: o['y'],
             escala: o['escala'],
             rotacao: o['rotacao'],
-          })),
+          }, { rotacao: 0 })),
         }),
       ]
     }
@@ -352,7 +392,7 @@ async function chamar(nome: string, args: Record<string, unknown>): Promise<Cont
         const r = await pedirAJanela<{ biblioteca: boolean; personagens: Record<string, string[]> }>('personagens', { caminhos }, 180_000).catch(() => null)
         if (r?.biblioteca) personagens = r.personagens
       }
-      return [json(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume }))]
+      return [texto(conferenciaEmTexto(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume })))]
     }
     case 'dividir_cena': {
       const pedido = args as unknown as PedidoDeDivisao
@@ -462,6 +502,7 @@ export const claude: ModuloDoMain = {
 
   configurar(ctx) {
     ctxGuardado = ctx
+    carregarPastas(ctx.pasta('dados'))
     movimento = CacheDeMovimento.na(ctx.pasta('dados'))
     volume = cacheDeVolume(ctx.pasta('dados'))
   },

@@ -118,6 +118,21 @@ export interface Ladrilho {
   rotulo: string
 }
 
+/**
+ * (01/12) A grade que o Claude ve sem encolher muito: a imagem dele vai a ~1568 px de
+ * largura e ~1,15 MP; a folha antiga (10 por linha, ~2500 px) chegava a 62% e o
+ * recorte virava 75x134. Agora no maximo ~1568 px de largura e ~1,7 MP (cai a ~85%,
+ * ~100x177 por quadro), com mais folhas quando precisa.
+ */
+export function gradeDaFolha(porLadrilho: number, n: number): { colunas: number; porFolha: number } {
+  const lw = porLadrilho * (LARG + 3) - 3
+  const lh = ALT + 18
+  const colunas = Math.max(1, Math.min(n, Math.floor((1568 + 8) / (lw + 8))))
+  const W = colunas * (lw + 8) - 8
+  const linhas = Math.max(1, Math.floor((1_700_000 / W + 8) / (lh + 8)))
+  return { colunas, porFolha: colunas * linhas }
+}
+
 /** Uma folha com os ladrilhos em grade. Devolve JPEG em base64. */
 export async function folha(ladrilhos: Ladrilho[], colunas: number): Promise<string> {
   const porLadrilho = Math.max(...ladrilhos.map((l) => l.quadros.length))

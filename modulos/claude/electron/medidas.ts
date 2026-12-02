@@ -221,21 +221,14 @@ export async function conferirComMedidas(p: ArquivoDoProjeto, caminhoDoProjeto: 
   }
 
   const r = conferirProjeto(p, m)
-  const porCena: Record<string, string[]> = {}
-  const geral: string[] = []
-  for (const x of r.problemas) {
-    const linha = `${x.nivel === 'erro' ? 'ERRO' : 'aviso'} ${x.tipo}: ${x.msg}`
-    if (x.cena) (porCena[String(x.cena)] ??= []).push(linha)
-    else geral.push(linha)
-  }
+  const comCena = new Set(r.problemas.flatMap((x) => (x.cena ? [x.cena] : [])))
   const erros = r.problemas.filter((x) => x.nivel === 'erro').length
   return {
     projeto: caminhoDoProjeto,
-    resumo: `${r.problemas.length} problema(s): ${erros} erro(s), ${r.problemas.length - erros} aviso(s) em ${Object.keys(porCena).length} de ${cenas.length} cenas.`,
+    resumo: `${r.problemas.length} problema(s): ${erros} erro(s), ${r.problemas.length - erros} aviso(s) em ${comCena.size} de ${cenas.length} cenas.`,
     gancho: r.gancho,
     voz: m.volume ? { noVideo: m.volume.voz, arquivoCru: narracaoCrua } : null,
-    geral,
-    porCena,
+    problemas: r.problemas,
     ficaramDeFora: r.ficaramDeFora,
     limites:
       'congela: entrada+dur > clipe-0,1 | parada: >=1,4 s e movimento <10 | gancho ~1 corte/s, cena <=1,2 s (1a <=1) | close >=45% da altura sem grid | ' +

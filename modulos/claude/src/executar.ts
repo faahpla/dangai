@@ -325,9 +325,10 @@ async function recap(args: Record<string, unknown>): Promise<unknown> {
     await r.extrasDasCenas(rascunho.id),
   )
   const arquivoDe = new Map<string, string>([...aberto.indice.planos, ...extras.planos].map((p) => [p.id, p.arquivo]))
+  // (01/12) Sem o "episodio" em cada cena: plano sem "~" e do principal; com "~", do extra
+  // do prefixo (o escolher descobre sozinho). ~25 tokens a menos por candidata.
   const resumo = (c: Candidato) => ({
     planoIds: c.planoIds,
-    episodio: c.episodioId,
     inSec: arred(c.inSec),
     outSec: arred(c.outSec),
     duracao: arred(c.outSec - c.inSec),
@@ -392,32 +393,55 @@ async function recap(args: Record<string, unknown>): Promise<unknown> {
   }
 
   if (op === 'escolher') {
-    const fraseId = String(args['frase'] ?? '')
-    if (!frases.some((f) => f.id === fraseId)) throw new Error(`Frase fora do roteiro: ${fraseId} (veja cenas_do_recap sem frase).`)
-    const atual = rascunho.cenas?.escolhas.find((e) => e.fraseId === fraseId)
-    if (!atual) throw new Error('Essa frase ainda nao tem escolha: abra o passo Cenas (o Sugerir enche todas) e tente de novo.')
-    const pedidas = Array.isArray(args['cenas']) ? (args['cenas'] as Record<string, unknown>[]) : []
-    if (!pedidas.length) throw new Error('Mande as cenas: [{planoIds, episodio, inSec, outSec, palavra}].')
-    const cenas = pedidas.map((c, k) => {
-      const planoIds = Array.isArray(c['planoIds']) ? (c['planoIds'] as unknown[]).map(String) : []
-      const inSec = Number(c['inSec'])
-      const outSec = Number(c['outSec'])
-      if (!planoIds.length || !(outSec > inSec)) throw new Error(`Cena ${k + 1}: precisa de planoIds, inSec e outSec (como o cenas_do_recap devolveu).`)
-      const episodioId = typeof c['episodio'] === 'string' && c['episodio'] ? c['episodio'] : rascunho.episodioId
-      return {
-        candidato: { planoIds, episodioId, inSec, outSec, nota: 0, porque: [], origem: 'usuario', keyframe: null },
-        palavraInicio: k === 0 ? 0 : Number(c['palavra'] ?? 0),
-      }
-    })
-    const nova: Record<string, unknown> = { ...atual, cenas, travada: true }
-    delete nova['grid']
-    const g = desembrulhar<{ rascunho: RascunhoCru }>(await r.salvarCenas(rascunho.id, [nova]))
-    const gravada = g.rascunho.cenas?.escolhas.find((e) => e.fraseId === fraseId)
-    return {
-      frase: fraseId,
-      cenas: (gravada?.cenas ?? []).map((c) => ({ palavra: c.palavraInicio, ...resumo(c.candidato) })),
-      aviso: 'Gravado no rascunho. Se o passo Cenas estiver aberto, ele mostra quando reabrir o passo.',
+    // (01/12) Uma frase {frase, cenas} OU varias {frases: [{frase, cenas}]} num pedido so
+    // (antes: 68 chamadas num recap, cada uma relendo a conversa inteira).
+    const pedidos: { frase: string; cenas: unknown }[] = Array.isArray(args['frases'])
+      ? (args['frases'] as Record<string, unknown>[]).map((x) => ({ frase: String(x['frase'] ?? ''), cenas: x['cenas'] }))
+      : [{ frase: String(args['frase'] ?? ''), cenas: args['cenas'] }]
+    if (!pedidos.length) throw new Error('Mande frases: [{frase, cenas}] (ou frase + cenas).')
+    const episodioDoPlano = (id: string, pedido: unknown): string => {
+      const i = id.indexOf('~')
+      if (i < 0) return rascunho.episodioId
+      const prefixo = id.slice(0, i)
+      const extra = extras.extras.find((e) => e.episodioId.slice(3, 13) === prefixo)
+      if (extra) return extra.episodioId
+      if (typeof pedido === 'string' && pedido.slice(3, 13) === prefixo) return pedido
+      throw new Error(`O plano ${id} e de um episodio que nao esta nos extras deste recap (episodios_extras definir).`)
     }
+    const novas: Record<string, unknown>[] = []
+    for (const p of pedidos) {
+      const fraseId = p.frase
+      if (!frases.some((f) => f.id === fraseId)) throw new Error(`Frase fora do roteiro: ${fraseId} (veja cenas_do_recap sem frase). Nada foi gravado.`)
+      const atual = rascunho.cenas?.escolhas.find((e) => e.fraseId === fraseId)
+      if (!atual) throw new Error(`${fraseId} ainda nao tem escolha: abra o passo Cenas (o Sugerir enche todas) e tente de novo. Nada foi gravado.`)
+      const pedidas = Array.isArray(p.cenas) ? (p.cenas as Record<string, unknown>[]) : []
+      if (!pedidas.length) throw new Error(`${fraseId}: mande as cenas [{planoIds, inSec, outSec, palavra}]. Nada foi gravado.`)
+      let antes = -1
+      const cenas = pedidas.map((c, k) => {
+        const planoIds = Array.isArray(c['planoIds']) ? (c['planoIds'] as unknown[]).map(String) : []
+        const inSec = Number(c['inSec'])
+        const outSec = Number(c['outSec'])
+        if (!planoIds.length || !(outSec > inSec)) throw new Error(`${fraseId} cena ${k + 1}: precisa de planoIds, inSec e outSec (como o cenas_do_recap devolveu). Nada foi gravado.`)
+        const palavra = k === 0 ? 0 : Number(c['palavra'] ?? 0)
+        if (k > 0 && !(palavra > antes)) throw new Error(`${fraseId} cena ${k + 1}: a palavra (${palavra}) tem que subir (a anterior entra na ${antes}). Nada foi gravado.`)
+        antes = palavra
+        return {
+          candidato: { planoIds, episodioId: episodioDoPlano(planoIds[0]!, c['episodio']), inSec, outSec, nota: 0, porque: [], origem: 'usuario', keyframe: null },
+          palavraInicio: palavra,
+        }
+      })
+      const nova: Record<string, unknown> = { ...atual, cenas, travada: true }
+      delete nova['grid']
+      novas.push(nova)
+    }
+    const g = desembrulhar<{ rascunho: RascunhoCru }>(await r.salvarCenas(rascunho.id, novas))
+    // A volta curta: plano@palavra (duracao) de cada cena gravada -- para conferir sem repetir tudo.
+    const gravadas = pedidos.map((p) => {
+      const e = g.rascunho.cenas?.escolhas.find((x) => x.fraseId === p.frase)
+      const cs = (e?.cenas ?? []).map((c) => `${c.candidato.planoIds.join('+')}@${c.palavraInicio} (${arred(c.candidato.outSec - c.candidato.inSec)}s)`)
+      return `${p.frase}: ${cs.join(', ')}`
+    })
+    return { gravadas, aviso: 'Gravado no rascunho (travadas). Se o passo Cenas estiver aberto, ele mostra quando reabrir o passo.' }
   }
   throw new Error(`op desconhecida: ${op}`)
 }
