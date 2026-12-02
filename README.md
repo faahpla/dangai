@@ -123,9 +123,16 @@ muda sem mudar o tom.
 **Thumbnail.** Um módulo próprio (Configurações > Módulos) para a capa 1080x1920: uma ou duas imagens,
 rosto enquadrado fora da área proibida do TikTok, estilos prontos de texto, contorno, degradê, fontes do
 seu PC, seta, divisor e a cor da camada de ajuste do projeto. Aceita imagem colada com Ctrl+V.
+Dois controles de texto: **Brilho fora** (um halo que sai do contorno da palavra) e **Entre linhas**
+(aproxima ou afasta as linhas; útil com Ç e Ã, que deixam um espaço maior, e no negativo encosta uma
+palavra na outra).
 
 **Mangá na Biblioteca.** Uma pasta por obra e uma por capítulo: os quadrinhos são recortados sozinhos e
 ficam disponíveis como as cenas, sem entrar na montagem automática.
+
+**Preview em 2x.** Aperte **L** para ver o vídeo em 2x (aparece um "2x" no canto); **L** de novo volta
+a 1x. A narração e os sons acompanham. O render não muda. Os atalhos são configuráveis em
+Configurações > Atalhos.
 
 **Salva sozinho.** O projeto nasce com nome em Documentos > Dangai > Projetos e cada mudança é gravada no
 próprio arquivo.
@@ -144,9 +151,13 @@ Um módulo que leva **do episódio ao vídeo pronto**. Vem desligado. Para ligar
 | 1 | **Episódio** | Corta o episódio em cenas e reconhece os personagens. |
 | 2 | **Roteiro** | Escreve com o Gemini (plano grátis serve), no seu estilo, e um revisor confere. |
 | 3 | **Voz** | Narração pelo ElevenLabs ou pelo Fish, ou importe a sua. |
-| 4 | **Cenas** | Sugere as cenas de cada frase. Dá para montar grid ou escolher a cena na mão. |
+| 4 | **Cenas** | Sugere as cenas de cada frase. Dá para montar grid ou escolher a cena na mão. Pode usar cenas de **episódios extras** (um flashback, por exemplo), filtrar por episódio e por minuto ("Perto do minuto"). |
 | 5 | **Editor** | Abre no editor do Dangai, com a Edição rápida já aplicada. |
 | 6 | **Vídeo pronto** | Depois do render: títulos, texto da thumb, descrição e hashtags. |
+
+Se a IA não consegue ligar uma frase do roteiro ao momento do episódio (o Gemini às vezes falha), o
+Dangai liga pelas palavras em comum, sem IA. Ele só usa a ligação quando há palavra forte em comum, e não
+altera o roteiro salvo.
 
 <details open>
 <summary><b>Passo a passo com imagens</b></summary>
@@ -184,6 +195,37 @@ descrição e hashtags para copiar.
 <img src="docs/readme/15-video-pronto.webp" alt="Tela Vídeo pronto">
 
 </details>
+
+## Claude Code: a skill e o MCP
+
+O módulo **Claude (MCP)** (Configurações > Módulos) sobe um servidor local no próprio Dangai, que só aceita
+conexão do seu PC e pede senha. Na seção do módulo tem o comando para conectar o [Claude Code](https://claude.com/claude-code)
+(**Copiar comando**). Com ele, o Claude enxerga o projeto aberto e o Gerar recap, e edita sem fechar o app.
+
+A skill [dangai-edicao](https://github.com/leviclementino1-creator/dangai-edicao-skill) ensina o Claude a
+editar no Dangai no estilo do canal: ritmo, gancho, enquadramento no rosto, legenda, som e um checklist antes
+de entregar. Ela usa as ferramentas abaixo. Requer Dangai **2.18.9+**.
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `estado` | o projeto aberto, a duração, o nº de cenas, sons e imagens |
+| `listar_cenas` | as cenas com início, duração, **a fala** de cada uma, clipe, entrada, enquadramento e efeito |
+| `ver_cenas` | a imagem do 1º e do último quadro de cada cena no recorte 9:16 (grid: as duas metades) |
+| `ver_clipe` / `ver_varios` | o clipe inteiro em 8 quadros, ou até 48 clipes lado a lado, para escolher o momento |
+| `editar` | um lote com todas as mudanças (cenas, sons, imagens, legenda, textos); grava e reabre o projeto |
+| `conferir` | o checklist antes de entregar: rosto cortado, congelado, close sem grid, gancho, música, volume |
+| `dividir_cena` | divide uma cena no segundo ou numa palavra |
+| `listar_faixas` / `desfazer` | os sons e imagens por cima / volta o último lote |
+| `buscar_na_biblioteca` | clipes por texto, personagem, episódio ou favoritas; ordena por movimento |
+| `buscar_fala` | acha o momento de uma fala nas legendas dos episódios |
+| `presets_de_legenda` | os presets salvos e o que bate com o projeto |
+| `reconhecer_personagens` | o reconhecimento de personagens, com as folhas dos grupos de rostos |
+| `listar_episodios` / `episodios_extras` | os episódios do Gerar recap e os extras |
+| `cenas_do_recap` / `escolher_cenas_do_recap` | as sugestões de cada frase, e gravar as cenas de várias frases num pedido |
+| `abrir_projeto` | abre um `.dangai` |
+
+Para gastar pouco token, o Claude junta as mudanças num pedido só, lê só o trecho que precisa e recebe os
+caminhos relativos a uma pasta (que ele pode mandar de volta assim).
 
 ## Instalar
 
