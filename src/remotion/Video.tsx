@@ -7,7 +7,6 @@ import {
   getRemotionEnvironment,
   Img,
   interpolate,
-  OffthreadVideo,
   Sequence,
   useCurrentFrame,
   useVideoConfig,
@@ -15,6 +14,7 @@ import {
 import { rampaDoFade, resolverTransicao, SEM_SINTESE, VIDEO_FPS, type RenderProps } from '@shared/contract'
 import { transformNoTempo } from '@shared/transform'
 import { Scene, easingFor, motionFor } from './Scene'
+import { ClipeDeVideo } from './ClipeDeVideo'
 import { CamadaDeAjuste } from './Ajuste'
 import { ComEfeitos } from './Efeitos'
 import { Captions } from './Captions'
@@ -389,10 +389,10 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
         style={{ transform: `translate(${m.x}%, ${m.y}%) scale(${m.scale * cobrir})`, transformOrigin: 'center center' }}
       >
         {o.tipo === 'video' ? (
-          <OffthreadVideo
+          <ClipeDeVideo
             src={o.url}
-            muted
             transparent
+            esperarNoPlayer={false}
             trimBefore={o.inicioFrames > 0 ? o.inicioFrames : undefined}
             style={cobre}
           />

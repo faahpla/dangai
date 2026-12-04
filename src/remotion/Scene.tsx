@@ -3,13 +3,13 @@ import {
   Easing,
   Freeze,
   Img,
-  OffthreadVideo,
   interpolate,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion'
 import type { RenderProps } from '@shared/contract'
 import { amostrarCamera, estiloDaCamera } from '@shared/camera'
+import { ClipeDeVideo } from './ClipeDeVideo'
 
 type SceneProps = RenderProps['scenes'][number]
 
@@ -288,13 +288,9 @@ export function Scene({
              * sempre os dois primeiros, e o que interessa costuma estar no meio
              * ou no fim. Quem escolhe o ponto e o usuario, pelo card da cena.
              */}
-            <OffthreadVideo
+            <ClipeDeVideo
               src={url}
-              muted
               trimBefore={sourceStartFrames > 0 ? sourceStartFrames : undefined}
-              // No player: espera o clipe abrir em vez de deixar o audio
-              // correr na frente (ver useEspera no Preview). O render ignora.
-              pauseWhenBuffering
               style={cobrindo}
             />
           </Freeze>
@@ -490,13 +486,9 @@ function Metade({
       <div style={caixaDoZoom}>
         {kind === 'video' ? (
           <Freeze frame={ultimoFrame} active={congelando}>
-            <OffthreadVideo
+            <ClipeDeVideo
               src={url}
-              muted
               trimBefore={sourceStartFrames > 0 ? sourceStartFrames : undefined}
-              // No player: espera o clipe abrir em vez de deixar o audio
-              // correr na frente (ver useEspera no Preview). O render ignora.
-              pauseWhenBuffering
               style={preenchendo}
             />
           </Freeze>

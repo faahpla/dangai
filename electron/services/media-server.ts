@@ -64,6 +64,7 @@ const MIME: Readonly<Record<string, string>> = {
  * mesmo largou na pasta nao expoe nada que valha proteger.
  */
 const FONTES = new Set(['.ttf', '.otf', '.woff', '.woff2'])
+const VIDEOS = new Set(['.mp4', '.mov', '.webm', '.mkv'])
 
 /** id opaco -> caminho absoluto no disco */
 const published = new Map<string, string>()
@@ -126,6 +127,18 @@ export function publish(absolutePath: string): string {
 }
 
 function handleRequest(req: IncomingMessage, res: ServerResponse): void {
+  // A consulta previa do navegador antes de um fetch de outra origem com Range.
+  if (req.method === 'OPTIONS') {
+    res
+      .writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD',
+        'Access-Control-Allow-Headers': 'Range',
+        'Access-Control-Max-Age': '600',
+      })
+      .end()
+    return
+  }
   // O que vem depois do ? e so a versao do arquivo (ver urlDeEscuta): o id e o resto.
   const id = req.url?.startsWith('/m/') ? (req.url.slice(3).split('?')[0] ?? null) : null
   const path = id ? published.get(id) : undefined
@@ -145,9 +158,19 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
 
   const extensao = extname(path).toLowerCase()
   const contentType = MIME[extensao] ?? 'application/octet-stream'
-  const cors: Record<string, string> = FONTES.has(extensao)
-    ? { 'Access-Control-Allow-Origin': '*' }
-    : {}
+  /*
+   * O video tambem: no render o clipe e lido pelo proprio Chrome (WebCodecs, o
+   * <Video> do @remotion/media, ver ClipeDeVideo), que busca por fetch em
+   * pedacos -- e fetch de outra origem exige a licenca e precisa VER o
+   * Content-Range da resposta. O id na URL continua opaco.
+   */
+  const cors: Record<string, string> =
+    FONTES.has(extensao) || VIDEOS.has(extensao)
+      ? {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+        }
+      : {}
   const range = req.headers.range
 
   // Range e obrigatorio para o <Audio> conseguir buscar posicao no preview.

@@ -13,7 +13,7 @@
  *    continua com a voz em -14 LUFS.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DUCKING_PADRAO, trechoDeAudioSchema, type Ducking } from '../../shared/contract.ts'
@@ -25,7 +25,7 @@ import {
   type PontoDeGanho,
 } from '../../shared/ducking.ts'
 import { filtroDoEnvelope, filtroDoLimitador, picoVerdadeiro, PICO_MAXIMO_DBTP } from '../../electron/services/mix.ts'
-import { grafoDoMix, muxWithNormalizedAudio, type ResolvedCue } from '../../electron/services/render.ts'
+import { grafoDoMix, mixarAudio, muxWithNormalizedAudio, type ResolvedCue } from '../../electron/services/render.ts'
 import { ffmpegPath } from '../../electron/services/ffmpeg-path.ts'
 import { medirSom } from '../../electron/services/medir-som.ts'
 import { LUFS_DA_NARRACAO, monoEmDoisCanais } from '../../shared/loudness.ts'
@@ -259,12 +259,48 @@ async function main(): Promise<void> {
     const picoDaVoz = await picoVerdadeiro(p('so-voz.mp4'))
     ok(`so a voz: pico ${picoDaVoz?.toFixed(2)} dBTP <= ${PICO_MAXIMO_DBTP}`, picoDaVoz !== null && picoDaVoz <= PICO_MAXIMO_DBTP)
     // Uma faixa alta de proposito: a soma com a voz passa de 0 dBFS sem limitador.
-    await ff(['-f', 'lavfi', '-i', 'sine=f=220:d=4', '-af', 'volume=-1dB', '-ac', '2', p('alto.wav')])
+    // O sine do ffmpeg sai em 1/8 (-18 dBFS): +17 dB deixa a faixa em -1 dBFS, e
+    // com o ganho de +6 a soma passa mesmo de 0 (antes ficava em -4,5 e o
+    // limitador nem trabalhava).
+    await ff(['-f', 'lavfi', '-i', 'sine=f=220:d=4', '-af', 'volume=17dB', '-ac', '2', p('alto.wav')])
     const alto = { path: p('alto.wav'), at: 0, inicioSec: 0, duracaoSec: 4, gainDb: 6, fadeInSec: 0, fadeOutSec: 0 }
     await muxWithNormalizedAudio(p('video.mp4'), p('ruido-mono.wav'), p('alto.mp4'), [], null, [alto], 4)
     const picoAlto = await picoVerdadeiro(p('alto.mp4'))
     ok(`soma alta: pico ${picoAlto?.toFixed(2)} dBTP <= ${PICO_MAXIMO_DBTP}`, picoAlto !== null && picoAlto <= PICO_MAXIMO_DBTP)
-    ok('o mix.txt leva o limitador', readFileSync(p('mix.txt'), 'utf8').includes('alimiter='))
+    // 04/12: o limitador saiu do mix.txt. O mix vai inteiro para o mix.wav e quem
+    // limita e a entrega -- assim refazer a entrega (pico alto) nao refaz o mix.
+    const picoDoMix = await picoVerdadeiro(p('mix.wav'))
+    ok(
+      `o mix.wav vem sem limitar (${picoDoMix?.toFixed(2)} dBTP) e a entrega limita`,
+      picoDoMix !== null && picoDoMix > PICO_MAXIMO_DBTP && !readFileSync(p('mix.txt'), 'utf8').includes('alimiter='),
+    )
+
+    // ------------------------- muitos sons: em grupos, a mesma soma
+    secao('muitos sons: o grafo em grupos da a mesma soma')
+    // 20 bipes curtos, cada um num instante; acima de 16 o grafo agrupa.
+    const bipes = Array.from({ length: 20 }, (_, i) => p(`bipe${i}.wav`))
+    for (const [i, b] of bipes.entries()) {
+      await ff(['-f', 'lavfi', '-i', `sine=f=${300 + i * 37}:d=0.3`, '-ac', '2', b])
+    }
+    const trecho = (i: number) => ({ path: bipes[i]!, at: 0.05 + i * 0.17, inicioSec: 0, duracaoSec: 0.3, gainDb: -6, fadeInSec: 0, fadeOutSec: 0 })
+    const todos = bipes.map((_, i) => trecho(i))
+    ok('20 trechos: o grafo agrupa', grafoDoMix([], null, todos, 4).includes('[g1]'))
+    ok('10 trechos: o grafo de sempre', !grafoDoMix([], null, todos.slice(0, 10), 4).includes('[g0]'))
+    const lerMix = async (nome: string, lista: typeof todos): Promise<Float32Array> => {
+      const pasta = p(nome)
+      mkdirSync(pasta)
+      const wav = await mixarAudio(pasta, p('ruido-mono.wav'), [], null, lista, 4)
+      const cru = await ff(['-i', wav, '-f', 'f32le', '-ac', '2', '-ar', '48000', '-'])
+      return new Float32Array(cru.out.buffer.slice(cru.out.byteOffset, cru.out.byteOffset + cru.out.length))
+    }
+    // grupos(20) = flat(10 primeiros) + flat(10 ultimos) - so a voz (que entrou nas duas)
+    const tudo = await lerMix('m20', todos)
+    const a1 = await lerMix('m10a', todos.slice(0, 10))
+    const a2 = await lerMix('m10b', todos.slice(10))
+    const voz = await lerMix('m0', [])
+    let pior = 0
+    for (let i = 0; i < tudo.length; i++) pior = Math.max(pior, Math.abs(tudo[i]! - (a1[i]! + a2[i]! - voz[i]!)))
+    ok(`mesma soma, amostra por amostra (pior diferenca ${pior.toExponential(1)})`, tudo.length === voz.length && pior < 1e-4)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

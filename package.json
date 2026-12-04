@@ -34,6 +34,7 @@
     "@fontsource-variable/inter": "^5.2.8",
     "@remotion/bundler": "^4.0.523",
     "@remotion/cli": "^4.0.523",
+    "@remotion/media": "^4.0.523",
     "@remotion/player": "^4.0.523",
     "@remotion/transitions": "^4.0.523",
     "@tailwindcss/vite": "^4.3.3",

@@ -20,6 +20,15 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.20.0',
+    itens: [
+      'Render bem mais rápido: o vídeo é desenhado em pedaços, vários ao mesmo tempo. Medido aqui: um Short de 33 s caiu de 38 s para 18 s, e um Long Form de 10 min de 20 min para 7 min. Vale também depois do upscale.',
+      'O som do vídeo é mixado enquanto a imagem é desenhada, e não mais depois.',
+      'Se o jeito novo der qualquer problema num vídeo, o Dangai renderiza sozinho do jeito antigo — o vídeo sai de qualquer forma.',
+      'Long Form: abrir um projeto de 10 min leva segundos (antes, minutos), a prévia toca sem travar, e a legenda e o estilo dela aparecem na barra de baixo também no formato horizontal. O arquivo sai como “-long.mp4”.',
+    ],
+  },
+  {
     versao: '2.19.0',
     itens: [
       'Pausa para meme: na linha do tempo, “Pausa p/ meme”. Põe a agulha onde quer, escolhe o meme e o trecho dele (começo e fim). A narração para ali, o meme toca por cima com o som dele, e o vídeo volta de onde parou.',

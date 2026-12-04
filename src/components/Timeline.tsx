@@ -50,7 +50,13 @@ export function Timeline() {
    * rolagem (Agulha, TempoDaAgulha, SeguirAgulha).
    */
   const selectedScene = useProject((s) => s.selectedScene)
-  const render = useProject((s) => s.render)
+  /*
+   * So SE esta renderizando, e nao o progresso: assinando o `render` inteiro,
+   * a timeline toda (594 blocos no Long Form) se redesenhava a cada aviso de
+   * progresso -- quase um nucleo do processador gasto durante o render (04/12).
+   * O preenchimento rosa assina o progresso sozinho (ProgressoDoRender).
+   */
+  const isRendering = useProject((s) => s.render !== null)
   const setPlayhead = useProject((s) => s.setPlayhead)
   const selectScene = useProject((s) => s.selectScene)
   const selecionados = useProject((s) => s.selecionados)
@@ -81,7 +87,6 @@ export function Timeline() {
   const [dropAt, setDropAt] = useState<number | null>(null)
 
   const duration = audio?.durationSec ?? 0
-  const isRendering = render !== null
 
   /*
    * A LARGURA DO CONTEUDO, em px: a da janela menos o cabecalho das faixas,
@@ -1213,14 +1218,7 @@ export function Timeline() {
             O progresso do render acontece aqui: a faixa inteira se preenche de
             rosa da esquerda para a direita. Nao existe outra barra no app.
           */}
-          {isRendering && (
-            <div
-              className="pointer-events-none absolute inset-y-0 left-0 bg-accent-glow transition-[width] duration-300 ease-linear"
-              style={{ width: `${render.progress * 100}%` }}
-            >
-              <span className="absolute inset-y-0 right-0 w-px bg-accent" />
-            </div>
-          )}
+          {isRendering && <ProgressoDoRender />}
 
           {duration > 0 && !isRendering && <AgulhaDaRegua duration={duration} />}
         </div>
@@ -2276,5 +2274,18 @@ function LegendaNaAgulha({
         </div>
       )}
     </>
+  )
+}
+
+/** A faixa rosa que enche a timeline durante o render. Assina o progresso sozinha. */
+function ProgressoDoRender() {
+  const progresso = useProject((s) => s.render?.progress ?? 0)
+  return (
+    <div
+      className="pointer-events-none absolute inset-y-0 left-0 bg-accent-glow transition-[width] duration-300 ease-linear"
+      style={{ width: `${progresso * 100}%` }}
+    >
+      <span className="absolute inset-y-0 right-0 w-px bg-accent" />
+    </div>
   )
 }

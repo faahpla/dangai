@@ -1,13 +1,15 @@
+import { app } from 'electron'
 import { nomearArquivosPublicados } from './media-server'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { availableParallelism, freemem, tmpdir } from 'node:os'
 import { ensureBrowser, makeCancelSignal, renderMedia, selectComposition } from '@remotion/renderer'
 import type { RenderProgress, RenderProps } from '@shared/contract'
 import { MUSIC_FADE_IN_SEC, MUSIC_FADE_OUT_SEC, VIDEO_FPS } from '@shared/contract'
 import type { PontoDeGanho } from '@shared/ducking'
 import { LUFS_DA_NARRACAO } from '@shared/loudness'
+import { trechosDoRender, usosDeClipe } from '@shared/trechos'
 import { makeWebpackOverride } from '../../remotion.webpack'
 import { ffmpegPath } from './ffmpeg-path'
 import { filtroDoEnvelope, filtroDoLimitador, picoVerdadeiro, PICO_MAXIMO_DBTP, TETO_DO_MIX_DBTP } from './mix'
@@ -135,9 +137,28 @@ export async function renderVideo(
   const silentVideo = join(workDir, 'video.mp4')
   const outputPath = uniqueOutputPath(request.audioPath, request.props.formato === 'long' ? 'long' : 'short')
 
-  const { cancelSignal, cancel } = makeCancelSignal()
-  activeCancel = cancel
   cancelRequested = false
+  const teste = ajustesDeTeste()
+  const durationSec = request.durationInFrames / VIDEO_FPS
+
+  /*
+   * O SOM COMECA JA, junto com o desenho do video: ele nao depende da imagem
+   * (ver mixarAudio). Quando o video fica pronto, falta so juntar os dois.
+   */
+  const pararSom = new AbortController()
+  const som = teste.semMux
+    ? null
+    : mixarAudio(
+        workDir,
+        request.audioPath,
+        resolveSfx(request),
+        resolveMusic(request),
+        (request.trilhas ?? []).filter((t) => t.duracaoSec > 0.01 && existsSync(t.path)),
+        durationSec,
+        pararSom.signal,
+      )
+  // Falhando antes do video acabar, o erro espera ate ser lido la embaixo.
+  som?.catch(() => {})
 
   try {
     onProgress({ progress: 0, stage: 'bundling', message: 'Preparando a composição...' })
@@ -156,66 +177,82 @@ export async function renderVideo(
 
     onProgress({ progress: 0, stage: 'rendering', message: 'Renderizando...' })
 
+    const base = {
+      composition: {
+        ...composition,
+        durationInFrames: request.durationInFrames,
+        fps: VIDEO_FPS,
+      },
+      serveUrl,
+      codec: 'h264' as const,
+      inputProps: request.props,
+      browserExecutable,
+      binariesDirectory,
+      // JPEG em vez de PNG: para imagem fotografica a diferenca visual e nula e
+      // a serializacao de cada frame fica bem mais rapida.
+      imageFormat: 'jpeg' as const,
+      jpegQuality: 90,
+      crf: 18,
+      // Sem isto o H.264 sai em yuvj420p (full range, formato legado herdado
+      // dos frames JPEG), que alguns decodificadores mostram com cor lavada.
+      pixelFormat: 'yuv420p' as const,
+      colorSpace: 'bt709' as const,
+    }
+    const faixa: [number, number] = teste.frameRange ?? [0, request.durationInFrames - 1]
+    const andar = progressoEspacado(onProgress)
+    const t0 = Date.now()
+
     /*
-     * A GPU NO CHROME DO RENDER (gl 'angle').
+     * TRES JEITOS, do mais rapido ao mais garantido. O video sai de qualquer jeito.
      *
-     * As transicoes de verdade (v1.61) desenham o borrao de movimento com
-     * filtros SVG -- o radial do zoom sao dezenas de deslocamentos por quadro.
-     * No Chrome sem GPU (o padrao do render) um quadro desses levava 9 a 14s e
-     * estourava o limite de 30s; com a GPU, 0,6s. Os quadros comuns saem iguais
-     * nos dois jeitos (medido: 62 dB). Se a GPU falhar nesta maquina, o render
-     * recomeca sem ela, com mais paciencia por quadro.
+     * 1. Em trechos (04/12): o video cortado em pedacos de ate 20 s, varios
+     *    Chromes ao mesmo tempo, cada um com o proprio decodificador. Medido no
+     *    Long Form de 10 min desta maquina: ver renderizarEmTrechos.
+     * 2. Inteiro, num Chrome so, com o extrator de quadros do Remotion -- o
+     *    render de antes da 2.20, que funcionou por meses.
+     * 3. O mesmo sem a GPU.
+     *
+     * A GPU NO CHROME DO RENDER (gl 'angle'): as transicoes de verdade (v1.61)
+     * desenham o borrao de movimento com filtros SVG -- o radial do zoom sao
+     * dezenas de deslocamentos por quadro. No Chrome sem GPU um quadro desses
+     * levava 9 a 14s e estourava o limite de 30s; com a GPU, 0,6s. Os quadros
+     * comuns saem iguais nos dois jeitos (medido: 62 dB). Por isso o terceiro
+     * jeito tem mais paciencia por quadro.
      */
-    const renderizar = (comGpu: boolean) =>
-      renderMedia({
-        composition: {
-          ...composition,
-          durationInFrames: request.durationInFrames,
-          fps: VIDEO_FPS,
-        },
-        serveUrl,
-        codec: 'h264',
-        outputLocation: silentVideo,
-        inputProps: request.props,
-        browserExecutable,
-        binariesDirectory,
-        // JPEG em vez de PNG: para imagem fotografica a diferenca visual e nula e
-        // a serializacao de cada frame fica bem mais rapida.
-        imageFormat: 'jpeg',
-        jpegQuality: 90,
-        crf: 18,
-        // Sem isto o H.264 sai em yuvj420p (full range, formato legado herdado
-        // dos frames JPEG), que alguns decodificadores mostram com cor lavada.
-        pixelFormat: 'yuv420p',
-        colorSpace: 'bt709',
-        cancelSignal,
-        chromiumOptions: comGpu ? { gl: 'angle' } : {},
-        timeoutInMilliseconds: comGpu ? 30_000 : 180_000,
-        onProgress: ({ progress }) => {
-          // O render e ~90% do tempo; o mux fecha os 10% restantes.
-          onProgress({ progress: progress * 0.9, stage: 'rendering' })
-        },
-      })
-    try {
-      await renderizar(true)
-    } catch (err) {
-      if (cancelRequested) throw err
-      console.warn('[render] com GPU falhou, refazendo sem:', err)
-      onProgress({ progress: 0, stage: 'rendering', message: 'Renderizando sem a GPU...' })
-      await renderizar(false)
+    const jeitos = [
+      { aviso: '', rodar: () => renderizarEmTrechos(base, request.props, faixa, workDir, silentVideo, andar, teste) },
+      {
+        aviso: 'Renderizando do jeito antigo...',
+        rodar: () => renderizarInteiro(base, faixa, silentVideo, true, andar),
+      },
+      {
+        aviso: 'Renderizando sem a GPU...',
+        rodar: () => renderizarInteiro(base, faixa, silentVideo, false, andar),
+      },
+    ]
+    for (const [i, jeito] of jeitos.entries()) {
+      if (i < (teste.jeito ?? 1) - 1) continue
+      try {
+        await jeito.rodar()
+        break
+      } catch (err) {
+        const seguinte = jeitos[i + 1]
+        if (cancelRequested || !seguinte) throw err
+        console.warn(`[render] jeito ${i + 1} falhou, tentando o ${i + 2}:`, err)
+        onProgress({ progress: 0, stage: 'rendering', message: seguinte.aviso })
+      }
     }
 
+    const tRender = Date.now()
+    console.log(`[render] desenhar: ${((tRender - t0) / 1000).toFixed(1)} s`)
+    if (teste.semMux) {
+      onProgress({ progress: 1, stage: 'done', outputPath: silentVideo })
+      return silentVideo
+    }
     onProgress({ progress: 0.9, stage: 'muxing', message: 'Ajustando o áudio...' })
-    await muxWithNormalizedAudio(
-      silentVideo,
-      request.audioPath,
-      outputPath,
-      resolveSfx(request),
-      resolveMusic(request),
-      (request.trilhas ?? []).filter((t) => t.duracaoSec > 0.01 && existsSync(t.path)),
-      request.durationInFrames / VIDEO_FPS,
-    )
+    await entregarComAudio(silentVideo, await som!, outputPath, durationSec)
 
+    console.log(`[render] audio e mux: ${((Date.now() - tRender) / 1000).toFixed(1)} s`)
     onProgress({ progress: 1, stage: 'done', outputPath })
     return outputPath
   } catch (err) {
@@ -225,8 +262,205 @@ export async function renderVideo(
     throw traduzirErroDoRender(err)
   } finally {
     activeCancel = null
+    // O mix ainda rodando (render cancelado ou que falhou) morre antes da pasta sumir.
+    pararSom.abort()
+    await som?.catch(() => {})
     rmSync(workDir, { recursive: true, force: true })
   }
+}
+
+type BaseDoRender = Omit<Parameters<typeof renderMedia>[0], 'outputLocation' | 'onProgress' | 'cancelSignal'>
+
+/**
+ * Um sinal de cancelar para cada tentativa, e o botao Cancelar sempre ligado
+ * ao da tentativa da vez. Um sinal so para todas nao servia: quando um trecho
+ * falha, os outros precisam parar (senao seguem desenhando e disputando a
+ * maquina com o jeito seguinte) -- e o jeito seguinte precisa de um sinal que
+ * ainda nao foi disparado.
+ */
+function novaTentativa(): { cancelSignal: ReturnType<typeof makeCancelSignal>['cancelSignal']; parar: () => void } {
+  const { cancelSignal, cancel } = makeCancelSignal()
+  let parado = false
+  const parar = (): void => {
+    if (parado) return
+    parado = true
+    cancel()
+  }
+  activeCancel = parar
+  if (cancelRequested) parar()
+  return { cancelSignal, parar }
+}
+
+/** O progresso no maximo 4 vezes por segundo. */
+function progressoEspacado(onProgress: ProgressSink): (fracao: number) => void {
+  let ultimo = 0
+  return (fracao) => {
+    const agora = Date.now()
+    if (agora - ultimo < 250 && fracao < 1) return
+    ultimo = agora
+    // O render e ~90% do tempo; o mux fecha os 10% restantes.
+    onProgress({ progress: Math.min(1, fracao) * 0.9, stage: 'rendering' })
+  }
+}
+
+/** O render de antes: o video inteiro num Chrome so, clipes pelo extrator do Remotion. */
+async function renderizarInteiro(
+  base: BaseDoRender,
+  faixa: [number, number],
+  saida: string,
+  comGpu: boolean,
+  andar: (fracao: number) => void,
+): Promise<void> {
+  const { cancelSignal } = novaTentativa()
+  await renderMedia({
+    ...base,
+    outputLocation: saida,
+    frameRange: faixa,
+    cancelSignal,
+    chromiumOptions: comGpu ? { gl: 'angle' } : {},
+    timeoutInMilliseconds: comGpu ? 30_000 : 180_000,
+    // O ClipeDeVideo le isto: clipe pelo <OffthreadVideo>, como sempre foi.
+    envVariables: { DANGAI_CLIPE: 'extrator' },
+    onProgress: ({ progress }) => andar(progress),
+  })
+}
+
+/** Quadros por trecho: 20 s. */
+const QUADROS_POR_TRECHO = Math.round(20 * VIDEO_FPS)
+/** Trecho menor que 5 s gasta mais abrindo o Chrome do que desenhando. */
+const MENOR_TRECHO = Math.round(5 * VIDEO_FPS)
+/**
+ * Clipes diferentes por trecho: o que enche a memoria do Chrome (ver
+ * shared/trechos.ts). 12 deixa cada Chrome perto de 1,5 GB.
+ */
+const CLIPES_POR_TRECHO = 12
+
+/**
+ * Quantos Chromes desenhando ao mesmo tempo.
+ *
+ * Medido nesta maquina (Ryzen 7 5700X, 16 threads, 32 GB), 20 s do Long Form:
+ * 1 Chrome com 8 abas (o render de antes) 34 s; 3 Chromes 19 s; 6 Chromes
+ * 12 s; 8 Chromes 11,6 s -- dali nao melhora, o processador ja esta cheio.
+ * Cada Chrome desenhando com o seu x264 come ~2,5 threads.
+ *
+ * E a memoria: cada um usa perto de 2 GB (o Chrome com os clipes do trecho,
+ * ~1,5 GB, e o ffmpeg que codifica, ~0,6 GB). Sobrando pouca, vao menos.
+ */
+function quantosAoMesmoTempo(): number {
+  const porProcessador = Math.floor(availableParallelism() / 2.5)
+  const porMemoria = Math.floor((freemem() / 2 ** 30 - 2) / 2.2)
+  return Math.max(1, Math.min(6, porProcessador, porMemoria))
+}
+
+/**
+ * O video em trechos de ate 20 s, varios ao mesmo tempo, e emendados no fim.
+ *
+ * POR QUE NAO UM CHROME SO COM MAIS ABAS. O render de antes (um Chrome, 8
+ * abas, os clipes pelo extrator do Remotion) parava em ~15 quadros por
+ * segundo com o processador 35% parado: o extrator e o proprio Chrome
+ * atendiam as abas em fila. 12 ou 16 abas davam o mesmo tempo. Varios Chromes
+ * sao varias filas.
+ *
+ * POR QUE O CLIPE E DECODIFICADO NO CHROME (o <Video> do @remotion/media, ver
+ * ClipeDeVideo). Com o extrator, cada quadro de clipe era uma imagem de 6 MB
+ * pedida por HTTP: trocando os clipes por fotos o mesmo trecho caia de 34 s
+ * para 17 s. Decodificado no Chrome, o quadro nao sai dele.
+ *
+ * POR QUE TRECHOS CURTOS, cada um num Chrome novo. O @remotion/media guarda
+ * cada clipe que ja abriu ate o render acabar. No Long Form (um clipe por
+ * segundo) seis Chromes passaram de 17 GB em 3 minutos e o Chrome morreu sem
+ * memoria. O trecho fecha em 20 s ou 12 clipes (shared/trechos.ts), e o
+ * Chrome fecha junto.
+ *
+ * Um trecho que falha tenta de novo uma vez, num Chrome novo; falhando de
+ * novo, os outros param e o render passa para o jeito antigo.
+ */
+async function renderizarEmTrechos(
+  base: BaseDoRender,
+  props: RenderProps,
+  faixa: [number, number],
+  workDir: string,
+  saida: string,
+  andar: (fracao: number) => void,
+  teste: AjustesDeTeste,
+): Promise<void> {
+  const total = faixa[1] - faixa[0] + 1
+  const aoMesmoTempo = teste.aoMesmoTempo ?? quantosAoMesmoTempo()
+  const trechos = trechosDoRender(usosDeClipe(props), faixa, {
+    quadros: QUADROS_POR_TRECHO,
+    minimo: MENOR_TRECHO,
+    clipes: CLIPES_POR_TRECHO,
+    aoMesmoTempo,
+  }).map(([de, ate], i) => ({ de, ate, arquivo: join(workDir, `trecho-${String(i).padStart(4, '0')}.mp4`) }))
+  const trabalhando = Math.min(aoMesmoTempo, trechos.length)
+  console.log(`[render] ${trechos.length} trechos, ${trabalhando} ao mesmo tempo`)
+
+  // Cada renderMedia escuta os sinais de saida do processo; varios juntos
+  // passam do limite de 10 e o Node so reclama no console.
+  process.setMaxListeners(Math.max(process.getMaxListeners(), 10 + trabalhando * 4))
+
+  const { cancelSignal, parar } = novaTentativa()
+  const feito = new Array<number>(trechos.length).fill(0)
+  let proximo = 0
+  let erro: unknown = null
+
+  const trabalhador = async (): Promise<void> => {
+    while (erro === null && !cancelRequested && proximo < trechos.length) {
+      const n = proximo++
+      const trecho = trechos[n]!
+      const quadros = trecho.ate - trecho.de + 1
+      for (let vez = 1; ; vez++) {
+        try {
+          await renderMedia({
+            ...base,
+            outputLocation: trecho.arquivo,
+            frameRange: [trecho.de, trecho.ate],
+            cancelSignal,
+            chromiumOptions: { gl: 'angle' },
+            timeoutInMilliseconds: 30_000,
+            // Um Chrome por trecho e uma aba por Chrome: medido, mais abas no
+            // mesmo Chrome so enchiam a fila dele. Maquina pequena, um Chrome
+            // so: ai as abas voltam ao padrao do Remotion.
+            concurrency: trabalhando > 1 ? 1 : null,
+            // Com seis x264 ao mesmo tempo, o "medium" sozinho tomava um terco
+            // do tempo (16,9 s contra 12,1 s). O crf continua 18.
+            x264Preset: 'veryfast',
+            // O padrao e metade da memoria livre POR CHROME -- seis Chromes
+            // pediriam tres vezes a maquina.
+            // O minimo que o @remotion/media aceita: o trecho anda para frente,
+            // quadro guardado nao volta a ser usado.
+            mediaCacheSizeInBytes: 240 * 1024 * 1024,
+            onProgress: ({ progress }) => {
+              feito[n] = progress * quadros
+              andar(feito.reduce((a, b) => a + b, 0) / total)
+            },
+          })
+          break
+        } catch (e) {
+          if (erro !== null || cancelRequested || vez === 2) {
+            erro ??= e
+            parar()
+            return
+          }
+          console.warn(`[render] trecho ${n + 1} (quadros ${trecho.de}-${trecho.ate}) falhou, de novo:`, e)
+          feito[n] = 0
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: trabalhando }, trabalhador))
+  if (erro !== null) throw erro
+  if (cancelRequested) throw new RenderCancelled()
+
+  /*
+   * EMENDAR SEM RECODIFICAR. Os trechos saem do mesmo encoder com os mesmos
+   * parametros e cada um comeca num quadro-chave, entao o concat do ffmpeg so
+   * enfileira -- o quadro de cada um continua o mesmo, na mesma ordem.
+   */
+  const lista = join(workDir, 'trechos.txt')
+  writeFileSync(lista, trechos.map((t) => `file '${t.arquivo.replace(/\\/g, '/')}'`).join('\n'))
+  await runFfmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', saida])
+  for (const t of trechos) rmSync(t.arquivo, { force: true })
 }
 
 /**
@@ -499,7 +733,11 @@ function resolveMusic(request: RenderRequest): MusicBed | null {
   return existsSync(request.music.path) ? request.music : null
 }
 
-/** Exportada para o teste do mix (scripts/teste/v-som-mix.ts). */
+/**
+ * Mixa e entrega de uma vez. O render usa as duas metades separadas (o mix
+ * corre junto com o desenho do video); o teste do mix (scripts/teste/
+ * v-som-mix.ts) usa esta.
+ */
 export async function muxWithNormalizedAudio(
   videoPath: string,
   audioPath: string,
@@ -509,7 +747,31 @@ export async function muxWithNormalizedAudio(
   trilhas: readonly TrechoParaMixar[],
   durationSec: number,
 ): Promise<void> {
-  const measured = await measureLoudness(audioPath)
+  const mix = await mixarAudio(dirname(videoPath), audioPath, sfx, music, trilhas, durationSec)
+  await entregarComAudio(videoPath, mix, outputPath, durationSec)
+}
+
+/**
+ * O SOM DO VIDEO INTEIRO num WAV: a narracao normalizada com os SFX, a musica
+ * e as faixas de audio por cima. Nao depende da imagem -- e por isso o render
+ * roda isto AO MESMO TEMPO que desenha o video (04/12: no Long Form de 10 min,
+ * com 306 trechos de som, o mix levava 65 s depois do video pronto).
+ *
+ * Sem o limitador: ele entra na entrega (entregarComAudio), que e o passo que
+ * pode precisar repetir.
+ */
+export async function mixarAudio(
+  dir: string,
+  audioPath: string,
+  sfx: readonly ResolvedCue[],
+  music: MusicBed | null,
+  trilhas: readonly TrechoParaMixar[],
+  durationSec: number,
+  sinal?: AbortSignal,
+): Promise<string> {
+  const relogio = Date.now()
+  const marcar = (etapa: string): void => console.log(`[mix] ${etapa}: ${((Date.now() - relogio) / 1000).toFixed(1)} s`)
+  const measured = await measureLoudness(audioPath, sinal)
 
   const loudnormFilter = measured
     ? `loudnorm=I=${LUFS_DA_NARRACAO}:TP=-1.5:LRA=11:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}:linear=true`
@@ -527,7 +789,7 @@ export async function muxWithNormalizedAudio(
    * Normalizando em separado o mix recebe um arquivo comum, ja no nivel certo,
    * e a interacao deixa de existir. Custa ~2s numa narracao de 77s.
    */
-  const narracaoNormalizada = join(dirname(videoPath), 'narracao-normalizada.wav')
+  const narracaoNormalizada = join(dir, 'narracao-normalizada.wav')
   await runFfmpeg([
     '-y',
     '-i', audioPath,
@@ -535,9 +797,15 @@ export async function muxWithNormalizedAudio(
     '-c:a', 'pcm_s16le',
     '-ar', '48000',
     narracaoNormalizada,
-  ])
+  ], sinal)
+  marcar('normalizar a narracao')
 
-  const inputs = ['-i', videoPath, '-i', narracaoNormalizada]
+  /*
+   * A entrada 0 do grafo e a do video (grafoDoMix conta assim). Aqui o video
+   * ainda nem existe -- o mix corre junto com o desenho --, entao a vaga dele
+   * fica com um silencio que ninguem usa.
+   */
+  const inputs = ['-f', 'lavfi', '-t', '0.1', '-i', 'anullsrc=r=48000:cl=stereo', '-i', narracaoNormalizada]
   for (const cue of sfx) {
     // `-t` ANTES do `-i` limita a leitura da entrada: e assim que um som longo
     // entra so pelo pedaco que ele deixou na faixa.
@@ -562,53 +830,96 @@ export async function muxWithNormalizedAudio(
   }
 
   /*
-   * SEM CLIPAR: a voz chega aqui em -14 LUFS com pico em -1,5 dBTP, e a soma
-   * com faixas e SFX passava disso sem ninguem segurar. O limitador do fim
-   * (mix.ts) so encosta nos picos da SOMA; a voz sozinha passa intacta, entao
-   * o loudness dela continua o de sempre.
-   *
-   * O AAC sobe o pico DEPOIS do limitador. Por isso o MP4 pronto e medido, e
-   * passou de -1 dBTP ele e refeito com o teto mais baixo pelo tanto que
-   * passou (mix normal: uma passada so).
+   * O grafo vai por ARQUIVO, na pasta de trabalho do render: video longo com
+   * muitos SFX e trechos tem uma cadeia por entrada, e a linha de comando do
+   * Windows para em 32 mil caracteres. O grafo e o mesmo; so muda a porta.
    */
+  const grafo = join(dir, 'mix.txt')
+  writeFileSync(grafo, grafoDoMix(sfx, music, trilhas, durationSec))
+  // Float de 32 bits: a soma passa de 0 dBFS antes do limitador, e o WAV
+  // inteiro guarda isso sem cortar.
+  const mix = join(dir, 'mix.wav')
+  await runFfmpeg([
+    '-y',
+    ...inputs,
+    '-filter_complex_script', grafo,
+    '-map', '[out]',
+    '-c:a', 'pcm_f32le',
+    '-ar', '48000',
+    mix,
+  ], sinal)
+  marcar(`mixar (${sfx.length} sons, ${trilhas.length} trechos)`)
+  return mix
+}
+
+/**
+ * O video mudo + o som mixado = o MP4 pronto. O video e copiado, sem recodificar.
+ *
+ * SEM CLIPAR: a voz chega aqui em -14 LUFS com pico em -1,5 dBTP, e a soma
+ * com faixas e SFX passava disso sem ninguem segurar. O limitador (mix.ts) so
+ * encosta nos picos da SOMA; a voz sozinha passa intacta, entao o loudness
+ * dela continua o de sempre.
+ *
+ * O AAC sobe o pico DEPOIS do limitador. Por isso o MP4 pronto e medido, e
+ * passou de -1 dBTP ele e refeito com o teto mais baixo pelo tanto que passou.
+ * Refazer e so este passo -- limitar e codificar o AAC, segundos --, e nao o
+ * mix inteiro: no Long Form de 10 min o mix refeito custava mais 65 s.
+ */
+export async function entregarComAudio(
+  videoPath: string,
+  mixPath: string,
+  outputPath: string,
+  durationSec: number,
+): Promise<void> {
+  /*
+   * O SOM PRIMEIRO, SOZINHO: o AAC sai num .m4a, e e ele que se mede e se
+   * refaz. O video so entra no fim, uma vez. Refazendo o MP4 inteiro a cada
+   * tentativa, cada uma copiava os 850 MB do Long Form de 10 min duas vezes
+   * (o +faststart reescreve o arquivo): 35 s por tentativa, 107 s nas tres.
+   */
+  const som = join(dirname(mixPath), 'som.m4a')
   let teto = TETO_DO_MIX_DBTP
   for (let tentativa = 0; ; tentativa++) {
-    const grafoTexto = grafoDoMix(sfx, music, trilhas, durationSec, filtroDoLimitador(teto))
-
-    /*
-     * O grafo vai por ARQUIVO, na pasta de trabalho do render: video longo com
-     * muitos SFX e trechos tem uma cadeia por entrada, e a linha de comando do
-     * Windows para em 32 mil caracteres. O grafo e o mesmo; so muda a porta.
-     */
-    const grafo = join(dirname(videoPath), 'mix.txt')
-    writeFileSync(grafo, grafoTexto)
-
     await runFfmpeg([
       '-y',
-      ...inputs,
-      '-filter_complex_script', grafo,
-      '-map', '0:v:0',
-      '-map', '[out]',
-      '-c:v', 'copy',
+      '-i', mixPath,
+      /*
+       * O audio termina EXATAMENTE junto com o video, medido e nao negociado:
+       * apad enche o que faltar com silencio, atrim corta o que passar.
+       */
+      '-af', `${filtroDoLimitador(teto)},apad,atrim=0:${durationSec.toFixed(3)},asetpts=N/SR/TB`,
       '-c:a', 'aac',
       '-b:a', '192k',
       '-ar', '48000',
       // Estereo na entrega: narracao de TTS costuma vir mono, e alguns
       // encoders de plataforma tratam mono de forma inconsistente.
       '-ac', '2',
-      ...SEM_ASSINATURA,
-      '-movflags', '+faststart',
-      // Trava de seguranca: o audio ja sai no tamanho certo do filtro, e o video
-      // vem com a duracao exata do Remotion. -t garante que nenhuma entrada
-      // (a musica em loop, em particular) estique a saida.
-      '-t', durationSec.toFixed(3),
-      outputPath,
+      // O AAC sem o "Lavc" (ver SEM_ASSINATURA): e aqui que ele e codificado.
+      '-flags:a', '+bitexact',
+      '-fflags', '+bitexact',
+      som,
     ])
-
-    const pico = await picoVerdadeiro(outputPath)
+    const pico = await picoVerdadeiro(som)
+    console.log(`[mix] entrega ${tentativa + 1}: pico ${pico?.toFixed(2)} dBTP`)
     if (pico === null || pico <= PICO_MAXIMO_DBTP || tentativa >= 2) break
     teto -= pico - PICO_MAXIMO_DBTP + 0.3
   }
+
+  await runFfmpeg([
+    '-y',
+    '-i', videoPath,
+    '-i', som,
+    '-map', '0:v:0',
+    '-map', '1:a:0',
+    '-c:v', 'copy',
+    '-c:a', 'copy',
+    ...SEM_ASSINATURA,
+    '-movflags', '+faststart',
+    // Trava de seguranca: o audio ja sai no tamanho certo, e o video vem com a
+    // duracao exata do Remotion. -t garante que nada estique a saida.
+    '-t', durationSec.toFixed(3),
+    outputPath,
+  ])
 }
 
 /**
@@ -654,6 +965,8 @@ export function grafoDoMix(
   // video continuar sendo a voz, que e o que importa.
   const chain = [`[1:a]aformat=channel_layouts=stereo[narr]`]
   const labels = ['[narr]']
+  /** Os sons que entram num instante (SFX e trechos): a cadeia sem o atraso, e o atraso. */
+  const noTempo: { cadeia: string; ms: number; label: string }[] = []
 
   sfx.forEach((cue, index) => {
     const ms = Math.round(cue.at * 1000)
@@ -675,18 +988,20 @@ export function grafoDoMix(
         ? `,afade=t=out:st=${(cue.durationSec - FADE_CORTE_SEC).toFixed(3)}:d=${FADE_CORTE_SEC}`
         : ''
 
-    chain.push(
-      `[${index + 2}:a]aformat=channel_layouts=stereo${fade},adelay=${ms}|${ms},volume=${ganho.toFixed(5)}${label}`,
-    )
-    labels.push(label)
+    noTempo.push({
+      cadeia: `[${index + 2}:a]aformat=channel_layouts=stereo${fade},adelay=@,volume=${ganho.toFixed(5)}`,
+      ms,
+      label,
+    })
   })
 
+  const cadeiaDaMusica: string[] = []
   if (music) {
     const ganho = 10 ** (music.gainDb / 20)
     // O fade de saida comeca cedo o bastante para terminar junto com o video --
     // musica cortada a seco no fim soa como arquivo truncado.
     const inicioFade = Math.max(durationSec - MUSIC_FADE_OUT_SEC, 0)
-    chain.push(
+    cadeiaDaMusica.push(
       [
         `[${sfx.length + 2}:a]aformat=channel_layouts=stereo`,
         `atrim=0:${durationSec.toFixed(3)}`,
@@ -696,7 +1011,6 @@ export function grafoDoMix(
         `afade=t=out:st=${inicioFade.toFixed(3)}:d=${MUSIC_FADE_OUT_SEC}[mus]`,
       ].join(','),
     )
-    labels.push('[mus]')
   }
 
   /*
@@ -717,19 +1031,65 @@ export function grafoDoMix(
     ].filter(Boolean)
     // Ducking: o MESMO envelope do preview, no tempo do trecho. Sem = nada muda.
     const envelope = filtroDoEnvelope(t.envelope, t.at)
-    chain.push(
-      [
+    noTempo.push({
+      cadeia: [
         `[${primeiraTrilha + k}:a]aformat=channel_layouts=stereo`,
         `atrim=start=${t.inicioSec.toFixed(3)}`,
         'asetpts=PTS-STARTPTS',
         ...fades,
         `volume=${(10 ** (t.gainDb / 20)).toFixed(5)}`,
         ...(envelope ? [envelope] : []),
-        `adelay=${ms}|${ms}[t${k}]`,
+        'adelay=@',
       ].join(','),
-    )
-    labels.push(`[t${k}]`)
+      ms,
+      label: `[t${k}]`,
+    })
   })
+
+  /*
+   * EM GRUPOS quando sao muitos (04/12).
+   *
+   * Cada som entra no instante dele pelo adelay, que enche de SILENCIO tudo o
+   * que vem antes. No Long Form de 10 min eram 306 trechos, cada um carregando
+   * em media 5 minutos de silencio ate um amix de 307 entradas: 65 s so nisso.
+   *
+   * Em grupos de vizinhos no tempo, o silencio de cada som vai so ate o comeco
+   * do grupo dele, e cada grupo entra no mix final pelo proprio atraso. O som
+   * de cada um cai na MESMA amostra de antes (o atraso do grupo mais o do som
+   * dentro dele dao os mesmos milissegundos), e somar em dois passos e a mesma
+   * soma. Ate 16 sons o grafo e o de sempre, sem grupo.
+   */
+  const POR_GRUPO = 16
+  const atraso = (ms: number): string => `${ms}|${ms}`
+  const musica = (): void => {
+    if (cadeiaDaMusica.length === 0) return
+    chain.push(...cadeiaDaMusica)
+    labels.push('[mus]')
+  }
+  if (noTempo.length <= POR_GRUPO) {
+    // Na ordem de sempre: os SFX, a musica, os trechos.
+    const emitir = (som: (typeof noTempo)[number]): void => {
+      chain.push(`${som.cadeia.replace('adelay=@', `adelay=${atraso(som.ms)}`)}${som.label}`)
+      labels.push(som.label)
+    }
+    noTempo.slice(0, sfx.length).forEach(emitir)
+    musica()
+    noTempo.slice(sfx.length).forEach(emitir)
+  } else {
+    musica()
+    const ordem = [...noTempo].sort((a, b) => a.ms - b.ms)
+    for (let g = 0; g * POR_GRUPO < ordem.length; g++) {
+      const grupo = ordem.slice(g * POR_GRUPO, (g + 1) * POR_GRUPO)
+      const inicio = grupo[0]!.ms
+      for (const som of grupo) {
+        chain.push(`${som.cadeia.replace('adelay=@', `adelay=${atraso(som.ms - inicio)}`)}${som.label}`)
+      }
+      chain.push(
+        `${grupo.map((som) => som.label).join('')}amix=inputs=${grupo.length}:duration=longest:normalize=0,adelay=${atraso(inicio)}[g${g}]`,
+      )
+      labels.push(`[g${g}]`)
+    }
+  }
 
   // normalize=0: sem isso o amix divide o volume pelo numero de entradas e a
   // narracao afunda a cada SFX adicionado.
@@ -764,7 +1124,7 @@ interface LoudnessMeasurement {
   target_offset: string
 }
 
-async function measureLoudness(audioPath: string): Promise<LoudnessMeasurement | null> {
+async function measureLoudness(audioPath: string, sinal?: AbortSignal): Promise<LoudnessMeasurement | null> {
   try {
     const stderr = await runFfmpeg([
       '-hide_banner',
@@ -772,7 +1132,7 @@ async function measureLoudness(audioPath: string): Promise<LoudnessMeasurement |
       '-af', `loudnorm=I=${LUFS_DA_NARRACAO}:TP=-1.5:LRA=11:print_format=json`,
       '-f', 'null',
       '-',
-    ])
+    ], sinal)
 
     // O loudnorm imprime o JSON no fim do stderr.
     const start = stderr.lastIndexOf('{')
@@ -811,9 +1171,24 @@ async function measureLoudness(audioPath: string): Promise<LoudnessMeasurement |
   }
 }
 
-function runFfmpeg(args: readonly string[]): Promise<string> {
+/**
+ * Roda o ffmpeg e devolve o stderr. Com `sinal`, parar o sinal mata o ffmpeg:
+ * e o que deixa o mix que corre junto com o desenho do video morrer quando o
+ * render e cancelado ou falha, em vez de seguir gravando na pasta que vai ser
+ * apagada.
+ */
+function runFfmpeg(args: readonly string[], sinal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (sinal?.aborted) {
+      reject(new RenderCancelled())
+      return
+    }
     const child = spawn(ffmpegPath, [...args], { windowsHide: true })
+    const matar = (): void => {
+      child.kill()
+    }
+    sinal?.addEventListener('abort', matar, { once: true })
+    child.on('close', () => sinal?.removeEventListener('abort', matar))
     let stderr = ''
 
     child.stderr.on('data', (chunk: Buffer) => {
@@ -823,6 +1198,10 @@ function runFfmpeg(args: readonly string[]): Promise<string> {
     child.on('error', (err) => reject(new Error(`FFmpeg não pode ser executado: ${err.message}`)))
 
     child.on('close', (code) => {
+      if (code !== 0 && sinal?.aborted) {
+        reject(new RenderCancelled())
+        return
+      }
       if (code === 0) {
         resolve(stderr)
         return
@@ -880,4 +1259,26 @@ function uniqueOutputPath(audioPath: string, formato: 'short' | 'long'): string 
     counter++
   }
   return candidate
+}
+
+/**
+ * SO EM DESENVOLVIMENTO: um trecho fixo e quantos Chromes, lidos de um JSON
+ * (DANGAI_RENDER_TESTE), para medir o render sem esperar o video inteiro.
+ * No app instalado nao existe: o app empacotado ignora a variavel.
+ */
+interface AjustesDeTeste {
+  frameRange?: [number, number]
+  aoMesmoTempo?: number
+  semMux?: boolean
+  /** Comecar do jeito N (2 = o render de antes), para comparar. */
+  jeito?: number
+}
+function ajustesDeTeste(): AjustesDeTeste {
+  const arquivo = process.env['DANGAI_RENDER_TESTE']
+  if (app.isPackaged || !arquivo || !existsSync(arquivo)) return {}
+  try {
+    return JSON.parse(readFileSync(arquivo, 'utf8')) as AjustesDeTeste
+  } catch {
+    return {}
+  }
 }
