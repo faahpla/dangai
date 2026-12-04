@@ -178,7 +178,10 @@ if (sistema && existsSync(join(sistema, 'arial.ttf'))) {
     const a = todas.find((f) => f.familia === 'Arial')
     ok('a Arial com os quatro arquivos', Object.keys(a?.arquivos ?? {}).sort().join() === 'b,bi,i,r', JSON.stringify(a?.arquivos))
     ok('sem Wingdings nem os icones do Windows', !todas.some((f) => /wingdings|webdings|marlett|mdl2|fluent icons/i.test(f.familia)))
-    ok('rapido (menos de 5 s)', Date.now() - t < 5000, `${Date.now() - t} ms, ${todas.length} familias`)
+    // No PC, 5 s. O Windows do GitHub le as fontes de um disco frio e leva 14-16 s:
+    // la o teto e so contra travar.
+    const teto = process.env.CI ? 30_000 : 5000
+    ok(`rapido (menos de ${teto / 1000} s)`, Date.now() - t < teto, `${Date.now() - t} ms, ${todas.length} familias`)
     fim()
   })()
 } else {
