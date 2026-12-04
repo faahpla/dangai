@@ -59,6 +59,9 @@ function useFontsReady(enabled: boolean): boolean {
   return ready
 }
 
+/** Folga, em quadros, de cada lado da agulha: o que entra e sai de cena sem piscar. */
+const JANELA_QUADROS = 12
+
 export function Video({
   scenes,
   captions,
@@ -106,6 +109,19 @@ export function Video({
     })
   }, [scenes])
 
+  /*
+   * SO O QUE ESTA PERTO DA AGULHA (04/12, Long Form). Cada <Sequence> le o
+   * quadro do Remotion e era refeita a CADA quadro, mesmo fora da tela: num
+   * video de 10 min eram ~600 blocos e ~1.500 legendas reavaliados 24 vezes
+   * por segundo -- o preview andava 3 s em 8 ("mal consigo dar play"). Agora
+   * so entram os blocos do quadro atual, com a folga do premount pela frente
+   * (para o <video> ja estar pronto quando o bloco entra) e uns quadros para
+   * tras. Fora da janela a Sequence nao desenhava nada de qualquer jeito.
+   */
+  const frame = useCurrentFrame()
+  const perto = (from: number, duracao: number): boolean =>
+    from <= frame + premount + JANELA_QUADROS && from + duracao >= frame - JANELA_QUADROS
+
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       {/*
@@ -128,6 +144,7 @@ export function Video({
       <CamaDoPreview scenes={scenes} />
 
       {scenes.map((scene, index) => {
+        if (!perto(inicios[index]!, scene.durationInFrames)) return null
         const proxima = scenes[index + 1]
         const entrada = pontaDe(scene, index === 0)
         const saida = proxima ? pontaDe(proxima, false) : scene.saida ? { ...scene.saida, borda: true } : null

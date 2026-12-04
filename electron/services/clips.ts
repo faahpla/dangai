@@ -49,6 +49,11 @@ export interface ClipInfo {
   durationSec: number
   /** Marcado como HDR (PQ/HLG): quadro solto precisa de conversao de cor. */
   hdr: boolean
+  /**
+   * H.264 em yuv420p num .mp4: o preview e o render tocam o arquivo como ele
+   * e, sem recodificar (ver makeClipRenderReady). Opcional: sondagem antiga.
+   */
+  tocaDireto?: boolean
 }
 
 /**
@@ -118,7 +123,9 @@ export async function probeClip(path: string): Promise<ClipInfo> {
     throw new Error('duração inválida')
   }
 
-  const info = { width, height, durationSec, hdr: ehHdrPeloFfmpeg(saida) }
+  const linhaDoVideo = saida.split('\n').find((linha) => /Stream #.*Video:/.test(linha) && !/attached pic/i.test(linha)) ?? ''
+  const tocaDireto = /\.(mp4|m4v)$/i.test(path) && /Video:\s*h264\b/i.test(linhaDoVideo) && /\byuv420p\b/.test(linhaDoVideo)
+  const info = { width, height, durationSec, hdr: ehHdrPeloFfmpeg(saida), tocaDireto }
   sondados.set(chave, info)
   return info
 }
@@ -328,9 +335,45 @@ export async function makeClipRenderReady(
   const largura = par(Math.min(info.width, info.height * proporcao), info.width)
   const altura = par(Math.min(info.height, info.width / proporcao), info.height)
 
+  /*
+   * SEM RECORTE, SEM RECODIFICAR (04/12). No Long Form o clipe de anime ja e
+   * 16:9: a "janela" e o quadro inteiro, e recodificar so tirava o som (que o
+   * preview e o render ja tocam mudo) -- um ffmpeg de ~1 s por bloco, a cada
+   * abertura do projeto. Num Long Form de 600 blocos eram minutos parados em
+   * "Preparando cena". Arquivo que o Chrome toca como e (H.264 yuv420p em .mp4)
+   * vai direto.
+   */
+  if (largura === info.width && altura === info.height && info.tocaDireto) return path
+
   // Quanto sobra para deslizar, e onde a janela para dentro dessa sobra.
   const left = Math.round((info.width - largura) * x)
   const top = Math.round((info.height - altura) * y)
+
+  /*
+   * O MESMO RECORTE DO MESMO CLIPE, uma vez so por sessao: os pedacos de um
+   * bloco cortado com C (e o mesmo clipe usado em dois blocos) tem o mesmo
+   * arquivo e o mesmo enquadramento -- e cada um recodificava tudo de novo.
+   */
+  let versao = ''
+  try {
+    versao = String(statSync(path).mtimeMs)
+  } catch {
+    /* sem stat: o ffmpeg da o erro */
+  }
+  const chave = `${path}|${versao}|${largura}x${altura}|${left}|${top}`
+  const pronto = recortesDaSessao.get(chave)
+  if (pronto) {
+    const feito = await pronto.catch(() => null)
+    if (feito && existsSync(feito)) return feito
+  }
+  const fazendo = recortar(path, alvo, largura, altura, left, top)
+  recortesDaSessao.set(chave, fazendo)
+  return fazendo
+}
+
+const recortesDaSessao = new Map<string, Promise<string>>()
+
+async function recortar(path: string, alvo: string, largura: number, altura: number, left: number, top: number): Promise<string> {
 
   await runFfmpeg([
     '-hide_banner',

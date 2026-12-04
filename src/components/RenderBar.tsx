@@ -189,7 +189,6 @@ export function RenderBar() {
    * no meio da tela. Melhor nao oferecer do que oferecer torto. Palavras dele:
    * "no 16:9 nao precisa das legendas".
    */
-  const formatoLongo = useProject((s) => s.formato) === 'long'
   const captionCount = useProject((s) => s.captions.length)
   const toggleCaptions = useProject((s) => s.toggleCaptions)
   const captionsOpen = useProject((s) => s.captionsOpen)
@@ -228,18 +227,22 @@ export function RenderBar() {
       {temLegendas && !isRendering && (
         <>
           <Divisoria />
-          {!formatoLongo && (
-            <button
-              type="button"
-              onClick={toggleCaptions}
-              aria-pressed={captionsEnabled}
-              title={captionsEnabled ? 'Legendas queimadas no vídeo (clique para tirar)' : 'Sem legendas (clique para pôr)'}
-              className={botaoDaBarra(captionsEnabled ? 'ligado' : 'normal')}
-            >
-              {captionsEnabled ? <Captions size={14} strokeWidth={1.5} /> : <CaptionsOff size={14} strokeWidth={1.5} />}
-              <span className="group-data-[compacto]/barra:hidden">Legendas</span>
-            </button>
-          )}
+          {/*
+            LONG FORM TAMBEM (04/12): ligar a legenda e o Estilo ficavam
+            escondidos no horizontal -- "nao encontrei o lugar para modificar a
+            legenda" (ajk). O projeto horizontal continua nascendo sem legenda;
+            um clique liga.
+          */}
+          <button
+            type="button"
+            onClick={toggleCaptions}
+            aria-pressed={captionsEnabled}
+            title={captionsEnabled ? 'Legendas queimadas no vídeo (clique para tirar)' : 'Sem legendas (clique para pôr)'}
+            className={botaoDaBarra(captionsEnabled ? 'ligado' : 'normal')}
+          >
+            {captionsEnabled ? <Captions size={14} strokeWidth={1.5} /> : <CaptionsOff size={14} strokeWidth={1.5} />}
+            <span className="group-data-[compacto]/barra:hidden">Legendas</span>
+          </button>
           <button
             type="button"
             onClick={() => openCaptions(!captionsOpen)}
@@ -250,7 +253,7 @@ export function RenderBar() {
             <Pencil size={14} strokeWidth={1.5} />
             <span className="group-data-[compacto]/barra:hidden">Editar</span>
           </button>
-          {captionsEnabled && !formatoLongo && <EstiloControl />}
+          {captionsEnabled && <EstiloControl />}
         </>
       )}
 

@@ -236,7 +236,14 @@ async function importClip(
      * que ele ja moveu na mao -- em nenhum dos dois casos um detector pode
      * chegar por cima e mexer.
      */
-    const detectado = focus ? null : await rostoNoClipe(fonte, info.durationSec)
+    /*
+     * Clipe que ja tem o formato do video (o 16:9 de anime no Long Form) nao
+     * tem para onde enquadrar: procurar o rosto em tres quadros so custava
+     * tempo, em cada clipe de um video de centenas de blocos (04/12).
+     */
+    const medidas = medidasAtuais()
+    const semFolga = Math.abs(info.width / info.height - medidas.width / medidas.height) < 0.01
+    const detectado = focus || semFolga ? null : await rostoNoClipe(fonte, info.durationSec)
     const x = clamp01(detectado?.focusX ?? focusX)
     const y = clamp01(detectado?.focusY ?? focusY)
 

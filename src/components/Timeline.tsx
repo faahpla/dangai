@@ -4,7 +4,7 @@ import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Volume2, X } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
-import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho } from '@shared/contract'
+import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, type CaptionBlock } from '@shared/contract'
 import { clipesEscolhidos, idsEscolhidos, useProject, formatTimecode } from '@/store/project'
 import { alturaDaFaixa, useAlturas, useFerramenta, useIma, usePresetsDeVolume } from '@/store/layout'
 import { useShallow } from 'zustand/react/shallow'
@@ -41,8 +41,14 @@ const MAX_ZOOM = 24
 export function Timeline() {
   const audio = useProject((s) => s.audio)
   const images = useProject((s) => s.images)
-  const playhead = useProject((s) => s.playhead)
-
+  /*
+   * A AGULHA NAO E ASSINADA AQUI (04/12, Long Form). A linha do tempo inteira
+   * se redesenhava a cada quadro tocado so para a agulha andar -- num video
+   * de 10 min eram milhares de caixinhas (legendas, sons, blocos) refeitas 24
+   * vezes por segundo, e o preview engasgava. Quem acompanha a agulha agora
+   * sao so os pedacos que mudam com ela: a linha, o relogio e o seguir da
+   * rolagem (Agulha, TempoDaAgulha, SeguirAgulha).
+   */
   const selectedScene = useProject((s) => s.selectedScene)
   const render = useProject((s) => s.render)
   const setPlayhead = useProject((s) => s.setPlayhead)
@@ -75,7 +81,6 @@ export function Timeline() {
   const [dropAt, setDropAt] = useState<number | null>(null)
 
   const duration = audio?.durationSec ?? 0
-  const progress = duration > 0 ? playhead / duration : 0
   const isRendering = render !== null
 
   /*
@@ -128,7 +133,7 @@ export function Timeline() {
       tolerancia: duration > 0 ? (10 / Math.max(largura, 1)) * duration : 0,
       alvos: (ignorar) => {
         // O fim do video tambem: e onde a camada de ajuste costuma terminar.
-        const alvos = [0, duration, playhead, ...scenes.map((c) => c.start)]
+        const alvos = [0, duration, useProject.getState().playhead, ...scenes.map((c) => c.start)]
         for (const t of trilhas) if (t.id !== ignorar) alvos.push(t.at, t.at + duracaoDoTrecho(t))
         for (const o of sobreposicoes) {
           if (o.id !== ignorar) alvos.push(o.at, o.at + (o.usarSec ?? o.durationSec - o.inicioSec))
@@ -138,7 +143,7 @@ export function Timeline() {
       },
       mostrar: setLinhaDoIma,
     }),
-    [imaLigado, duration, largura, playhead, scenes, trilhas, sobreposicoes, sfxManual],
+    [imaLigado, duration, largura, scenes, trilhas, sobreposicoes, sfxManual],
   )
 
 
@@ -473,27 +478,34 @@ export function Timeline() {
   /*
    * Com zoom, a agulha sai da vista enquanto o video toca. Trazer a faixa junto
    * -- e so quando ela realmente saiu -- evita que a timeline fique correndo
-   * sob o cursor enquanto o usuario mexe em outra coisa.
+   * sob o cursor enquanto o usuario mexe em outra coisa. Fica numa assinatura
+   * do store, e nao num efeito do componente: assim a agulha andando nao
+   * redesenha a linha do tempo.
    */
-  useEffect(() => {
-    const scroll = scrollRef.current
-    const track = trackRef.current
-    // So TOCANDO: parado, quem manda na vista e ele. Seguir a agulha tambem no
-    // zoom fazia a vista pular para ela no meio do Alt+roda, longe do cursor.
-    if (!scroll || !track || zoom === 1 || duration === 0 || !useProject.getState().playing) return
-    // Logo depois de um zoom quem manda e a ancora dele (ver zoomAt).
-    if (performance.now() - ultimoZoom.current < 500) return
-
-    const x = progress * track.clientWidth
-    const margem = scroll.clientWidth * 0.15
-    if (x < scroll.scrollLeft + margem || x > scroll.scrollLeft + scroll.clientWidth - margem) {
-      // Atribuicao direta, e nao scrollTo com behavior 'smooth': medido neste
-      // Chromium, o rolar suave simplesmente nao acontece -- a chamada retorna
-      // e o scrollLeft fica onde estava. Instantaneo funciona e, num playhead
-      // que corre, e o que se quer de qualquer forma.
-      scroll.scrollLeft = Math.max(x - scroll.clientWidth / 2, 0)
-    }
-  }, [progress, duration])
+  const zoomAgora = useRef(zoom)
+  zoomAgora.current = zoom
+  useEffect(
+    () =>
+      useProject.subscribe((estado, antes) => {
+        if (estado.playhead === antes.playhead) return
+        const scroll = scrollRef.current
+        const track = trackRef.current
+        const total = estado.audio?.durationSec ?? 0
+        // So TOCANDO: parado, quem manda na vista e ele. Seguir a agulha tambem no
+        // zoom fazia a vista pular para ela no meio do Alt+roda, longe do cursor.
+        if (!scroll || !track || zoomAgora.current === 1 || total === 0 || !estado.playing) return
+        // Logo depois de um zoom quem manda e a ancora dele (ver zoomAt).
+        if (performance.now() - ultimoZoom.current < 500) return
+        const x = (estado.playhead / total) * track.clientWidth
+        const margem = scroll.clientWidth * 0.15
+        if (x < scroll.scrollLeft + margem || x > scroll.scrollLeft + scroll.clientWidth - margem) {
+          // Atribuicao direta, e nao scrollTo com behavior 'smooth': medido neste
+          // Chromium, o rolar suave simplesmente nao acontece.
+          scroll.scrollLeft = Math.max(x - scroll.clientWidth / 2, 0)
+        }
+      }),
+    [],
+  )
 
   /*
    * O ZOOM ANCORADO NO CURSOR, sem tremer.
@@ -744,7 +756,7 @@ export function Timeline() {
       <header className="flex h-9 items-center justify-between gap-3 px-1">
         <div className="flex min-w-0 items-center gap-3">
           <BotaoDeTocar />
-          <span className="tnum text-[15px] font-medium text-ink">{formatTimecode(playhead)}</span>
+          <TempoDaAgulha />
           <span className="tnum -ml-1 shrink-0 text-[11px] text-ink-3">
             / {duration > 0 ? formatTimecode(duration) : '--:--'}
           </span>
@@ -1210,14 +1222,7 @@ export function Timeline() {
             </div>
           )}
 
-          {duration > 0 && !isRendering && (
-            <div
-              className="pointer-events-none absolute inset-y-0 w-px bg-accent"
-              style={{ left: `${progress * 100}%` }}
-            >
-              <span className="absolute -left-[3px] -top-px size-[7px] rounded-full bg-accent" />
-            </div>
-          )}
+          {duration > 0 && !isRendering && <AgulhaDaRegua duration={duration} />}
         </div>
         </Linha>
         {editorDaEmenda && (
@@ -1301,14 +1306,7 @@ export function Timeline() {
         )}
 
         {/* A agulha, de cima a baixo, por todas as faixas. */}
-        {duration > 0 && !isRendering && (
-          <div
-            // Abaixo dos cabecalhos (z-30): com zoom, a agulha passava POR CIMA
-            // da coluna V1/A1 quando ficava atras dela.
-            className="pointer-events-none absolute inset-y-0 z-[25] w-px bg-accent"
-            style={{ left: progress * largura }}
-          />
-        )}
+        {duration > 0 && !isRendering && <AgulhaDasFaixas duration={duration} largura={largura} />}
         {/* O laco da ferramenta de selecao. */}
         {laco && (
           <div
@@ -1595,7 +1593,6 @@ function FaixaSfx({
 function FaixaLegendas({ duration, timeAt, ima }: { duration: number; timeAt: (clientX: number) => number; ima: Ima }) {
   const captions = useProject((s) => s.captions)
   const captionsEnabled = useProject((s) => s.captionsEnabled)
-  const playhead = useProject((s) => s.playhead)
   const openCaptions = useProject((s) => s.openCaptions)
   const escolhida = useProject((s) => s.legendaEscolhida)
   const escolher = useProject((s) => s.escolherLegenda)
@@ -1762,9 +1759,6 @@ function FaixaLegendas({ duration, timeAt, ima }: { duration: number; timeAt: (c
 
   if (!visivel) return null
 
-  const frame = playhead * VIDEO_FPS
-  const atual = captions.find((c) => frame >= c.from && frame < c.from + c.durationInFrames)
-
   return (
     <div
       ref={faixaRef}
@@ -1782,28 +1776,8 @@ function FaixaLegendas({ duration, timeAt, ima }: { duration: number; timeAt: (c
       title="Clique numa legenda para escolher. Arraste para mover, puxe as pontas para mudar a duração, C corta na agulha, Delete apaga. Dois cliques abrem o editor de legendas."
     >
       {pilulas}
-      {atual && (
-        <div
-          className="pointer-events-none absolute inset-y-[2px] px-px"
-          style={{
-            left: `${(atual.from / VIDEO_FPS / duration) * 100}%`,
-            width: `${(atual.durationInFrames / VIDEO_FPS / duration) * 100}%`,
-          }}
-        >
-          <div
-            className={[
-              'flex h-full items-center overflow-hidden rounded-[4px] border bg-accent shadow-[0_0_10px_rgba(255,62,128,0.55)]',
-              escolhida !== null && captions[escolhida] === atual ? 'border-white' : 'border-accent',
-            ].join(' ')}
-          >
-            {(atual.durationInFrames / VIDEO_FPS / duration) * largura >= (atual.words[0]?.text.length ?? 0) * 6 + 16 && (
-              <span className="truncate px-1.5 text-[10px] font-semibold leading-none text-white">
-                {atual.words.map((w) => w.text).join(' ')}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      {/* A de agora, acesa: so este pedaco acompanha a agulha (ver LegendaNaAgulha). */}
+      <LegendaNaAgulha captions={captions} duration={duration} largura={largura} escolhida={escolhida} />
     </div>
   )
 }
@@ -2226,5 +2200,81 @@ function Regua({
         </span>
       ))}
     </div>
+  )
+}
+
+/** O relogio da agulha: so ele se redesenha a cada quadro tocado. */
+function TempoDaAgulha() {
+  const playhead = useProject((s) => s.playhead)
+  return <span className="tnum text-[15px] font-medium text-ink">{formatTimecode(playhead)}</span>
+}
+
+/** A agulha na regua (com a bolinha). */
+function AgulhaDaRegua({ duration }: { duration: number }) {
+  const playhead = useProject((s) => s.playhead)
+  return (
+    <div className="pointer-events-none absolute inset-y-0 w-px bg-accent" style={{ left: `${(playhead / duration) * 100}%` }}>
+      <span className="absolute -left-[3px] -top-px size-[7px] rounded-full bg-accent" />
+    </div>
+  )
+}
+
+/** A agulha de cima a baixo, por todas as faixas. */
+function AgulhaDasFaixas({ duration, largura }: { duration: number; largura: number }) {
+  const playhead = useProject((s) => s.playhead)
+  return (
+    <div
+      // Abaixo dos cabecalhos (z-30): com zoom, a agulha passava POR CIMA
+      // da coluna V1/A1 quando ficava atras dela.
+      className="pointer-events-none absolute inset-y-0 z-[25] w-px bg-accent"
+      style={{ left: (playhead / duration) * largura }}
+    />
+  )
+}
+
+/**
+ * A legenda sob a agulha, acesa na faixa. Componente proprio (04/12, Long
+ * Form): a faixa de legendas nao assina mais a agulha -- com 1.500 legendas,
+ * refazer a faixa inteira a cada quadro travava o preview.
+ */
+function LegendaNaAgulha({
+  captions,
+  duration,
+  largura,
+  escolhida,
+}: {
+  captions: readonly CaptionBlock[]
+  duration: number
+  largura: number
+  escolhida: number | null
+}) {
+  const playhead = useProject((s) => s.playhead)
+  const frame = playhead * VIDEO_FPS
+  const atual = captions.find((c) => frame >= c.from && frame < c.from + c.durationInFrames)
+  return (
+    <>
+      {atual && (
+        <div
+          className="pointer-events-none absolute inset-y-[2px] px-px"
+          style={{
+            left: `${(atual.from / VIDEO_FPS / duration) * 100}%`,
+            width: `${(atual.durationInFrames / VIDEO_FPS / duration) * 100}%`,
+          }}
+        >
+          <div
+            className={[
+              'flex h-full items-center overflow-hidden rounded-[4px] border bg-accent shadow-[0_0_10px_rgba(255,62,128,0.55)]',
+              escolhida !== null && captions[escolhida] === atual ? 'border-white' : 'border-accent',
+            ].join(' ')}
+          >
+            {(atual.durationInFrames / VIDEO_FPS / duration) * largura >= (atual.words[0]?.text.length ?? 0) * 6 + 16 && (
+              <span className="truncate px-1.5 text-[10px] font-semibold leading-none text-white">
+                {atual.words.map((w) => w.text).join(' ')}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

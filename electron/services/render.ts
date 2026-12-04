@@ -133,7 +133,7 @@ export async function renderVideo(
 ): Promise<string> {
   const workDir = mkdtempSync(join(tmpdir(), 'dangai-'))
   const silentVideo = join(workDir, 'video.mp4')
-  const outputPath = uniqueOutputPath(request.audioPath)
+  const outputPath = uniqueOutputPath(request.audioPath, request.props.formato === 'long' ? 'long' : 'short')
 
   const { cancelSignal, cancel } = makeCancelSignal()
   activeCancel = cancel
@@ -868,14 +868,15 @@ function runFfmpeg(args: readonly string[]): Promise<string> {
  * existir, numera. Sem dialogo de "salvar como" -- e um clique a menos e o
  * usuario sempre sabe onde o arquivo caiu.
  */
-function uniqueOutputPath(audioPath: string): string {
+function uniqueOutputPath(audioPath: string, formato: 'short' | 'long'): string {
   const folder = dirname(audioPath)
   const stem = basename(audioPath, extname(audioPath))
 
-  let candidate = join(folder, `${stem}-short.mp4`)
+  // O Long Form saia como "-short.mp4" (04/12).
+  let candidate = join(folder, `${stem}-${formato}.mp4`)
   let counter = 2
   while (existsSync(candidate)) {
-    candidate = join(folder, `${stem}-short-${counter}.mp4`)
+    candidate = join(folder, `${stem}-${formato}-${counter}.mp4`)
     counter++
   }
   return candidate

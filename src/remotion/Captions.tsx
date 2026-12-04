@@ -101,10 +101,15 @@ export function Captions({
   if (font) carregarFonte(font.family, font.url)
 
   const stack = font ? `"${font.family}", ${CAPTION_FONT_STACK}` : CAPTION_FONT_STACK
+  /*
+   * So as legendas perto do quadro atual (04/12, Long Form): 1.500 Sequences
+   * refeitas a cada quadro travavam o preview. Ver o mesmo em Video.tsx.
+   */
+  const quadro = useCurrentFrame()
 
   return (
     <>
-      {blocks.map((block, index) => (
+      {blocks.map((block, index) => block.from > quadro + 2 || block.from + block.durationInFrames < quadro - 2 ? null : (
         <Sequence
           key={`${block.from}-${index}`}
           from={block.from}
