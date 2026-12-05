@@ -6,7 +6,15 @@ import { useProject } from './project'
  * Um lugar so para o teclado (App) e os botoes da barra do visor -- os dois
  * fazem exatamente a mesma coisa.
  */
-export type PassoDoTransporte = 'quadroAnterior' | 'quadroSeguinte' | 'corteAnterior' | 'corteSeguinte' | 'inicio' | 'fim'
+export type PassoDoTransporte =
+  | 'quadroAnterior'
+  | 'quadroSeguinte'
+  | 'corteAnterior'
+  | 'corteSeguinte'
+  | 'inicio'
+  | 'fim'
+  | 'marcadorAnterior'
+  | 'marcadorSeguinte'
 
 export function andar(passo: PassoDoTransporte): void {
   const store = useProject.getState()
@@ -40,5 +48,20 @@ export function andar(passo: PassoDoTransporte): void {
     case 'fim':
       store.setPlayhead(scenes[scenes.length - 1]?.end ?? store.audio?.durationSec ?? 0)
       break
+    /*
+     * (2.21) ENTRE OS MARCADORES: so a agulha anda -- o bloco e o clipe
+     * escolhidos continuam escolhidos (o marcador e lembrete, nao selecao).
+     */
+    case 'marcadorAnterior': {
+      const antes = store.marcadores.filter((m) => m.at < store.playhead - 0.01)
+      const alvo = antes[antes.length - 1]
+      if (alvo) store.setPlayhead(alvo.at)
+      break
+    }
+    case 'marcadorSeguinte': {
+      const alvo = store.marcadores.find((m) => m.at > store.playhead + 0.01)
+      if (alvo) store.setPlayhead(alvo.at)
+      break
+    }
   }
 }

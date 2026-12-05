@@ -118,6 +118,7 @@ export function juntarProjetos(
   const trilhas: ProjectFile['trilhas'] = []
   const sobreposicoes: ProjectFile['sobreposicoes'] = []
   const sfxManual: ProjectFile['sfxManual'] = []
+  const marcadores: ProjectFile['marcadores'] = []
   let frasesAntes = 0
   const faixaDosSons = faixaDosSonsDeLigacao(partes)
 
@@ -206,6 +207,7 @@ export function juntarProjetos(
       if (cabe) sobreposicoes.push(cabe)
     }
     sfxManual.push(...f.sfxManual.map((x) => ({ ...x, id: id(x.id), at: x.at + off })))
+    marcadores.push(...(f.marcadores ?? []).map((m) => ({ ...m, id: id(m.id), at: m.at + off })))
 
     // ------------------------------------------- a ligacao depois desta parte
     if (!l) return
@@ -312,6 +314,7 @@ export function juntarProjetos(
     trilhas,
     sobreposicoes,
     sfxManual,
+    marcadores,
     // Uma faixa muda so continua muda se estava muda em TODAS (senao calaria a musica de outra parte).
     faixasMudas: {
       video: primeiro.faixasMudas.video.filter((f) => partes.every((p) => p.file.faixasMudas.video.includes(f))),

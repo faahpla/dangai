@@ -402,7 +402,8 @@ export function App() {
        */
       const mexeNoProjeto: readonly string[] = [
         'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim',
-        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto',
+        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'marcador',
+        'marcadorAnterior', 'marcadorSeguinte',
       ]
       if (rendering && mexeNoProjeto.includes(acao)) return
 
@@ -421,6 +422,8 @@ export function App() {
         case 'corteSeguinte':
         case 'inicio':
         case 'fim':
+        case 'marcadorAnterior':
+        case 'marcadorSeguinte':
           andar(acao)
           break
         case 'cortar':
@@ -457,6 +460,10 @@ export function App() {
         }
         case 'texto':
           if (store.audio) store.addTexto()
+          break
+        case 'marcador':
+          // No editor de legendas o M e o "mesclar" dele.
+          if (store.audio && !store.captionsOpen) store.alternarMarcador()
           break
         case 'ima':
           useIma.getState().alternar()

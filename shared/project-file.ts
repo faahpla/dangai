@@ -204,6 +204,20 @@ export type BibliotecaSalva = z.infer<typeof bibliotecaSchema>
  * Um projeto salvo hoje precisa continuar abrindo depois de qualquer versao
  * futura do app -- e o usuario nao tem como saber que a versao mudou o formato.
  */
+/**
+ * (2.21) UM MARCADOR na linha do tempo -- o "M" do DaVinci/CapCut: um lembrete
+ * num instante ("trocar esta cena", "o meme entra aqui"). Nao vai para o video.
+ */
+export const CORES_DO_MARCADOR = ['rosa', 'amarelo', 'verde', 'azul', 'roxo'] as const
+export type CorDoMarcador = (typeof CORES_DO_MARCADOR)[number]
+export const marcadorSchema = z.object({
+  id: z.string(),
+  at: z.number().nonnegative(),
+  nota: z.string().default(''),
+  cor: z.enum(CORES_DO_MARCADOR).catch('rosa').default('rosa'),
+})
+export type Marcador = z.output<typeof marcadorSchema>
+
 export const projectFileSchema = z.object({
   version: z.number().int().positive(),
   savedAt: z.string(),
@@ -304,6 +318,8 @@ export const projectFileSchema = z.object({
     .default({ video: [], audio: [] }),
   /** A faixa de cenas trancada: cortes e blocos nao mudam pela linha do tempo. */
   cenasTrancadas: z.boolean().default(false),
+  /** (2.21) Os marcadores da linha do tempo. Default para projeto antigo abrir igual. */
+  marcadores: z.array(marcadorSchema).default([]),
   /** Cama de musica. Com default para projeto salvo antes dela existir abrir igual. */
   music: referenceSchema.nullable().default(null),
   musicGainDb: z.number().default(MUSIC_GAIN_DB_DEFAULT),

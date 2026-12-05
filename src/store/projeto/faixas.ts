@@ -7,6 +7,7 @@ import {
   MOTION_CURVE_DEFAULT,
   AJUSTE_DE_COR_PADRAO,
   TEXTO_PADRAO,
+  VIDEO_FPS,
   MUSIC_FADE_IN_SEC,
   MUSIC_FADE_OUT_SEC,
 } from '@shared/contract'
@@ -16,7 +17,7 @@ import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { clipesEscolhidos, ondaDoTrecho, reduzirPicos } from './apoio'
 
 /** Do store do editor (ver ../project.ts): as faixas de video e de audio, os SFX e os clipes. */
-export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
+export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'alternarMarcador' | 'ajustarMarcador' | 'removerMarcador' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
 
 export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas => ({
 
@@ -471,6 +472,32 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       projectDirty: true,
     }))
   },
+
+  /*
+   * (2.21) OS MARCADORES: M marca onde a agulha esta; no mesmo quadro de um que
+   * ja existe, tira. O marcador nao muda a agulha nem a selecao.
+   */
+  alternarMarcador: () => {
+    const { playhead, marcadores, audio } = get()
+    const at = Math.max(0, Math.min(playhead, audio?.durationSec ?? playhead))
+    const meioQuadro = 0.5 / VIDEO_FPS
+    const ali = marcadores.find((m) => Math.abs(m.at - at) <= meioQuadro)
+    if (ali) {
+      set({ marcadores: marcadores.filter((m) => m.id !== ali.id), projectDirty: true })
+      return
+    }
+    const novo = { id: `marca-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at, nota: '', cor: 'rosa' as const }
+    set({ marcadores: [...marcadores, novo].sort((a, b) => a.at - b.at), projectDirty: true })
+  },
+
+  ajustarMarcador: (id, patch) =>
+    set((state) => ({
+      marcadores: state.marcadores.map((m) => (m.id === id ? { ...m, ...patch } : m)).sort((a, b) => a.at - b.at),
+      projectDirty: true,
+    })),
+
+  removerMarcador: (id) =>
+    set((state) => ({ marcadores: state.marcadores.filter((m) => m.id !== id), projectDirty: true })),
 
   addTexto: (patch) => {
     const { playhead, audio, sobreposicoes, captionFont } = get()

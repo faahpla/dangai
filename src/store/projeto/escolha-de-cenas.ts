@@ -847,7 +847,7 @@ export function projetoNosTemposNovos(
   duracao: number,
   transcricao: Transcript | null,
 ): Partial<ProjectState> {
-  const { scriptBlocks, captions, captionsEdited, captionRules, plan, sfxManual, trilhas, sobreposicoes } = s
+  const { scriptBlocks, captions, captionsEdited, captionRules, plan, sfxManual, trilhas, sobreposicoes, marcadores } = s
   const cenas = plan ? cenasNosTemposNovos(plan.scenes, mapa, duracao) : null
   return {
     transcript: transcricao,
@@ -861,6 +861,7 @@ export function projetoNosTemposNovos(
     // Uma cena que sumiu (o pedaco dela foi cortado da narracao) muda os indices.
     ...(plan && cenas && cenas.length !== plan.scenes.length ? { selectedScene: null } : {}),
     sfxManual: sfxManual.map((x) => ({ ...x, at: mapa(x.at) })),
+    marcadores: marcadores.map((m) => ({ ...m, at: Math.min(Math.max(mapa(m.at), 0), duracao) })),
     // O som de uma faixa toca inteiro: so muda de lugar, e fica na mesma fala.
     trilhas: trilhas.map((x) => ({ ...x, at: mapa(x.at) })),
     sobreposicoes: sobreposicoes.map((o) => {

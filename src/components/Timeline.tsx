@@ -15,6 +15,7 @@ import { caminhosDoArraste } from './arrastar'
 import { CABECALHO, Cabecalho, ColunaDosCabecalhos, ControleDoClipe, GrupoDeFaixas, Linha, alinhar, alinharTrecho, type Ima } from './Faixas'
 import { duracaoMinima, limitesDaLegenda, reposicionarLegenda } from '@shared/legenda-na-timeline'
 import { EditorDaEmenda, IconeDaTransicao } from './EditorDeTransicao'
+import { LinhasDosMarcadores, MarcadoresNaRegua } from './Marcadores'
 import { botaoDaBarra, Divisoria, iconeDaBarra } from './barra'
 import {
   aplicarNaEmenda,
@@ -115,6 +116,7 @@ export function Timeline() {
   const [linhaDoIma, setLinhaDoIma] = useState<number | null>(null)
   const trilhas = useProject((s) => s.trilhas)
   const sobreposicoes = useProject((s) => s.sobreposicoes)
+  const marcadores = useProject((s) => s.marcadores)
   const cenasTrancadas = useProject((s) => s.cenasTrancadas)
   // As ondas finas (100 por segundo) da narracao e de cada arquivo das faixas.
   const ondas = useOndas((s) => s.ondas)
@@ -144,6 +146,8 @@ export function Timeline() {
           if (o.id !== ignorar) alvos.push(o.at, o.at + (o.usarSec ?? o.durationSec - o.inicioSec))
         }
         for (const som of sfxManual) if (som.id !== ignorar) alvos.push(som.at)
+        // (2.21) Os marcadores tambem: o meme cai exatamente onde ele marcou.
+        for (const m of useProject.getState().marcadores) alvos.push(m.at)
         return alvos
       },
       mostrar: setLinhaDoIma,
@@ -273,8 +277,9 @@ export function Timeline() {
     for (const bloco of captions) alvos.push(bloco.from / VIDEO_FPS)
     for (const t of trilhas) alvos.push(t.at, t.at + duracaoDoTrecho(t))
     for (const o of sobreposicoes) alvos.push(o.at, o.at + (o.usarSec ?? o.durationSec - o.inicioSec))
+    for (const m of marcadores) alvos.push(m.at)
     return alvos
-  }, [duration, scenes, captions, trilhas, sobreposicoes])
+  }, [duration, scenes, captions, trilhas, sobreposicoes, marcadores])
 
   const levarAgulha = useCallback(
     (clientX: number, livre = false, soAgulha = false): void => {
@@ -941,6 +946,7 @@ export function Timeline() {
                 window.addEventListener('pointerup', fim)
               }}
             />
+            {!isRendering && <MarcadoresNaRegua duration={duration} largura={largura} />}
           </Linha>
         )}
         {/*
@@ -1317,6 +1323,7 @@ export function Timeline() {
         )}
 
         {/* A agulha, de cima a baixo, por todas as faixas. */}
+        {duration > 0 && !isRendering && <LinhasDosMarcadores duration={duration} largura={largura} />}
         {duration > 0 && !isRendering && <AgulhaDasFaixas duration={duration} largura={largura} />}
         {/* O laco da ferramenta de selecao. */}
         {laco && (

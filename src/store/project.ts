@@ -339,6 +339,8 @@ export interface ProjectState {
    * e do render, sem sair do projeto.
    */
   faixasMudas: { video: number[]; audio: number[] }
+  /** (2.21) Os marcadores da linha do tempo (tecla M). */
+  marcadores: import('@shared/project-file').Marcador[]
   /**
    * A FAIXA DE CENAS TRANCADA, como o cadeado do editor: arrastar cortes,
    * cortar no C, excluir e inserir bloco pela linha do tempo ficam parados.
@@ -718,6 +720,10 @@ export interface ProjectState {
    * cima das outras. Nasce com a fonte da legenda e ja escolhido.
    */
   addTexto: (patch?: Partial<import('@shared/contract').TextoDoClipe>) => void
+  /** (2.21) Poe um marcador na agulha; se ja houver um ali, tira. */
+  alternarMarcador: () => void
+  ajustarMarcador: (id: string, patch: Partial<Omit<import('@shared/project-file').Marcador, 'id'>>) => void
+  removerMarcador: (id: string) => void
   /**
    * O C sobre um clipe de faixa: parte o clipe escolhido em dois, na agulha.
    * false quando nao ha clipe escolhido sob a agulha -- ai o C corta o bloco.
@@ -1117,6 +1123,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   trilhas: [],
   sobreposicoes: [],
   faixasMudas: { video: [], audio: [] },
+  marcadores: [],
   cenasTrancadas: false,
   clipeSelecionado: null,
   outrosClipes: [],
@@ -1706,6 +1713,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       trilhas: [],
       sobreposicoes: [],
       faixasMudas: { video: [], audio: [] },
+      marcadores: [],
       cenasTrancadas: false,
       clipeSelecionado: null,
       outrosClipes: [],
