@@ -20,6 +20,14 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.22.1',
+    itens: [
+      'Upscale: clipe em 4K saía torto, em diagonal, no vídeo renderizado. Corrigido — e o clipe que já é mais nítido que o vídeo final (4K) nem passa mais pelo upscale, então não fica mais minutos “parado” nele.',
+      'O upscale agora fica guardado: renderizar de novo, mesmo depois de fechar o Dangai ou atualizar, reaproveita as cenas já melhoradas. O que ficar 3 semanas sem uso sai sozinho.',
+      'Estilo da legenda: o que você escolher (pontuação, cor, fonte, tamanho, contorno...) vira o padrão de verdade. Antes, abrir um projeto antigo e depois começar um vídeo novo trazia o estilo do antigo.',
+    ],
+  },
+  {
     versao: '2.22.0',
     itens: [
       'Grão de filme: botão “Grão” na barra de cima (e na aba Vídeo). Liga, escolhe um estilo pronto (Sutil, Filme ou Forte), a intensidade e o tamanho do grão. Vale para o vídeo inteiro, por baixo da legenda e da marca, e o próximo projeto já nasce com o mesmo grão. Na prévia pequena ele quase some: confira em tela cheia (F).',
