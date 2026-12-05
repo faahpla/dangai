@@ -1,3 +1,4 @@
+import { velocidadeDa } from './contract'
 import { fatorDaVelocidade, fimDo, fonteDo, novoId, type EdicaoDeAudio, type TrechoDaGravacao } from './edicao-de-audio'
 
 /**
@@ -91,7 +92,9 @@ const UM_QUADRO = 1 / 24
  * e voltaria adiantado no clipe dele. O de depois perde o pedacinho do comeco
  * (o clipe anda junto, sourceStart).
  */
-export function alinharFronteira<S extends { start: number; end: number; sourceStart: number; sourceStartB?: number | null }>(
+export function alinharFronteira<
+  S extends { start: number; end: number; sourceStart: number; sourceStartB?: number | null; velocidade?: number },
+>(
   scenes: readonly S[],
   em: number,
 ): S[] {
@@ -100,7 +103,7 @@ export function alinharFronteira<S extends { start: number; end: number; sourceS
     if (proxima && em - proxima.start > 0 && em - proxima.start < UM_QUADRO + 1e-9) return { ...c, end: em }
     const anterior = i > 0
     if (anterior && em - c.start > 0 && em - c.start < UM_QUADRO + 1e-9) {
-      const d = em - c.start
+      const d = (em - c.start) * velocidadeDa(c)
       return {
         ...c,
         start: em,

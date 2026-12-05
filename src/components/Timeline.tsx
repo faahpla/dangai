@@ -702,6 +702,15 @@ export function Timeline() {
                 </span>
               )}
               <span className="pointer-events-none absolute right-0.5 bottom-0.5 flex gap-0.5">
+                {/* (2.21) A velocidade do bloco, quando nao e a normal. */}
+                {scene.velocidade !== undefined && scene.velocidade !== 1 && (
+                  <span
+                    title={`Velocidade ${scene.velocidade}x`}
+                    className="tnum rounded-[3px] bg-accent/85 px-1 text-[9px] font-semibold leading-[13px] text-white"
+                  >
+                    {String(scene.velocidade).replace('.', ',')}x
+                  </span>
+                )}
                 {scene.imageIndexB !== null && (
                   <span title="Tela dividida" className="grid size-[13px] place-items-center rounded-[3px] bg-black/55 text-white/85">
                     <Columns2 size={8} strokeWidth={2.25} className="rotate-90" />

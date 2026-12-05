@@ -1,4 +1,4 @@
-import { KEN_BURNS_EFFECTS } from '@shared/contract'
+import { KEN_BURNS_EFFECTS, segundosDoClipe } from '@shared/contract'
 import type { Scene } from '@shared/contract'
 import { buildCaptions, imagemDaMetade, reordenarBlocos, MIN_SCENE_SEC } from '@shared/plan'
 import { abrirEspaco, removerCena } from '@shared/indices'
@@ -365,7 +365,8 @@ export const fatiaDasCenas = (set: SetProjeto, get: GetProjeto): FatiaDasCenas =
      * para frente. Vale nos dois sentidos: inverter de novo volta para s.
      */
     const total = asset.durationSec ?? 0
-    const d = cena.end - cena.start
+    // O trecho em segundos DO CLIPE (2.21: com a velocidade do bloco).
+    const d = segundosDoClipe(cena, cena.end - cena.start)
     const campo = metade === 'baixo' ? 'sourceStartB' : 'sourceStart'
     const s0 = (metade === 'baixo' ? cena.sourceStartB : cena.sourceStart) ?? 0
     const novoInicio = Math.max(0, total - s0 - d)

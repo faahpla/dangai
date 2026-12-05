@@ -1,4 +1,4 @@
-import { fonteDaLegenda, medidasDo } from '@shared/contract'
+import { fonteDaLegenda, medidasDo, segundosDoClipe } from '@shared/contract'
 import { marcaNoVideo, useMarcas } from '../marca-dagua'
 import { alvoDoRastreio, chavesDoCaminho, enquadrar, fonteDaCamera, janelaDaCamera } from '@shared/camera'
 import { toRenderProps, totalFrames } from '@shared/plan'
@@ -120,7 +120,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
         usadas.add(indice)
         const id = images[indice]?.id
         if (!id) return
-        const ate = inicio + (cena.end - cena.start)
+        const ate = inicio + segundosDoClipe(cena, cena.end - cena.start)
         limites[id] = Math.max(limites[id] ?? 0, ate)
       }
       for (const cena of plan.scenes) {
@@ -232,7 +232,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
      * lugar sem relacao com a imagem na frente dele.
      */
     const inicio = cena.sourceStart ?? 0
-    const fim = inicio + (cena.end - cena.start)
+    const fim = inicio + segundosDoClipe(cena, cena.end - cena.start)
 
     set({ busy: 'Procurando o rosto...', error: null })
     const r = await window.dangai.faceAt(image.path, [inicio, fim])
@@ -292,7 +292,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
     const alvo = alvoDoRastreio(janela, image.width, image.height)
 
     const inicio = cena.sourceStart ?? 0
-    const duracao = cena.end - cena.start
+    const duracao = segundosDoClipe(cena, cena.end - cena.start)
 
     set({ busy: 'Seguindo o alvo...', error: null })
     const r = await window.dangai.trackBox(image.path, inicio, duracao, alvo)

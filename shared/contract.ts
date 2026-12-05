@@ -1034,6 +1034,12 @@ export const sceneSchema = z.object({
   /** O mesmo, para a metade de baixo. */
   espelharB: z.boolean().optional(),
   /**
+   * (2.21) A VELOCIDADE do clipe no bloco: 0,5 = camera lenta, 2 = o dobro.
+   * O bloco continua do mesmo tamanho (quem manda e a narracao); muda quanto do
+   * clipe ele gasta. Sem o campo, 1.
+   */
+  velocidade: z.number().min(0.25).max(4).optional(),
+  /**
    * Quantos graus o bloco gira, no sentido horario. 0 = como o arquivo veio.
    *
    * Com default para plano salvo antes disto abrir igual, e para a IA nao
@@ -1583,6 +1589,19 @@ export const chaveDeTransformSchema = z.object({
 /** O ponto em volta do qual o clipe gira e escala, em fracao do quadro. */
 export const pivoSchema = z.object({ x: z.number().min(-2).max(3), y: z.number().min(-2).max(3) })
 
+/** (2.21) A velocidade de um bloco, presa na faixa que o app aceita. */
+export const VELOCIDADE_MIN = 0.25
+export const VELOCIDADE_MAX = 4
+export function velocidadeDa(c: { velocidade?: number | null | undefined }): number {
+  const v = c.velocidade ?? 1
+  return Number.isFinite(v) ? Math.min(VELOCIDADE_MAX, Math.max(VELOCIDADE_MIN, v)) : 1
+}
+
+/** Quanto do clipe (em segundos do arquivo) um trecho do bloco gasta. */
+export function segundosDoClipe(c: { velocidade?: number | null | undefined }, segundosNoVideo: number): number {
+  return segundosNoVideo * velocidadeDa(c)
+}
+
 /**
  * (2.21) O TEXTO LIVRE da faixa de video, como o "Texto" do CapCut: titulo,
  * destaque, nome de personagem -- qualquer coisa escrita por cima do video, fora
@@ -1803,6 +1822,8 @@ export const renderPropsSchema = z.object({
        * continuarem validas -- e porque zero e o que o app sempre fez.
        */
       sourceStartFrames: z.number().int().nonnegative().default(0),
+      /** (2.21) A velocidade do clipe (playbackRate). As duas metades andam juntas. */
+      velocidade: z.number().positive().default(1),
       /** Graus de giro do bloco. Com default para props antigas continuarem validas. */
       rotation: rotationSchema.default(0),
       /** Zoom fixo do bloco (o "Scale"). Com default para props antigas continuarem validas. */

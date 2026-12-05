@@ -31,6 +31,9 @@ import {
   type ImageAsset,
   type Scene,
   type MotionCurve,
+  velocidadeDa,
+  VELOCIDADE_MAX,
+  VELOCIDADE_MIN,
 } from '@shared/contract'
 import { useProject } from '@/store/project'
 import { exportarPreset, importarPreset, nomeLivre } from '@/store/arquivo-de-preset'
@@ -196,14 +199,15 @@ export function SceneEdit() {
    * e o que os rotulos prometem.
    */
   const inicioNoClipe = scene.sourceStart ?? 0
-  const duracao = scene.end - scene.start
+  const vel = velocidadeDa(scene)
+  const duracao = (scene.end - scene.start) * vel
   const naAgulha = playhead >= scene.start && playhead < scene.end
   /** O clipe pode acabar antes do bloco; ali o render congela o ultimo quadro. */
   const ateOFim = (t: number): number =>
     image.durationSec === undefined ? t : Math.min(t, Math.max(image.durationSec - 0.05, 0))
-  const instanteComeca = ateOFim(naAgulha ? inicioNoClipe + (playhead - scene.start) : inicioNoClipe)
+  const instanteComeca = ateOFim(naAgulha ? inicioNoClipe + (playhead - scene.start) * vel : inicioNoClipe)
   const instanteTermina = ateOFim(
-    naAgulha ? inicioNoClipe + (playhead - scene.start) : inicioNoClipe + duracao,
+    naAgulha ? inicioNoClipe + (playhead - scene.start) * vel : inicioNoClipe + duracao,
   )
 
   // O botao de aplicar em todos so aparece quando ha o que aplicar -- se o
@@ -313,7 +317,7 @@ export function SceneEdit() {
                   <Framing
                     image={image}
                     alturaMax={130}
-                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0 }}
+                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
                   />
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
@@ -321,7 +325,7 @@ export function SceneEdit() {
                   <Framing
                     image={imageB}
                     alturaMax={130}
-                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStartB ?? 0 }}
+                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStartB ?? 0, vel: velocidadeDa(scene) }}
                   />
                 </div>
               </div>
@@ -384,7 +388,7 @@ export function SceneEdit() {
               ) : (
                 <Framing
                   image={image}
-                  trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0 }}
+                  trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
                   zoom={{
                     escala: scene.escala ?? 1,
                     origem: scene.escalaOrigem ?? { x: 0.5, y: 0.5 },
@@ -660,6 +664,20 @@ export function SceneEdit() {
       */}
       {!cameraLigada && grupoDoRitmo && <Coluna>{grupoDoRitmo}</Coluna>}
       <Coluna>
+        {/*
+          (2.21) A VELOCIDADE do clipe, so em clipe (print nao anda). Vale para
+          os blocos escolhidos juntos, como o resto do painel.
+        */}
+        {(image.kind === 'video' || imageB?.kind === 'video') && (
+          <GrupoDaVelocidade
+            velocidade={velocidadeDa(scene)}
+            quantos={alvos.length}
+            onChange={(v) => {
+              const velocidade = Math.round(v * 100) / 100
+              for (const i of alvos) updateScene(i, { velocidade: velocidade === 1 ? undefined : velocidade })
+            }}
+          />
+        )}
         <EfeitosDoClipe
           efeitos={scene.efeitos}
           onChange={(efeitos) => updateScene(index, { efeitos })}
@@ -959,12 +977,13 @@ function CameraDaMetade({
     updateScene(index, metade === 'cima' ? { camera: c } : { cameraB: c })
 
   const inicio = (metade === 'cima' ? scene.sourceStart : scene.sourceStartB) ?? 0
-  const duracao = scene.end - scene.start
+  const vel = velocidadeDa(scene)
+  const duracao = (scene.end - scene.start) * vel
   const naAgulha = playhead >= scene.start && playhead < scene.end
   const ateOFim = (t: number): number =>
     image.durationSec === undefined ? t : Math.min(t, Math.max(image.durationSec - 0.05, 0))
-  const comeca = ateOFim(naAgulha ? inicio + (playhead - scene.start) : inicio)
-  const termina = ateOFim(naAgulha ? inicio + (playhead - scene.start) : inicio + duracao)
+  const comeca = ateOFim(naAgulha ? inicio + (playhead - scene.start) * vel : inicio)
+  const termina = ateOFim(naAgulha ? inicio + (playhead - scene.start) * vel : inicio + duracao)
 
   return (
     <>
@@ -1080,5 +1099,48 @@ function CurvaSalva({
         <X size={10} strokeWidth={2} />
       </button>
     </div>
+  )
+}
+/**
+ * (2.21) A VELOCIDADE do bloco, como a do CapCut: camera lenta para pesar a
+ * cena, rapido para dar ritmo. O bloco continua do tamanho da fala; muda quanto
+ * do clipe ele mostra -- e, se o clipe acabar antes, o ultimo quadro congela.
+ */
+const VELOCIDADES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3] as const
+
+function GrupoDaVelocidade({
+  velocidade,
+  quantos,
+  onChange,
+}: {
+  velocidade: number
+  quantos: number
+  onChange: (v: number) => void
+}) {
+  const rotulo = (v: number): string => `${String(v).replace('.', ',')}x`
+  return (
+    <Grupo
+      titulo="Velocidade"
+      dica="Câmera lenta (abaixo de 1x) ou acelerado (acima). O bloco continua do tamanho da fala: muda quanto do clipe aparece. Se o clipe acabar antes, o último quadro fica parado."
+    >
+      <Segmentos
+        opcoes={VELOCIDADES.map((v) => ({ valor: v, rotulo: rotulo(v), title: v < 1 ? `Câmera lenta, ${rotulo(v)}` : v > 1 ? `Acelerado, ${rotulo(v)}` : 'Normal' }))}
+        ativo={(v) => Math.abs(velocidade - v) < 0.001}
+        onChange={onChange}
+      />
+      <Linha label="Ajuste fino">
+        <Deslizante
+          valor={velocidade}
+          min={VELOCIDADE_MIN}
+          max={VELOCIDADE_MAX}
+          step={0.05}
+          padrao={1}
+          texto={rotulo(Math.round(velocidade * 100) / 100)}
+          onChange={onChange}
+          digitar={{ numero: velocidade, aplicar: (n) => onChange(Math.min(VELOCIDADE_MAX, Math.max(VELOCIDADE_MIN, n))) }}
+        />
+      </Linha>
+      {quantos > 1 && <p className="text-[10px] text-ink-3">Vale para os {quantos} blocos escolhidos.</p>}
+    </Grupo>
   )
 }

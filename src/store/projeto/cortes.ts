@@ -1,4 +1,4 @@
-import { VIDEO_FPS } from '@shared/contract'
+import { segundosDoClipe, VIDEO_FPS } from '@shared/contract'
 import type { Scene } from '@shared/contract'
 import { abrirEspaco } from '@shared/indices'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
@@ -166,7 +166,8 @@ export function cortarBlocoEm(
     ]
     const at = Math.max(scene.imageIndex, scene.imageIndexB ?? -1) + 1
     const reindexar = (alvo: Scene): Scene => abrirEspaco(alvo, at, copias.length)
-    const andou = playhead - scene.start
+    // Em segundos DO CLIPE: com a velocidade (2.21), o clipe anda mais ou menos que a agulha.
+    const andou = segundosDoClipe(scene, playhead - scene.start)
 
     const scenes = [
       ...plan.scenes.slice(0, index).map(reindexar),

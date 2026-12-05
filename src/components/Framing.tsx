@@ -35,6 +35,8 @@ export interface TrechoNaTimeline {
   fim: number
   /** `sourceStart` da metade de cima, `sourceStartB` da de baixo. */
   entrada: number
+  /** (2.21) A velocidade do bloco: o clipe anda `vel` segundos por segundo do video. */
+  vel?: number
 }
 
 export function Framing({
@@ -271,7 +273,7 @@ function QuadroDaAgulha({ src, trecho }: { src: string; trecho: TrechoNaTimeline
 
   const duracao = Math.max(trecho.fim - trecho.inicio, 0)
   const noTrecho = playhead >= trecho.inicio && playhead < trecho.fim
-  const alvo = trecho.entrada + Math.min(Math.max(playhead - trecho.inicio, 0), duracao)
+  const alvo = trecho.entrada + Math.min(Math.max(playhead - trecho.inicio, 0), duracao) * (trecho.vel ?? 1)
 
   // O video pode terminar de carregar depois que a agulha ja se moveu.
   const alvoAtual = useRef(alvo)

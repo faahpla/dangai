@@ -32,6 +32,7 @@ export function Scene({
   sourceAspect,
   sourceDurationInFrames,
   sourceStartFrames,
+  velocidade,
   abaixo,
   focusX,
   focusY,
@@ -184,6 +185,7 @@ export function Scene({
           focusY={focusY}
           sourceDurationInFrames={sourceDurationInFrames}
           sourceStartFrames={sourceStartFrames}
+          velocidade={velocidade}
           durationInFrames={durationInFrames}
           effect={effect}
           intensity={intensity}
@@ -202,6 +204,7 @@ export function Scene({
           focusY={abaixo.focusY}
           sourceDurationInFrames={abaixo.sourceDurationInFrames}
           sourceStartFrames={abaixo.sourceStartFrames}
+          velocidade={velocidade}
           durationInFrames={durationInFrames}
           // Ja resolvido pelo plano: aqui nao existe "segue a de cima".
           effect={abaixo.effect}
@@ -291,6 +294,7 @@ export function Scene({
             <ClipeDeVideo
               src={url}
               trimBefore={sourceStartFrames > 0 ? sourceStartFrames : undefined}
+              velocidade={velocidade}
               style={cobrindo}
             />
           </Freeze>
@@ -386,6 +390,7 @@ function Metade({
   focusY,
   sourceDurationInFrames,
   sourceStartFrames,
+  velocidade,
   durationInFrames,
   effect,
   intensity,
@@ -403,6 +408,7 @@ function Metade({
   focusY: number
   sourceDurationInFrames: number | null
   sourceStartFrames: number
+  velocidade: number
   durationInFrames: number
   effect: SceneProps['effect']
   intensity: number
@@ -489,6 +495,7 @@ function Metade({
             <ClipeDeVideo
               src={url}
               trimBefore={sourceStartFrames > 0 ? sourceStartFrames : undefined}
+              velocidade={velocidade}
               style={preenchendo}
             />
           </Freeze>

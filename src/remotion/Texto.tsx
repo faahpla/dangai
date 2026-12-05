@@ -1,5 +1,6 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import { VIDEO_FPS, type TextoDoClipe } from '@shared/contract'
+import { letrasVisiveis } from '@shared/texto'
 import { carregarFonte, CAPTION_FONT_STACK } from './fonts'
 
 /**
@@ -13,35 +14,9 @@ import { carregarFonte, CAPTION_FONT_STACK } from './fonts'
  * moldura de arrastar em volta do texto, e nao do quadro inteiro.
  */
 
-/** Uma letra a cada tanto, no "digitar". */
-const SEG_POR_LETRA = 0.035
-/** Uma palavra a cada tanto, no "palavras". */
-const SEG_POR_PALAVRA = 0.22
-
 function rgba(hex: string, alfa: number): string {
   const n = Number.parseInt(hex.slice(1), 16)
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`
-}
-
-/** Quanto do texto ja apareceu (a animacao de entrada dele), em caracteres. */
-export function letrasVisiveis(t: Pick<TextoDoClipe, 'animacao' | 'conteudo'>, segundos: number): number {
-  const total = t.conteudo.length
-  if (t.animacao === 'digitar') return Math.min(total, Math.floor(segundos / SEG_POR_LETRA) + 1)
-  if (t.animacao === 'palavras') {
-    const palavras = Math.floor(segundos / SEG_POR_PALAVRA) + 1
-    // Ate o fim da N-esima palavra (os espacos e quebras contam como separador).
-    const re = /\S+/g
-    let achadas = 0
-    let fim = 0
-    let m: RegExpExecArray | null
-    while ((m = re.exec(t.conteudo)) !== null) {
-      achadas += 1
-      fim = m.index + m[0].length
-      if (achadas >= palavras) return fim
-    }
-    return total
-  }
-  return total
 }
 
 export function TextoNoVideo({

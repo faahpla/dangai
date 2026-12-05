@@ -582,6 +582,8 @@ export interface ProjectState {
         | 'transicaoSaida'
         // Desfoque, mosaico e tarja do bloco (shared/efeitos.ts).
         | 'efeitos'
+        // (2.21) A velocidade do clipe no bloco.
+        | 'velocidade'
       >
     >,
   ) => void

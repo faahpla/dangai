@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Film, ImagePlus, Library as LibraryIcon, LocateFixed, Maximize2, Pause, Play, RefreshCcw, Scissors, X } from 'lucide-react'
 import { isVisual, type TiraDaCena } from '@shared/channels'
-import { VIDEO_FPS, type ImageAsset, type Scene } from '@shared/contract'
+import { VIDEO_FPS, velocidadeDa, type ImageAsset, type Scene } from '@shared/contract'
 import { useProject, formatTimecode } from '@/store/project'
 import { Chip } from './painel'
 
@@ -296,7 +296,9 @@ function PontoDeEntrada({
   const [rascunho, setRascunho] = useState<number | null>(null)
   const [tocando, setTocando] = useState(false)
 
-  const bloco = scene.end - scene.start
+  // Quanto do CLIPE o bloco gasta (2.21: com a velocidade do bloco).
+  const vel = velocidadeDa(scene)
+  const bloco = (scene.end - scene.start) * vel
   const total = image.durationSec ?? 0
   /*
    * Ate onde o ponto de entrada pode ir: o clipe inteiro menos um frame.
@@ -368,6 +370,7 @@ function PontoDeEntrada({
       return
     }
     v.currentTime = inicio
+    v.playbackRate = vel
     void v.play().catch(() => setTocando(false))
     const fim = Math.min(inicio + bloco, total)
     let quadro = 0
@@ -380,7 +383,7 @@ function PontoDeEntrada({
       cancelAnimationFrame(quadro)
       v.pause()
     }
-  }, [tocando, inicio, bloco, total])
+  }, [tocando, inicio, bloco, total, vel])
 
   if (image.kind !== 'video' || ultimo <= 0.05) return null
 

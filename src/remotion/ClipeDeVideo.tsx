@@ -27,12 +27,15 @@ export function ClipeDeVideo({
   style,
   transparent = false,
   esperarNoPlayer = true,
+  velocidade = 1,
 }: {
   src: string
   trimBefore: number | undefined
   style: CSSProperties
   transparent?: boolean
   esperarNoPlayer?: boolean
+  /** (2.21) A velocidade do clipe: 0,5 = camera lenta. */
+  velocidade?: number
 }) {
   if (getRemotionEnvironment().isRendering && !peloExtrator()) {
     decodificarNoProcessador()
@@ -42,6 +45,7 @@ export function ClipeDeVideo({
         src={src}
         muted
         trimBefore={trimBefore}
+        playbackRate={velocidade}
         objectFit={objectFit as 'cover' | 'contain' | undefined}
         style={resto}
         fallbackOffthreadVideoProps={{ transparent, toneMapped: true }}
@@ -54,6 +58,7 @@ export function ClipeDeVideo({
       muted
       transparent={transparent}
       trimBefore={trimBefore}
+      playbackRate={velocidade}
       // No player: espera o clipe abrir em vez de deixar o audio
       // correr na frente (ver useEspera no Preview). O render ignora.
       pauseWhenBuffering={esperarNoPlayer}

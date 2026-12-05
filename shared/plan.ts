@@ -37,6 +37,7 @@ import {
   type ScenePlan,
   type Transcript,
   type Word,
+  velocidadeDa,
 } from './contract'
 
 /**
@@ -648,13 +649,19 @@ export function toRenderProps(
      * video pronto cortado em dois, a fala continua batendo com a boca durante
      * a transicao.
      */
-    const recuo = Math.floor(incoming / 2)
+    /*
+     * (2.21) A VELOCIDADE: o bloco gasta `vel` quadros do clipe por quadro do
+     * video. O recuo da transicao e a sobra do clipe se medem em quadros DO
+     * CLIPE, e viram quadros do video dividindo pela velocidade.
+     */
+    const vel = velocidadeDa(scene)
+    const recuo = Math.round(Math.floor(incoming / 2) * vel)
     const inicioFonte =
       totalFonte === null
         ? 0
         : clamp(Math.round((scene.sourceStart ?? 0) * VIDEO_FPS) - recuo, 0, Math.max(totalFonte - 1, 0))
 
-    const sourceFrames = totalFonte === null ? null : totalFonte - inicioFonte
+    const sourceFrames = totalFonte === null ? null : Math.floor((totalFonte - inicioFonte) / vel)
 
     /*
      * A metade de baixo, quando o bloco e tela dividida.
@@ -691,7 +698,7 @@ export function toRenderProps(
                     0,
                     Math.max(total - 1, 0),
                   )
-            const sobra = total === null ? null : total - inicio
+            const sobra = total === null ? null : Math.floor((total - inicio) / vel)
             return {
               url: parceira.urlSource ?? parceira.url,
               kind: parceira.kind,
@@ -775,6 +782,7 @@ export function toRenderProps(
       sourceDurationInFrames:
         sourceFrames !== null && sourceFrames < durationInFrames ? Math.max(sourceFrames, 1) : null,
       sourceStartFrames: inicioFonte,
+      velocidade: vel,
       rotation: scene.rotation ?? 0,
       escala: scene.escala ?? 1,
       espelhar: scene.espelhar ?? false,
