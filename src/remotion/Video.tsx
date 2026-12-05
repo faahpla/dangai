@@ -20,6 +20,7 @@ import { ComEfeitos } from './Efeitos'
 import { Captions } from './Captions'
 import { Cards } from './Card'
 import { Transicionada, type Ponta } from './Transition'
+import { TextoNoVideo } from './Texto'
 
 /**
  * A composicao inteira, no formato do projeto: 1080x1920 no vertical,
@@ -388,7 +389,9 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
       <AbsoluteFill
         style={{ transform: `translate(${m.x}%, ${m.y}%) scale(${m.scale * cobrir})`, transformOrigin: 'center center' }}
       >
-        {o.tipo === 'video' ? (
+        {o.tipo === 'texto' && o.texto ? (
+          <TextoNoVideo id={o.id} texto={o.texto} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
+        ) : o.tipo === 'video' ? (
           <ClipeDeVideo
             src={o.url}
             transparent

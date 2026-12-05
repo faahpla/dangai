@@ -8,6 +8,7 @@ import { carregarBins } from '@/store/bins'
 import { carregarMarcas } from '@/store/marca-dagua'
 import { Bins } from '@/components/Bins'
 import { Divisor } from '@/components/Divisor'
+import { andar } from '@/store/transporte'
 import { LAYOUT_PADRAO, useConsoleFx, useFerramenta, useIma, useLayout, useVisorCheio } from '@/store/layout'
 import { ConsoleFx } from '@/components/ConsoleFx'
 import { useRecentes } from '@/store/recentes'
@@ -38,7 +39,7 @@ import { EtapaDoRoteiro } from '@/components/EtapaDoRoteiro'
 import { ResumoDeManga } from '@/components/ResumoDeManga'
 import { useResumoDeManga } from '@/store/resumo-de-manga'
 import { Queue } from '@/components/Queue'
-import { medidasDo, VIDEO_FPS } from '@shared/contract'
+import { medidasDo } from '@shared/contract'
 import { semExtensaoDeProjeto } from '@shared/project-file'
 import { startModulos, TelasDosModulos } from '@/modulos'
 import { Pergunta } from '@/components/Pergunta'
@@ -109,6 +110,13 @@ export function App() {
    * video em pe. Deitado (16:9) ele volta para o alto, ao lado dos paineis.
    */
   const previewInteiro = !layout.previewAoLado && emPe
+  /*
+   * (2.21) NO DEITADO o preview fica com o espaco que sobrar, ao lado dos
+   * paineis, e a divisoria entre os dois se arrasta. Antes ele tinha no maximo
+   * 560 px de largura e o meio da tela ficava vazio: "o preview fica horrivel
+   * do jeito que esta" (Long Form).
+   */
+  const deitado = !emPe
   const refreshSfx = useProject((s) => s.refreshSfx)
   const refreshFontes = useProject((s) => s.refreshFontes)
   const setUpdate = useProject((s) => s.setUpdate)
@@ -394,17 +402,11 @@ export function App() {
        */
       const mexeNoProjeto: readonly string[] = [
         'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim',
-        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao',
+        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto',
       ]
       if (rendering && mexeNoProjeto.includes(acao)) return
 
       event.preventDefault()
-      const scenes = store.plan?.scenes ?? []
-      const irPara = (t: number): void => {
-        store.setPlayhead(Math.max(0, t))
-        const sob = scenes.findIndex((c) => t >= c.start && t < c.end)
-        if (sob !== -1) store.selectScene(sob)
-      }
 
       switch (acao) {
         case 'tocar':
@@ -414,27 +416,12 @@ export function App() {
           useVelocidadeDaPrevia.getState().alternar()
           break
         case 'quadroAnterior':
-          store.setPlayhead(store.playhead - 1 / VIDEO_FPS)
-          break
         case 'quadroSeguinte':
-          store.setPlayhead(store.playhead + 1 / VIDEO_FPS)
-          break
-        case 'corteAnterior': {
-          // Um pouco de folga: parado EM um corte, o anterior e o de antes dele.
-          const antes = scenes.map((c) => c.start).filter((t) => t < store.playhead - 0.01)
-          irPara(antes.length > 0 ? antes[antes.length - 1]! : 0)
-          break
-        }
-        case 'corteSeguinte': {
-          const depois = scenes.map((c) => c.start).find((t) => t > store.playhead + 0.01)
-          irPara(depois ?? scenes[scenes.length - 1]?.end ?? store.playhead)
-          break
-        }
+        case 'corteAnterior':
+        case 'corteSeguinte':
         case 'inicio':
-          irPara(0)
-          break
         case 'fim':
-          store.setPlayhead(scenes[scenes.length - 1]?.end ?? store.audio?.durationSec ?? 0)
+          andar(acao)
           break
         case 'cortar':
           // Com uma legenda escolhida, corta ELA; nunca cai no bloco de baixo.
@@ -468,6 +455,9 @@ export function App() {
           for (const i of [...alvos].sort((a, b) => b - a)) store.removeScene(i)
           break
         }
+        case 'texto':
+          if (store.audio) store.addTexto()
+          break
         case 'ima':
           useIma.getState().alternar()
           break
@@ -569,12 +559,15 @@ export function App() {
                 />
               </>
             )}
-            {layout.previewAoLado && (
+            {layout.previewAoLado && emPe && (
               <div className="mr-4 flex min-h-0 shrink-0">
                 <Preview />
               </div>
             )}
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <div
+              className={deitado ? 'flex min-w-0 shrink-0 flex-col gap-4' : 'flex min-w-0 flex-1 flex-col gap-4'}
+              style={deitado ? { width: layout.larguraDosPaineis } : undefined}
+            >
               {/*
                 A area do meio REVEZA, e nao acumula: legendas, bins, o clipe da
                 faixa de video, o bloco -- ou, sem nada escolhido, a visao geral
@@ -594,10 +587,21 @@ export function App() {
                 <VisaoGeral />
               )}
             </div>
-            {!layout.previewAoLado && !previewInteiro && (
-              <div className="ml-6 flex min-h-0 shrink-0">
-                <Preview />
-              </div>
+            {deitado && (
+              <>
+                <Divisor
+                  eixo="x"
+                  valor={layout.larguraDosPaineis}
+                  min={320}
+                  max={Math.max(360, window.innerWidth - 560)}
+                  onChange={(v) => layout.mudar({ larguraDosPaineis: v })}
+                  onPadrao={() => layout.mudar({ larguraDosPaineis: LAYOUT_PADRAO.larguraDosPaineis })}
+                  titulo="Largura dos painéis (o preview fica com o resto)"
+                />
+                <div className="flex min-h-0 min-w-0 flex-1">
+                  <Preview modo="livre" />
+                </div>
+              </>
             )}
           </div>
 

@@ -712,6 +712,11 @@ export interface ProjectState {
   /** Uma camada de ajuste (cor) na faixa de video, na agulha. */
   addCamadaDeAjuste: (faixa: number) => void
   /**
+   * (2.21) O TEXTO LIVRE: um clipe de texto na agulha, numa faixa de video por
+   * cima das outras. Nasce com a fonte da legenda e ja escolhido.
+   */
+  addTexto: (patch?: Partial<import('@shared/contract').TextoDoClipe>) => void
+  /**
    * O C sobre um clipe de faixa: parte o clipe escolhido em dois, na agulha.
    * false quando nao ha clipe escolhido sob a agulha -- ai o C corta o bloco.
    */

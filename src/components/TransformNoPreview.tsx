@@ -95,6 +95,20 @@ export function TransformNoPreview({ quadroRef }: { quadroRef: React.RefObject<H
   /** O retangulo do que se ve, em fracao do quadro, antes do transform. */
   const conteudo = (): { l: number; t: number; r: number; b: number } => {
     if (!o || ajuste) return { l: 0, t: 0, r: 1, b: 1 }
+    /*
+     * (2.21) O TEXTO LIVRE: a caixa e a do proprio texto, medida no player --
+     * offsetWidth/Height sao do layout, em px do video, antes do transform.
+     * Sem a caixa na tela (fora do trecho), o quadro inteiro.
+     */
+    if (o.tipo === 'texto') {
+      const el = quadroRef.current?.querySelector<HTMLElement>(`[data-texto="${CSS.escape(o.id)}"]`)
+      const vw = formato === 'long' ? 1920 : 1080
+      const vh = formato === 'long' ? 1080 : 1920
+      if (!el || el.offsetWidth === 0) return { l: 0, t: 0, r: 1, b: 1 }
+      const fw = Math.min(1, el.offsetWidth / vw)
+      const fh = Math.min(1, el.offsetHeight / vh)
+      return { l: 0.5 - fw / 2, r: 0.5 + fw / 2, t: 0.5 - fh / 2, b: 0.5 + fh / 2 }
+    }
     const a = o.aspecto || 16 / 9
     const cobre = o.preencher === true
     // O tamanho do arquivo no quadro, em fracao da largura e da altura dele.

@@ -6,6 +6,7 @@ import {
   SFX_MINIMO_SEC,
   MOTION_CURVE_DEFAULT,
   AJUSTE_DE_COR_PADRAO,
+  TEXTO_PADRAO,
   MUSIC_FADE_IN_SEC,
   MUSIC_FADE_OUT_SEC,
 } from '@shared/contract'
@@ -15,7 +16,7 @@ import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { clipesEscolhidos, ondaDoTrecho, reduzirPicos } from './apoio'
 
 /** Do store do editor (ver ../project.ts): as faixas de video e de audio, os SFX e os clipes. */
-export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
+export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
 
 export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas => ({
 
@@ -292,8 +293,8 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     const soDeSom: typeof atuais = []
     const repostos = await Promise.all(
       atuais.map(async (o) => {
-        // A camada de ajuste nao tem arquivo: e so um filtro sobre o que esta embaixo.
-        if (o.tipo === 'ajuste') return o
+        // A camada de ajuste e o texto nao tem arquivo.
+        if (o.tipo === 'ajuste' || o.tipo === 'texto') return o
         const r = await window.dangai.prepararSobreposicao(o.path)
         if (r.ok && r.value.tipo === 'som') soDeSom.push(o)
         return r.ok ? { ...o, url: r.value.url } : o
@@ -467,6 +468,54 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       sobreposicoes: [...state.sobreposicoes, nova],
       clipeSelecionado: { tipo: 'video', id: nova.id },
       outrosClipes: [],
+      projectDirty: true,
+    }))
+  },
+
+  addTexto: (patch) => {
+    const { playhead, audio, sobreposicoes, captionFont } = get()
+    const fimDoVideo = audio?.durationSec ?? playhead + 3
+    const at = Math.max(0, Math.min(playhead, Math.max(0, fimDoVideo - 0.5)))
+    const dur = Math.max(0.5, Math.min(3, fimDoVideo - at))
+    /*
+     * POR CIMA DE TUDO o que ja toca ali: a faixa logo acima da mais alta que
+     * cruza o trecho. Uma camada de ajuste por cima tingiria o texto.
+     */
+    const cruzam = sobreposicoes.filter((o) => at < o.at + (o.usarSec ?? o.durationSec - o.inicioSec) - 1e-6 && at + dur > o.at + 1e-6)
+    const faixa = cruzam.length > 0 ? Math.max(...cruzam.map((o) => o.faixa)) + 1 : 0
+    const texto = { ...TEXTO_PADRAO, fonte: captionFont?.nome ?? '', ...patch }
+    const nova = {
+      id: `texto-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      path: '',
+      fileName: texto.conteudo.split(/\r?\n/)[0]?.slice(0, 40) || 'Texto',
+      tipo: 'texto' as const,
+      texto,
+      faixa,
+      at,
+      durationSec: 3600,
+      inicioSec: 0,
+      usarSec: dur,
+      x: 0,
+      y: 0,
+      escala: 1,
+      opacidade: 1,
+      aspecto: 16 / 9,
+      rotacao: 0,
+      efeito: 'nenhum' as const,
+      intensidade: 0.1,
+      curva: MOTION_CURVE_DEFAULT,
+      pontosDaCurva: null,
+      espelhar: false,
+      fadeInSec: 0,
+      fadeOutSec: 0,
+      url: '',
+    }
+    set((state) => ({
+      sobreposicoes: [...state.sobreposicoes, nova],
+      clipeSelecionado: { tipo: 'video', id: nova.id },
+      outrosClipes: [],
+      captionsOpen: false,
+      binsOpen: false,
       projectDirty: true,
     }))
   },

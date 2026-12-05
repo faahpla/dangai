@@ -20,9 +20,15 @@ export interface Layout {
    * baixo, com a linha do tempo ao lado dele, como no DaVinci.
    */
   previewAoLado: boolean
+  /**
+   * (2.21) No video DEITADO (16:9), a largura dos paineis do meio, em px. O
+   * preview fica com o resto -- antes ele era preso em 560 px de largura e o
+   * meio da tela sobrava vazio ("o preview fica horrivel no long form").
+   */
+  larguraDosPaineis: number
 }
 
-export const LAYOUT_PADRAO: Layout = { alturaDeBaixo: 290, larguraDoBloco: 236, previewAoLado: false }
+export const LAYOUT_PADRAO: Layout = { alturaDeBaixo: 290, larguraDoBloco: 236, previewAoLado: false, larguraDosPaineis: 680 }
 
 const CHAVE = 'dangai.layout'
 
@@ -49,6 +55,10 @@ function ler(): Layout {
           ? Math.max(150, bruto.alturaDeBaixo - (versao < 2 ? ALTURA_DA_BARRA_ANTIGA : 0))
           : LAYOUT_PADRAO.alturaDeBaixo,
       larguraDoBloco: typeof bruto.larguraDoBloco === 'number' ? bruto.larguraDoBloco : LAYOUT_PADRAO.larguraDoBloco,
+      larguraDosPaineis:
+        typeof bruto.larguraDosPaineis === 'number' && bruto.larguraDosPaineis >= 320
+          ? bruto.larguraDosPaineis
+          : LAYOUT_PADRAO.larguraDosPaineis,
       /*
        * VERSAO 3 (2.6.2): o preview de cima a baixo vale para todo mundo uma
        * vez. Arrastar uma divisoria guardava o "ao lado" do padrao antigo junto
@@ -66,9 +76,12 @@ function ler(): Layout {
   }
 }
 
-function gravar({ alturaDeBaixo, larguraDoBloco, previewAoLado }: Layout): void {
+function gravar({ alturaDeBaixo, larguraDoBloco, previewAoLado, larguraDosPaineis }: Layout): void {
   try {
-    localStorage.setItem(CHAVE, JSON.stringify({ versao: VERSAO, alturaDeBaixo, larguraDoBloco, previewAoLado }))
+    localStorage.setItem(
+      CHAVE,
+      JSON.stringify({ versao: VERSAO, alturaDeBaixo, larguraDoBloco, previewAoLado, larguraDosPaineis }),
+    )
   } catch {
     /* sem armazenamento: vale so nesta sessao */
   }
@@ -126,6 +139,43 @@ export const useVisor = create<{ zoom: number; definir: (zoom: number) => void }
  * ele mede uns 600 px; aqui, a janela inteira. Tecla F (ou o botao no canto do
  * preview) abre e fecha; Esc fecha. Nao fica guardado: e um jeito de olhar.
  */
+/**
+ * (2.21) AS GUIAS DO VISOR, como no CapCut e no DaVinci: desenhadas so no
+ * preview, nunca no video.
+ * - `segura`: no em pe, onde a interface do Shorts/TikTok/Reels cobre o video
+ *   (o titulo e a descricao embaixo, os botoes na direita); no deitado, as
+ *   margens de seguranca de titulo (90%) e de acao (95%).
+ * - `grade`: os tercos, para compor.
+ * - `centro`: a cruz do meio, para alinhar texto e insert.
+ */
+export interface Guias {
+  segura: boolean
+  grade: boolean
+  centro: boolean
+}
+
+function lerGuias(): Guias {
+  try {
+    const bruto = JSON.parse(localStorage.getItem('dangai.guias') ?? 'null') as Partial<Guias> | null
+    return { segura: bruto?.segura === true, grade: bruto?.grade === true, centro: bruto?.centro === true }
+  } catch {
+    return { segura: false, grade: false, centro: false }
+  }
+}
+
+export const useGuias = create<Guias & { alternar: (qual: keyof Guias) => void }>((set, get) => ({
+  ...lerGuias(),
+  alternar: (qual) => {
+    set({ [qual]: !get()[qual] } as Partial<Guias>)
+    const { segura, grade, centro } = get()
+    try {
+      localStorage.setItem('dangai.guias', JSON.stringify({ segura, grade, centro }))
+    } catch {
+      /* vale so nesta sessao */
+    }
+  },
+}))
+
 export const useVisorCheio = create<{ aberto: boolean; alternar: () => void; fechar: () => void }>((set, get) => ({
   aberto: false,
   alternar: () => set({ aberto: !get().aberto }),

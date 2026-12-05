@@ -1583,12 +1583,55 @@ export const chaveDeTransformSchema = z.object({
 /** O ponto em volta do qual o clipe gira e escala, em fracao do quadro. */
 export const pivoSchema = z.object({ x: z.number().min(-2).max(3), y: z.number().min(-2).max(3) })
 
+/**
+ * (2.21) O TEXTO LIVRE da faixa de video, como o "Texto" do CapCut: titulo,
+ * destaque, nome de personagem -- qualquer coisa escrita por cima do video, fora
+ * das legendas. Mora num clipe da faixa de video (tipo 'texto'), e por isso
+ * herda tudo o que o clipe ja tem: posicao, tamanho, giro, opacidade, quadros-
+ * chave, fades, transicoes e o movimento.
+ *
+ * Os tamanhos sao em px de um video de 1080 no lado menor: o mesmo texto fica
+ * do mesmo tamanho no em pe e no deitado.
+ */
+const corHexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+export const ANIMACOES_DO_TEXTO = ['nenhuma', 'digitar', 'palavras', 'pop'] as const
+export type AnimacaoDoTexto = (typeof ANIMACOES_DO_TEXTO)[number]
+export const textoDoClipeSchema = z.object({
+  conteudo: z.string().max(4000).default('Texto'),
+  /** O nome da fonte, como o da legenda ('pc:Familia' ou o arquivo da pasta). Vazio = Komika Axis. */
+  fonte: z.string().default(''),
+  negrito: z.boolean().default(false),
+  italico: z.boolean().default(false),
+  tamanho: z.number().min(8).max(600).default(110),
+  cor: corHexSchema.default('#ffffff'),
+  /** Espessura do contorno em px (1080). Zero = sem contorno. */
+  contorno: z.number().min(0).max(40).default(8),
+  corDoContorno: corHexSchema.default('#000000'),
+  /** Opacidade da sombra. Zero = sem sombra. */
+  sombra: z.number().min(0).max(1).default(0.5),
+  /** A tarja atras do texto, uma por linha (o "fundo" do CapCut/TikTok). */
+  fundo: z.boolean().default(false),
+  corDoFundo: corHexSchema.default('#000000'),
+  opacidadeDoFundo: z.number().min(0).max(1).default(0.75),
+  alinhar: z.enum(['esquerda', 'centro', 'direita']).default('centro'),
+  maiusculas: z.boolean().default(false),
+  /** A largura da caixa do texto, em fracao do video: o que passar quebra a linha. */
+  largura: z.number().min(0.1).max(1).default(0.86),
+  entrelinha: z.number().min(0.7).max(2).default(1.1),
+  /** Como o texto aparece: de uma vez, letra a letra, palavra a palavra, ou crescendo. */
+  animacao: z.enum(ANIMACOES_DO_TEXTO).default('nenhuma'),
+})
+export type TextoDoClipe = z.infer<typeof textoDoClipeSchema>
+export const TEXTO_PADRAO: TextoDoClipe = textoDoClipeSchema.parse({})
+
 export const sobreposicaoSchema = z.object({
   id: z.string(),
   path: z.string(),
   fileName: z.string(),
-  /** 'ajuste' = camada de ajuste: sem arquivo, so o `cor`. */
-  tipo: z.enum(['video', 'image', 'ajuste']),
+  /** 'ajuste' = camada de ajuste: sem arquivo, so o `cor`. 'texto' (2.21): sem arquivo, so o `texto`. */
+  tipo: z.enum(['video', 'image', 'ajuste', 'texto']),
+  /** O texto de um clipe 'texto'. */
+  texto: textoDoClipeSchema.optional(),
   faixa: z.number().int().nonnegative(),
   at: z.number().nonnegative(),
   /** Duracao do arquivo. Imagem nao tem: vale `usarSec`. */
@@ -1877,7 +1920,15 @@ export const renderPropsSchema = z.object({
     .array(
       z.object({
         url: z.string(),
-        tipo: z.enum(['video', 'image', 'ajuste']),
+        tipo: z.enum(['video', 'image', 'ajuste', 'texto']),
+        /** O id do clipe (o preview acha a caixa do texto por ele). */
+        id: z.string().default(''),
+        /** (2.21) O texto e a fonte dele ja resolvida (null = a Komika que vem no app). */
+        texto: textoDoClipeSchema.nullable().default(null),
+        fonteDoTexto: z.object({ family: z.string(), url: z.string() }).nullable().default(null),
+        /** A fonte nao tem negrito proprio: o navegador engrossa. */
+        negritoSintetico: z.boolean().default(false),
+        italicoSintetico: z.boolean().default(false),
         from: z.number().int().nonnegative(),
         durationInFrames: z.number().int().positive(),
         inicioFrames: z.number().int().nonnegative(),

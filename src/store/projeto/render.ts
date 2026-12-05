@@ -2,6 +2,7 @@ import { fonteDaLegenda, medidasDo } from '@shared/contract'
 import { marcaNoVideo, useMarcas } from '../marca-dagua'
 import { alvoDoRastreio, chavesDoCaminho, enquadrar, fonteDaCamera, janelaDaCamera } from '@shared/camera'
 import { toRenderProps, totalFrames } from '@shared/plan'
+import { textosComFonte } from '../textos'
 import { trilhaParaMixar } from '@shared/ducking'
 import { emitir } from '@/modulos/ganchos'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
@@ -171,7 +172,11 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
           scale: get().captionScale,
         },
         get().formato,
-        get().sobreposicoes.filter((o) => !get().faixasMudas.video.includes(o.faixa)),
+        textosComFonte(
+          get().sobreposicoes.filter((o) => !get().faixasMudas.video.includes(o.faixa)),
+          get().fontes,
+          get().fontesDoPc,
+        ),
       ), marcaDagua: marcaNoVideo(get().marcaDagua, useMarcas.getState().lista) },
       audioPath: audio.path,
       durationInFrames: totalFrames(audio.durationSec),

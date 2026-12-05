@@ -2,7 +2,7 @@ import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
 import { TrechoDoMeme } from './TrechoDoMeme'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Volume2, X } from 'lucide-react'
+import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
 import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, type CaptionBlock } from '@shared/contract'
 import { clipesEscolhidos, idsEscolhidos, useProject, formatTimecode } from '@/store/project'
@@ -806,6 +806,7 @@ export function Timeline() {
           </span>
 
           {duration > 0 && !isRendering && <BotaoDaFerramenta />}
+          {duration > 0 && !isRendering && <BotaoDeTexto />}
           {duration > 0 && !isRendering && <BotaoDeAjuste />}
           {duration > 0 && !isRendering && <BotaoDaPausa />}
           {duration > 0 && !isRendering && (
@@ -952,9 +953,12 @@ export function Timeline() {
                 faixa: o.faixa,
                 at: o.at,
                 toca: o.usarSec ?? o.durationSec - o.inicioSec,
-                nome: rotuloDoClipe({ tipo: 'video', clipe: o }) ?? o.fileName,
+                nome:
+                  rotuloDoClipe({ tipo: 'video', clipe: o }) ??
+                  (o.tipo === 'texto' ? (o.texto?.conteudo.replace(/\s+/g, ' ').trim() || 'Texto') : o.fileName),
                 imagem: o.tipo === 'image' ? o.url : undefined,
                 ajuste: o.tipo === 'ajuste',
+                texto: o.tipo === 'texto',
                 fadeInSec: o.fadeInSec ?? 0,
                 fadeOutSec: o.fadeOutSec ?? 0,
                 transEntrada: o.transicaoEntrada?.tipo,
@@ -2058,6 +2062,28 @@ function BotaoDeAjuste() {
     >
       <SlidersHorizontal size={14} strokeWidth={1.5} />
       Ajuste
+    </button>
+  )
+}
+
+/**
+ * (2.21) O TEXTO LIVRE, no clique (ou T): entra na agulha, por cima de tudo, e
+ * ja escolhido -- o painel dele abre no meio para escrever.
+ */
+function BotaoDeTexto() {
+  const add = useProject((s) => s.addTexto)
+  const pode = useProject((s) => s.audio !== null && s.render === null)
+  const dica = dicaDoAtalho('texto')
+  return (
+    <button
+      type="button"
+      disabled={!pode}
+      onClick={() => add()}
+      title={`Texto: um título ou destaque escrito por cima do vídeo, na agulha${dica ? ` (${dica})` : ''}`}
+      className={botaoDaBarra()}
+    >
+      <Type size={14} strokeWidth={1.5} />
+      Texto
     </button>
   )
 }

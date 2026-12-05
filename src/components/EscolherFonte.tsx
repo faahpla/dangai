@@ -8,6 +8,7 @@ import {
   temNegritoDeVerdade,
 } from '@shared/contract'
 import { useProject } from '@/store/project'
+import type { EstiloDaFonte, FonteEscolhida } from '@shared/contract'
 
 /**
  * A FONTE DA LEGENDA (26/11): as instaladas no Windows, com busca, e o
@@ -27,11 +28,29 @@ import { useProject } from '@/store/project'
 /** Quantas aparecem de uma vez: o resto vem pela busca. */
 const NA_LISTA = 120
 
-export function EscolherFonte() {
-  const captionFont = useProject((s) => s.captionFont)
-  const estilo = useProject((s) => s.captionFontEstilo)
+/**
+ * Sem props: a fonte da LEGENDA. Com `de` (2.21): a fonte de outra coisa -- o
+ * texto livre --, com o mesmo seletor e os mesmos botoes de estilo.
+ */
+export function EscolherFonte({
+  de,
+}: {
+  de?: {
+    fonte: FonteEscolhida | null
+    estilo: EstiloDaFonte
+    escolher: (nome: string | null) => void
+    mudarEstilo: (patch: Partial<EstiloDaFonte>) => void
+    /** Sem o "Forcar negrito" (o texto livre engrossa pelo proprio negrito). */
+    semForcar?: boolean
+  }
+} = {}) {
+  const fonteDaLegenda = useProject((s) => s.captionFont)
+  const estiloDaLegenda = useProject((s) => s.captionFontEstilo)
   const setCaptionFont = useProject((s) => s.setCaptionFont)
-  const setEstilo = useProject((s) => s.setCaptionFontEstilo)
+  const setEstiloDaLegenda = useProject((s) => s.setCaptionFontEstilo)
+  const captionFont = de ? de.fonte : fonteDaLegenda
+  const estilo = de ? de.estilo : estiloDaLegenda
+  const setEstilo = de ? de.mudarEstilo : setEstiloDaLegenda
   const fontes = useProject((s) => s.fontes)
   const fontesDoPc = useProject((s) => s.fontesDoPc)
   const openFontesDir = useProject((s) => s.openFontesDir)
@@ -58,7 +77,8 @@ export function EscolherFonte() {
   const temItalico = temItalicoDeVerdade(captionFont)
 
   const escolher = (nome: string | null): void => {
-    setCaptionFont(nome)
+    if (de) de.escolher(nome)
+    else setCaptionFont(nome)
     setAberta(false)
     setBusca('')
   }
@@ -78,7 +98,7 @@ export function EscolherFonte() {
         type="button"
         onClick={() => setAberta((v) => !v)}
         aria-expanded={aberta}
-        title="Trocar a fonte da legenda"
+        title={de ? 'Trocar a fonte' : 'Trocar a fonte da legenda'}
         className="mt-1.5 flex w-full items-center gap-2 rounded-sm border border-line bg-elevated px-2 py-1.5 text-left hover:border-line-strong"
       >
         <span className="min-w-0 flex-1 truncate text-[14px] text-ink" style={{ fontFamily: familiaNaTela(nomeAtual) }}>
@@ -165,10 +185,16 @@ export function EscolherFonte() {
 
       <div className="mt-1.5 flex gap-1">
         <BotaoDeEstilo
-          ativo={estilo.negrito && temNegrito}
-          desligado={!temNegrito}
+          ativo={estilo.negrito && (temNegrito || !!de?.semForcar)}
+          desligado={!temNegrito && !de?.semForcar}
           onClick={() => setEstilo({ negrito: !estilo.negrito })}
-          title={temNegrito ? 'Negrito (o da própria fonte)' : 'Esta fonte não tem negrito: use "Forçar negrito"'}
+          title={
+            temNegrito
+              ? 'Negrito (o da própria fonte)'
+              : de?.semForcar
+                ? 'Negrito (esta fonte não tem: o Dangai engrossa a letra)'
+                : 'Esta fonte não tem negrito: use "Forçar negrito"'
+          }
         >
           <span className="font-bold">N</span>
         </BotaoDeEstilo>
@@ -179,6 +205,7 @@ export function EscolherFonte() {
         >
           <span className="font-serif italic">I</span>
         </BotaoDeEstilo>
+        {!de?.semForcar && (
         <BotaoDeEstilo
           largo
           ativo={estilo.forcarNegrito}
@@ -187,8 +214,9 @@ export function EscolherFonte() {
         >
           Forçar negrito
         </BotaoDeEstilo>
+        )}
       </div>
-      {!temNegrito && !estilo.forcarNegrito && (
+      {!temNegrito && !estilo.forcarNegrito && !de?.semForcar && (
         <p className="mt-1 text-[10px] leading-snug text-ink-3">
           Esta fonte não tem negrito próprio: o “Forçar negrito” engrossa mesmo assim.
         </p>

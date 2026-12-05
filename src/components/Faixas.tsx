@@ -1,7 +1,7 @@
 import { ValorDigitavel } from './painel'
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Plus, SlidersHorizontal, Trash2, Type, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { alturaDaFaixa, useAlturas } from '@/store/layout'
 import { useProject } from '@/store/project'
@@ -269,6 +269,8 @@ export interface ClipeDaFaixa {
   imagem?: string
   /** Camada de ajuste: roxa, sem miniatura. */
   ajuste?: boolean
+  /** (2.21) Texto livre: ambar, com o proprio texto no lugar da miniatura. */
+  texto?: boolean
   /** As transicoes do proprio clipe (faixa de video). */
   transEntrada?: Transition
   transSaida?: Transition
@@ -708,7 +710,9 @@ function Clipe({
           ? 'border-[#4f9a74] bg-[#2b5a43]'
           : c.ajuste
             ? 'border-[#9a7bd6] bg-[#43356b]'
-            : 'border-[#5b7fb8] bg-[#2c4670]',
+            : c.texto
+              ? 'border-[#c9a24a] bg-[#5a4620]'
+              : 'border-[#5b7fb8] bg-[#2c4670]',
         escolhido === 'principal' ? 'ring-2 ring-accent' : escolhido === 'junto' ? 'ring-2 ring-accent/60' : '',
       ].join(' ')}
     >
@@ -747,6 +751,9 @@ function Clipe({
         >
           <IconeDaTransicao tipo={c.transSaida} size={9} />
         </span>
+      )}
+      {c.texto && (
+        <Type size={12} strokeWidth={1.75} className="pointer-events-none absolute left-1.5 top-1.5 text-white/70" />
       )}
       {c.ajuste && (
         <SlidersHorizontal

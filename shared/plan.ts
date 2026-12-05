@@ -432,7 +432,13 @@ export function toRenderProps(
    */
   formato: Formato = FORMATO_PADRAO,
   /** A faixa de video: as sobreposicoes, com a URL do arquivo preparado. */
-  sobreposicoesDoProjeto: readonly (SobreposicaoSalva & { url: string })[] = [],
+  sobreposicoesDoProjeto: readonly (SobreposicaoSalva & {
+    url: string
+    /** (2.21) A fonte do texto ja resolvida pelo renderer (ver textosComFonte). */
+    fonteDoTexto?: { family: string; url: string } | null
+    negritoSintetico?: boolean
+    italicoSintetico?: boolean
+  })[] = [],
   /**
    * FOCO AO VIVO: as imagens (por id) que tocam o ORIGINAL e recortam na
    * hora pelo foco, em vez do arquivo ja recortado. "Mudo o enquadramento e o
@@ -451,7 +457,7 @@ export function toRenderProps(
    * sendo preparado) fica de fora em vez de quebrar o video.
    */
   const sobreposicoes = sobreposicoesDoProjeto
-    .filter((o) => o.url || o.tipo === 'ajuste')
+    .filter((o) => o.url || o.tipo === 'ajuste' || (o.tipo === 'texto' && o.texto))
     .map((o) => {
       const toca = Math.max(o.usarSec ?? o.durationSec - o.inicioSec, 0.05)
       const from = Math.max(0, Math.round(o.at * VIDEO_FPS))
@@ -477,6 +483,11 @@ export function toRenderProps(
         saida: ponta(o.transicaoSaida),
         url: o.url,
         tipo: o.tipo,
+        id: o.id,
+        texto: o.tipo === 'texto' ? (o.texto ?? null) : null,
+        fonteDoTexto: o.tipo === 'texto' ? (o.fonteDoTexto ?? null) : null,
+        negritoSintetico: o.tipo === 'texto' ? (o.negritoSintetico ?? false) : false,
+        italicoSintetico: o.tipo === 'texto' ? (o.italicoSintetico ?? false) : false,
         from,
         durationInFrames: Math.max(1, ate - from),
         inicioFrames: Math.max(0, Math.round(o.inicioSec * VIDEO_FPS)),

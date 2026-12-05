@@ -27,6 +27,7 @@ export const ACOES = [
   { id: 'cortar', nome: 'Cortar na agulha (bloco, clipe ou legenda escolhida)', grupo: 'Edição', padrao: ['C'] },
   { id: 'excluir', nome: 'Excluir o que estiver selecionado', grupo: 'Edição', padrao: ['X', 'Delete', 'Backspace'] },
   { id: 'ima', nome: 'Ligar / desligar o ímã', grupo: 'Edição', padrao: ['N'] },
+  { id: 'texto', nome: 'Texto novo na agulha', grupo: 'Edição', padrao: ['T'] },
   { id: 'ferramentaSelecao', nome: 'Ferramenta de seleção (laco nas faixas)', grupo: 'Edição', padrao: ['V'] },
   { id: 'copiar', nome: 'Copiar o clipe escolhido (faixa)', grupo: 'Edição', padrao: ['Ctrl+C'] },
   { id: 'colar', nome: 'Colar o clipe na agulha', grupo: 'Edição', padrao: ['Ctrl+V'] },

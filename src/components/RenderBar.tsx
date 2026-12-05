@@ -52,6 +52,7 @@ import {
   captionYNoMeio,
   MUSIC_GAIN_DB_MAX,
   MUSIC_GAIN_DB_MIN,
+  medidasDo,
   VIDEO_FPS,
 } from '@shared/contract'
 import { dedupe, preflight, roteiroNaoBate } from '@shared/preflight'
@@ -1372,6 +1373,11 @@ function PresetsDeEstilo() {
  */
 function BotaoDeLayout() {
   const previewAoLado = useLayout((s) => s.previewAoLado)
+  // No deitado o preview mora sempre ao lado dos paineis (2.21): so a divisoria muda.
+  const emPe = useProject((s) => {
+    const q = medidasDo(s.formato)
+    return q.height > q.width
+  })
   const mudar = useLayout((s) => s.mudar)
   const restaurar = useLayout((s) => s.restaurar)
   const [aberto, setAberto] = useState(false)
@@ -1390,12 +1396,21 @@ function BotaoDeLayout() {
         <>
           <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
           <div className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 flex w-[260px] flex-col gap-1 rounded-md p-2">
-            <Opcao ativo={previewAoLado} onClick={() => mudar({ previewAoLado: true })}>
-              Preview ao lado do bloco
-            </Opcao>
-            <Opcao ativo={!previewAoLado} onClick={() => mudar({ previewAoLado: false })}>
-              Preview na direita, de cima a baixo
-            </Opcao>
+            {emPe ? (
+              <>
+                <Opcao ativo={previewAoLado} onClick={() => mudar({ previewAoLado: true })}>
+                  Preview ao lado do bloco
+                </Opcao>
+                <Opcao ativo={!previewAoLado} onClick={() => mudar({ previewAoLado: false })}>
+                  Preview na direita, de cima a baixo
+                </Opcao>
+              </>
+            ) : (
+              <p className="px-2 py-1 text-[11px] leading-relaxed text-ink-2">
+                No vídeo deitado o preview fica na direita, com todo o espaço que sobrar. Arraste a divisória entre
+                os painéis e o preview para mudar o tamanho.
+              </p>
+            )}
             <button
               type="button"
               onClick={() => {

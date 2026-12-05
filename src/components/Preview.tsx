@@ -10,8 +10,21 @@ import { useProject } from '@/store/project'
 import { useAjusteDasFaixas, useDucking } from './som-do-preview'
 import { Video } from '@/remotion/Video'
 import { TransformNoPreview } from './TransformNoPreview'
-import { useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN } from '@/store/layout'
-import { Maximize2, Minimize2, Pause, Play } from 'lucide-react'
+import { textosComFonte } from '@/store/textos'
+import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
+import { andar } from '@/store/transporte'
+import { dicaDoAtalho } from '@/store/atalhos'
+import {
+  ChevronFirst,
+  ChevronLast,
+  Grid3x3,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  StepBack,
+  StepForward,
+} from 'lucide-react'
 import { create } from 'zustand'
 
 /*
@@ -38,13 +51,35 @@ function useTocando(): boolean {
  *
  * O plano vem de shared/plan, tambem o mesmo que o main usa no render.
  */
-export function Preview() {
+/**
+ * `coluna`: o visor em pe numa coluna de cima a baixo -- a ALTURA manda e a
+ * largura da coluna sai do formato. `livre` (2.21, o deitado): o visor ocupa o
+ * espaco que sobrar nos dois eixos, o maior quadro que couber.
+ */
+export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   const cheio = useVisorCheio((s) => s.aberto)
   // Em tela cheia o quadro ocupa o visor inteiro: a margem do zoom e para as
   // alcas de um insert, e ali nao se edita.
   const zoomDoVisor = useVisor((s) => (cheio ? 1 : s.zoom))
   const quadroRef = useRef<HTMLDivElement | null>(null)
   const visorRef = useRef<HTMLDivElement | null>(null)
+  /*
+   * O TAMANHO DO VISOR, medido (2.21). Antes o deitado tinha largura presa em
+   * clamp(320px, 32vw, 560px) e sobrava meia tela vazia ao lado; o em pe
+   * dependia do aspect-ratio com altura cheia. Agora a area em volta e medida e
+   * o quadro e o maior que cabe nela, descontada a barra do visor embaixo.
+   */
+  const areaRef = useRef<HTMLDivElement | null>(null)
+  const [area, setArea] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = areaRef.current
+    if (!el) return
+    const medir = (): void => setArea({ w: el.clientWidth, h: el.clientHeight })
+    medir()
+    const observador = new ResizeObserver(medir)
+    observador.observe(el)
+    return () => observador.disconnect()
+  }, [])
   // Ctrl+roda no preview: o zoom do visor (a roda sozinha, em cima de um
   // insert escolhido, continua escalando o insert).
   useEffect(() => {
@@ -110,12 +145,23 @@ export function Preview() {
 
   const formato = useProject((s) => s.formato)
   const quadro = medidasDo(formato)
+  const aspecto = quadro.width / quadro.height
+  const alturaUtil = Math.max(0, area.h - ALTURA_DA_BARRA_DO_VISOR)
+  const caixa =
+    modo === 'coluna'
+      ? { w: Math.round(alturaUtil * aspecto), h: Math.round(alturaUtil) }
+      : alturaUtil * aspecto <= area.w
+        ? { w: Math.round(alturaUtil * aspecto), h: Math.round(alturaUtil) }
+        : { w: Math.round(area.w), h: Math.round(area.w / aspecto) }
   const hookText = useProject((s) => s.hookText)
   const hookSec = useProject((s) => s.hookSec)
   const endText = useProject((s) => s.endText)
   const endSec = useProject((s) => s.endSec)
   const sobreposicoes = useProject((s) => s.sobreposicoes)
   const faixasMudas = useProject((s) => s.faixasMudas)
+  // A fonte de cada TEXTO livre (2.21) sai destas listas, como a da legenda.
+  const fontes = useProject((s) => s.fontes)
+  const fontesDoPc = useProject((s) => s.fontesDoPc)
   /*
    * So a imagem que esta sendo ENQUADRADA AGORA toca o original, com o foco
    * recortando ao vivo; assim que o recorte novo fica pronto ela volta a copia
@@ -172,7 +218,11 @@ export function Preview() {
               scale: captionScale,
             },
             formato,
-            sobreposicoes.filter((o) => !faixasMudas.video.includes(o.faixa)),
+            textosComFonte(
+              sobreposicoes.filter((o) => !faixasMudas.video.includes(o.faixa)),
+              fontes,
+              fontesDoPc,
+            ),
             // O enquadramento do bloco escolhido muda o preview AO VIVO.
             focoAoVivo,
           )
@@ -232,6 +282,8 @@ export function Preview() {
       sobreposicoes,
       faixasMudas,
       focoAoVivo,
+      fontes,
+      fontesDoPc,
     ],
   )
 
@@ -245,29 +297,40 @@ export function Preview() {
      * da janela: o editor e quem contem a moldura.
      */
     <div
-      className={cheio ? 'fixed inset-0 z-[60] flex flex-col items-center gap-3 bg-black px-6 pt-6 pb-4' : 'contents'}
+      className={
+        cheio
+          ? 'fixed inset-0 z-[60] flex flex-col items-center gap-3 bg-black px-6 pt-6 pb-4'
+          : modo === 'livre'
+            ? 'flex min-h-0 min-w-0 flex-1 flex-col'
+            : 'flex min-h-0 shrink-0 flex-col'
+      }
+      style={cheio || modo === 'livre' ? undefined : { width: caixa.w }}
     >
-    <div className={cheio ? 'flex min-h-0 w-full flex-1 items-center justify-center' : 'contents'}>
+    <div
+      ref={areaRef}
+      className={
+        cheio
+          ? 'flex min-h-0 w-full flex-1 items-center justify-center'
+          : modo === 'livre'
+            ? 'flex min-h-0 w-full flex-1 flex-col items-center justify-center'
+            : 'flex min-h-0 w-full flex-1 flex-col items-center justify-start'
+      }
+    >
     {/*
-     * A CAIXA TEM O FORMATO DO PROJETO, e o eixo que manda muda com ele.
-     *
-     * No vertical a altura manda e a largura sai do aspecto -- o preview em pe
-     * cabe folgado ao lado dos controles. No horizontal isso se inverteria de
-     * um jeito ruim: um 16:9 com a altura da coluna mediria quase setecentos
-     * pixels de largura e comeria a area de edicao inteira. Ali quem manda e a
-     * largura, presa numa faixa, e a altura sai dela.
+     * A CAIXA TEM O FORMATO DO PROJETO e o tamanho medido (ver `caixa`): na
+     * coluna em pe a altura manda; no deitado, o maior quadro que couber.
      */}
     <div
       ref={visorRef}
-      style={{
-        aspectRatio: `${quadro.width} / ${quadro.height}`,
-        // Na tela cheia: o maior que couber no miolo.
-        ...(cheio ? { height: '100%', maxWidth: '100%' } : {}),
-      }}
+      style={
+        cheio
+          ? // Na tela cheia: o maior que couber no miolo.
+            { aspectRatio: `${quadro.width} / ${quadro.height}`, height: '100%', maxWidth: '100%' }
+          : { width: caixa.w, height: caixa.h }
+      }
       className={[
         'relative shrink-0 overflow-hidden rounded-md border border-line',
         zoomDoVisor < 1 ? 'bg-bg' : 'bg-surface',
-        cheio ? '' : quadro.width > quadro.height ? 'w-[clamp(320px,32vw,560px)] self-start' : 'h-full',
       ].join(' ')}
     >
       {images.length > 0 && audio ? (
@@ -302,10 +365,10 @@ export function Preview() {
               doubleClickToFullscreen={false}
               acknowledgeRemotionLicense
             />
+            {!cheio && <GuiasDoVisor emPe={quadro.height > quadro.width} />}
           </div>
           {/* A caixa do insert escolhido: mover, escalar e girar no proprio preview. */}
           {!cheio && <TransformNoPreview quadroRef={quadroRef} />}
-          {!cheio && <ZoomDoVisor />}
           {velocidade !== 1 && (
             <div
               className="pointer-events-none absolute left-2 top-2 z-20 rounded-sm bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white"
@@ -340,23 +403,8 @@ export function Preview() {
         </div>
       )}
 
-      {!cheio && (
-        <span className="tnum pointer-events-none absolute bottom-2 right-2 rounded-[6px] bg-black/60 px-1.5 py-0.5 text-[10px] text-white/70">
-          {quadro.width} x {quadro.height}
-        </span>
-      )}
-      {!cheio && images.length > 0 && audio && (
-        <button
-          type="button"
-          onClick={() => useVisorCheio.getState().alternar()}
-          title="Assistir em tela cheia (F)"
-          aria-label="Assistir em tela cheia"
-          className="absolute right-2 top-2 z-20 grid h-6 w-6 place-items-center rounded-[6px] bg-black/60 text-white/70 hover:text-white"
-        >
-          <Maximize2 size={12} strokeWidth={1.75} />
-        </button>
-      )}
     </div>
+    {!cheio && <BarraDoVisor largura={caixa.w} ativo={images.length > 0 && !!audio} />}
     </div>
     {cheio && <BarraDaTelaCheia duracaoSec={durationInFrames / VIDEO_FPS} />}
     </div>
@@ -410,8 +458,209 @@ function BarraDaTelaCheia({ duracaoSec }: { duracaoSec: number }) {
   )
 }
 
+/** A altura da barra do visor com a folga de cima, em px. */
+const ALTURA_DA_BARRA_DO_VISOR = 40
+
 /**
- * O ZOOM DO VISOR, no canto de baixo do preview: menos, o valor (clique volta
+ * (2.21) A BARRA DO VISOR, embaixo do video, como no DaVinci e no CapCut:
+ * andar por corte e por quadro e tocar no meio; as guias, o zoom e a tela
+ * cheia na direita. O zoom e a tela cheia moravam por cima da imagem, nos
+ * cantos -- cobriam justo onde a legenda e a marca d'agua ficam.
+ */
+function BarraDoVisor({ largura, ativo }: { largura: number; ativo: boolean }) {
+  const playing = useProject((s) => s.playing)
+  const rendering = useProject((s) => s.render !== null)
+  const formato = useProject((s) => s.formato)
+  const q = medidasDo(formato)
+  const pode = ativo && !rendering
+  const dica = (acao: Parameters<typeof dicaDoAtalho>[0]): string => {
+    const d = dicaDoAtalho(acao)
+    return d ? ` (${d})` : ''
+  }
+  const botao =
+    'grid size-7 shrink-0 place-items-center rounded-sm text-ink-2 transition-colors hover:bg-white/[0.06] hover:text-ink disabled:opacity-30'
+  const larga = largura >= 460
+  return (
+    <div
+      className="mt-2 flex h-8 shrink-0 items-center justify-between gap-1"
+      style={{ width: Math.max(largura, 0) }}
+      data-barra-do-visor
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {larga && <span className="tnum truncate text-[10px] text-ink-3">{q.width} x {q.height}</span>}
+      </div>
+      <div className="flex shrink-0 items-center">
+        <button type="button" className={botao} disabled={!pode} onClick={() => andar('corteAnterior')} title={`Corte anterior${dica('corteAnterior')}`} aria-label="Corte anterior">
+          <ChevronFirst size={15} strokeWidth={1.5} />
+        </button>
+        <button type="button" className={botao} disabled={!pode} onClick={() => andar('quadroAnterior')} title={`Um quadro para trás${dica('quadroAnterior')}`} aria-label="Um quadro para trás">
+          <StepBack size={14} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          disabled={!pode}
+          onClick={() => useProject.getState().togglePlay()}
+          aria-label={playing ? 'Pausar' : 'Reproduzir'}
+          title={`${playing ? 'Pausar' : 'Reproduzir'}${dica('tocar')}`}
+          className="mx-1 grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-ink transition-colors hover:bg-white/[0.12] disabled:opacity-30"
+        >
+          {playing ? (
+            <Pause size={13} strokeWidth={1.5} fill="currentColor" />
+          ) : (
+            <Play size={13} strokeWidth={1.5} fill="currentColor" className="ml-0.5" />
+          )}
+        </button>
+        <button type="button" className={botao} disabled={!pode} onClick={() => andar('quadroSeguinte')} title={`Um quadro para frente${dica('quadroSeguinte')}`} aria-label="Um quadro para frente">
+          <StepForward size={14} strokeWidth={1.5} />
+        </button>
+        <button type="button" className={botao} disabled={!pode} onClick={() => andar('corteSeguinte')} title={`Próximo corte${dica('corteSeguinte')}`} aria-label="Próximo corte">
+          <ChevronLast size={15} strokeWidth={1.5} />
+        </button>
+      </div>
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+        <MenuDasGuias emPe={q.height > q.width} />
+        <ZoomDoVisor />
+        <button
+          type="button"
+          disabled={!ativo}
+          onClick={() => useVisorCheio.getState().alternar()}
+          title={`Assistir em tela cheia${dica('visorCheio')}`}
+          aria-label="Assistir em tela cheia"
+          className={botao}
+        >
+          <Maximize2 size={13} strokeWidth={1.5} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** O menu das guias: cada uma liga e desliga sozinha. */
+function MenuDasGuias({ emPe }: { emPe: boolean }) {
+  const guias = useGuias()
+  const [aberto, setAberto] = useState(false)
+  const alguma = guias.segura || guias.grade || guias.centro
+  const opcoes: { qual: keyof Guias; nome: string; dica: string }[] = [
+    {
+      qual: 'segura',
+      nome: emPe ? 'Área do app (Shorts/TikTok/Reels)' : 'Margens de segurança',
+      dica: emPe
+        ? 'Escurece onde o título, a descrição e os botões do app cobrem o vídeo'
+        : 'Título dentro dos 90% do meio, ação dentro dos 95%',
+    },
+    { qual: 'grade', nome: 'Grade (terços)', dica: 'As linhas dos terços, para compor' },
+    { qual: 'centro', nome: 'Centro', dica: 'A cruz do meio, para alinhar texto e insert' },
+  ]
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        title="Guias do visor: área do app, grade, centro (só no preview, nunca no vídeo)"
+        aria-label="Guias do visor"
+        className={[
+          'grid size-7 shrink-0 place-items-center rounded-sm transition-colors hover:bg-white/[0.06]',
+          alguma ? 'text-accent' : 'text-ink-2 hover:text-ink',
+        ].join(' ')}
+      >
+        <Grid3x3 size={14} strokeWidth={1.5} />
+      </button>
+      {aberto && (
+        <>
+          <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
+          <div className="glass enter absolute bottom-[calc(100%+6px)] right-0 z-50 flex w-[250px] flex-col gap-0.5 rounded-md p-1.5">
+            <span className="px-2 pt-1 pb-1.5 text-[10px] font-medium uppercase tracking-wide text-ink-3">Guias do visor</span>
+            {opcoes.map((o) => (
+              <button
+                key={o.qual}
+                type="button"
+                onClick={() => guias.alternar(o.qual)}
+                title={o.dica}
+                className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-white/[0.05] hover:text-ink"
+              >
+                <span
+                  className={[
+                    'grid size-3.5 shrink-0 place-items-center rounded-[3px] border text-[9px]',
+                    guias[o.qual] ? 'border-accent bg-accent text-white' : 'border-line-strong',
+                  ].join(' ')}
+                >
+                  {guias[o.qual] ? '✓' : ''}
+                </span>
+                {o.nome}
+              </button>
+            ))}
+            <p className="px-2 pt-1 pb-0.5 text-[10px] leading-relaxed text-ink-3">Aparecem só aqui no preview. O vídeo sai sem elas.</p>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/*
+ * A AREA QUE O APP COBRE no em pe, em fracao do quadro 9:16. Medida nas tres
+ * interfaces (Shorts, TikTok, Reels) e somada pela pior de cada lado: o titulo
+ * e a descricao embaixo, a coluna de botoes (curtir, comentar...) na direita, a
+ * barra de cima com a busca e o "Seguindo/Para voce".
+ */
+const AREA_DO_APP = { topo: 0.08, base: 0.2, direita: 0.15, botoesDe: 0.42 } as const
+
+/** As guias por cima do video (so no preview). */
+function GuiasDoVisor({ emPe }: { emPe: boolean }) {
+  const { segura, grade, centro } = useGuias()
+  if (!segura && !grade && !centro) return null
+  const sombra = 'absolute bg-black/45'
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10" data-guias-do-visor>
+      {segura && emPe && (
+        <>
+          <div className={`${sombra} inset-x-0 top-0`} style={{ height: `${AREA_DO_APP.topo * 100}%` }} />
+          <div className={`${sombra} inset-x-0 bottom-0`} style={{ height: `${AREA_DO_APP.base * 100}%` }} />
+          <div
+            className={`${sombra} right-0`}
+            style={{
+              top: `${AREA_DO_APP.botoesDe * 100}%`,
+              bottom: `${AREA_DO_APP.base * 100}%`,
+              width: `${AREA_DO_APP.direita * 100}%`,
+            }}
+          />
+          <div
+            className="absolute border border-dashed border-white/60"
+            style={{
+              top: `${AREA_DO_APP.topo * 100}%`,
+              bottom: `${AREA_DO_APP.base * 100}%`,
+              left: '4%',
+              right: '4%',
+            }}
+          />
+        </>
+      )}
+      {segura && !emPe && (
+        <>
+          <div className="absolute inset-[2.5%] border border-dashed border-white/40" />
+          <div className="absolute inset-[5%] border border-dashed border-white/70" />
+        </>
+      )}
+      {grade && (
+        <>
+          <div className="absolute inset-y-0 left-1/3 w-px bg-white/40" />
+          <div className="absolute inset-y-0 left-2/3 w-px bg-white/40" />
+          <div className="absolute inset-x-0 top-1/3 h-px bg-white/40" />
+          <div className="absolute inset-x-0 top-2/3 h-px bg-white/40" />
+        </>
+      )}
+      {centro && (
+        <>
+          <div className="absolute left-1/2 top-1/2 h-6 w-px -translate-x-1/2 -translate-y-1/2 bg-white/80" />
+          <div className="absolute left-1/2 top-1/2 h-px w-6 -translate-x-1/2 -translate-y-1/2 bg-white/80" />
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * O ZOOM DO VISOR, na barra embaixo do preview: menos, o valor (clique volta
  * a 100%) e mais. Ctrl+roda faz o mesmo.
  */
 function ZoomDoVisor() {
@@ -419,16 +668,16 @@ function ZoomDoVisor() {
   const definir = useVisor((s) => s.definir)
   // Le o zoom de AGORA (e nao o do render): cliques seguidos somam todos.
   const passo = (sinal: 1 | -1): void => definir(Math.round((useVisor.getState().zoom + sinal * 0.1) * 10) / 10)
-  const botao = 'grid h-5 w-5 place-items-center text-white/70 hover:text-white disabled:opacity-30'
+  const botao = 'grid h-6 w-5 place-items-center text-ink-3 hover:text-ink disabled:opacity-30'
   return (
     <div
-      className="absolute bottom-2 left-2 z-20 flex items-center rounded-[6px] bg-black/60 text-[10px]"
+      className="flex items-center rounded-sm text-[10px]"
       title="Zoom do visor (Ctrl+roda): menor, sobra espaço em volta para as alças de um insert grande"
     >
       <button type="button" className={botao} disabled={zoom <= ZOOM_DO_VISOR_MIN} onClick={() => passo(-1)} aria-label="Diminuir o zoom do visor">
         −
       </button>
-      <button type="button" className="tnum px-1 text-white/70 hover:text-white" onClick={() => definir(1)} title="Voltar a 100%">
+      <button type="button" className="tnum w-9 text-center text-ink-2 hover:text-ink" onClick={() => definir(1)} title="Voltar a 100%">
         {Math.round(zoom * 100)}%
       </button>
       <button type="button" className={botao} disabled={zoom >= 1} onClick={() => passo(1)} aria-label="Aumentar o zoom do visor">

@@ -8,6 +8,7 @@ import { AjusteEdit } from './AjusteEdit'
 import { AjusteDaTransicaoCampos, PaletaDeTransicoes } from './EditorDeTransicao'
 import { TransformDoClipe } from './TransformDoClipe'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
+import { TextoEdit } from './TextoEdit'
 
 /**
  * O INSPETOR do clipe escolhido na faixa de video -- seta, imagem, .mov.
@@ -43,11 +44,15 @@ export function SobreposicaoEdit({ id }: { id: string }) {
 
   const toca = o.usarSec ?? o.durationSec - o.inicioSec
 
+  const ehTexto = o.tipo === 'texto'
+
   return (
     <Colunas>
+      {/* (2.21) O texto livre: o que esta escrito e a letra vem antes do transform. */}
+      {ehTexto && <TextoEdit o={o} alvos={alvos} />}
       <Coluna>
         <Grupo
-          titulo={`Clipe V${o.faixa + 1}`}
+          titulo={ehTexto ? `Posição do texto · V${o.faixa + 1}` : `Clipe V${o.faixa + 1}`}
           acao={
             <>
               <Botaozinho
@@ -72,10 +77,12 @@ export function SobreposicaoEdit({ id }: { id: string }) {
           }
         >
           <p className="truncate text-[11px] text-ink-2" title={o.path}>
-            {alvos.length > 1 ? `${alvos.length} clipes escolhidos -- mexer aqui muda todos` : o.fileName}
+            {alvos.length > 1 ? `${alvos.length} clipes escolhidos -- mexer aqui muda todos` : ehTexto ? 'Na tela por' : o.fileName}
             {alvos.length <= 1 && <span className="tnum ml-2 text-ink-3">{toca.toFixed(2)}s</span>}
           </p>
           <TransformDoClipe o={o} alvos={alvos} comPresetsDeGiro />
+          {!ehTexto && (
+          <>
           <Linha label="Preencher" title="Cobrir a tela inteira (corta o que sobra), ou o arquivo inteiro com bordas">
             <Botaozinho active={!!o.preencher} onClick={() => ajustar(id, { preencher: !o.preencher })}>
               <Expand size={11} strokeWidth={1.5} />
@@ -88,6 +95,8 @@ export function SobreposicaoEdit({ id }: { id: string }) {
               {o.espelhar ? 'Espelhado' : 'Espelhar horizontal'}
             </Botaozinho>
           </Linha>
+          </>
+          )}
           <Linha label="Fade entra" title="A opacidade sobe do zero nesse tempo. Também dá para puxar a alça no canto do clipe.">
             <Deslizante valor={o.fadeInSec ?? 0} min={0} max={Math.max(0.1, toca)} step={0.05} padrao={0}
               texto={`${(o.fadeInSec ?? 0).toFixed(2)}s`} onChange={(v) => ajustar(id, { fadeInSec: v })} />
