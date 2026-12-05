@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import type { InferenceSession } from 'onnxruntime-node'
@@ -146,7 +147,13 @@ function limparVersoesVelhas(): void {
   try {
     if (!existsSync(cacheDir)) return
     for (const nome of readdirSync(cacheDir)) {
-      if (nome.includes(`-v${VERSAO_DO_UPSCALE}-`)) continue
+      if (nome.includes(`-v${VERSAO_DO_UPSCALE}-`)) {
+        // O cache pelo arquivo vale entre sessoes: sai so o que ficou sem uso.
+        if (!nome.startsWith(PREFIXO_DO_ARQUIVO)) continue
+        const caminho = join(cacheDir, nome)
+        if (Date.now() - statSync(caminho).mtimeMs > CACHE_SEM_USO_MS) rmSync(caminho, { force: true })
+        continue
+      }
       rmSync(join(cacheDir, nome), { force: true })
     }
   } catch (err) {
@@ -203,6 +210,65 @@ export function janelaDaFonte(
     height: h,
   }
 }
+
+/**
+ * A fonte ja tem mais pixel do que o video final precisa?
+ *
+ * Um clipe 4K (3840x2160) da, no 9:16, uma janela de 1215x2160: mais que os
+ * 1080x1920 do video. Melhorar isso nao muda nada na tela, mas custa caro: o
+ * modelo amplia 4x, entao cada quadro vira 4860x8640 antes de encolher -- uns
+ * 4x o trabalho de um clipe 1080p. Foi o "upscale travado no 63" do B-roll do
+ * jogo em 4K (dez/2026): nao travava, so levava minutos por clipe.
+ */
+export function fonteJaNitida(largura: number, altura: number): boolean {
+  if (!(largura > 0 && altura > 0)) return false
+  const janela = janelaDaFonte(largura, altura, 0.5, 0.5)
+  const medidas = medidasAtuais()
+  // Estritamente maior: o do mesmo tamanho do video (1080p no long form, 1080x1920
+  // no short) continua passando pelo modelo, como sempre passou.
+  return janela.width > medidas.width && janela.height > medidas.height
+}
+
+/**
+ * A janela com largura e altura PARES, para o recorte do ffmpeg.
+ *
+ * O clipe e yuv420p, e o `crop` do ffmpeg arredonda medida impar para baixo:
+ * pedido 1215 de largura, sai 1214. Este lado lia os quadros como 1215, entao
+ * cada linha escorregava um pixel em relacao a anterior e o video saia torto,
+ * em diagonal (o B-roll do jogo em 4K, dez/2026: 3840x2160 da janela 1215).
+ * Medido: 1215x2160 rgb24 = 7.873.200 bytes pedidos, 7.866.720 entregues.
+ * Um pixel a menos de cada lado nao muda o enquadramento na tela.
+ */
+export function janelaPar(j: { left: number; top: number; width: number; height: number }): typeof j {
+  return { ...j, width: Math.max(2, j.width - (j.width % 2)), height: Math.max(2, j.height - (j.height % 2)) }
+}
+
+/**
+ * A chave do arquivo da fonte no cache: caminho, tamanho e data.
+ *
+ * Antes era o id da cena, sorteado a cada vez que o projeto abre -- o cache so
+ * valia ate fechar o app. Fechar para atualizar, ou o MCP reabrir o projeto
+ * depois de editar, refazia o upscale inteiro (minutos de GPU). Pelo arquivo, o
+ * mesmo clipe com o mesmo enquadramento e reaproveitado em qualquer sessao e em
+ * qualquer projeto. Trocar o arquivo no disco muda o tamanho ou a data, e a
+ * chave junto.
+ */
+function chaveDoArquivo(caminho: string): string {
+  let assinatura = caminho
+  try {
+    const st = statSync(caminho)
+    assinatura += `|${st.size}|${Math.round(st.mtimeMs)}`
+  } catch {
+    // Sem stat, a chave fica so pelo caminho: o ffmpeg reclama logo adiante.
+  }
+  return createHash('sha1').update(assinatura).digest('hex').slice(0, 20)
+}
+
+/** Os arquivos pela chave do arquivo comecam assim (os antigos, pelo id da cena). */
+const PREFIXO_DO_ARQUIVO = 'arq-'
+
+/** Cache pelo arquivo sem uso ha mais disso sai na abertura do app. */
+const CACHE_SEM_USO_MS = 21 * 86_400_000
 
 /**
  * Amplia um quadro cru e devolve o quadro do render (1242x2208) pronto.
@@ -471,7 +537,7 @@ async function ampliarClipe(
   onFrame: (feitos: number) => void,
 ): Promise<void> {
   const medidas = medidasAtuais()
-  const janela = janelaDaFonte(asset.width, asset.height, asset.focusX, asset.focusY)
+  const janela = janelaPar(janelaDaFonte(asset.width, asset.height, asset.focusX, asset.focusY))
   const fps = 24000 / 1001
 
   const argsEntrada = [
@@ -702,6 +768,8 @@ export async function upscaleAssets(
 
   for (const [i, asset] of assets.entries()) {
     if (cancelado) throw new UpscaleCancelado()
+    // Fora do mapa = o render usa o arquivo original (store/projeto/render.ts).
+    if (fonteJaNitida(asset.width, asset.height)) continue
     const ate = limites[asset.id]
     // O limite entra na chave: usar mais do clipe depois exige melhorar de novo.
     /*
@@ -719,9 +787,17 @@ export async function upscaleAssets(
       // devolveria do cache o clipe ainda tocando para frente.
       (asset.invertido ? '-inv' : '')
     const ext = asset.kind === 'video' ? 'mp4' : 'jpg'
-    const destino = join(dir, `${asset.id}-${marca}.${ext}`)
+    const destino = join(dir, `${PREFIXO_DO_ARQUIVO}${chaveDoArquivo(asset.path)}-${marca}.${ext}`)
 
-    if (!existsSync(destino)) {
+    if (existsSync(destino)) {
+      // Usado agora: a limpeza por tempo (limparVersoesVelhas) conta a partir daqui.
+      try {
+        const agora = new Date()
+        utimesSync(destino, agora, agora)
+      } catch {
+        // Sem marcar, ele so sai mais cedo da limpeza: nada quebra.
+      }
+    } else {
       const parcial = `${destino}.part.${ext}`
       onProgress(i, assets.length, asset.fileName)
       try {
