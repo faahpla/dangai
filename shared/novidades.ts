@@ -20,6 +20,19 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.22.0',
+    itens: [
+      'Grão de filme: botão “Grão” na barra de cima (e na aba Vídeo). Liga, escolhe um estilo pronto (Sutil, Filme ou Forte), a intensidade e o tamanho do grão. Vale para o vídeo inteiro, por baixo da legenda e da marca, e o próximo projeto já nasce com o mesmo grão. Na prévia pequena ele quase some: confira em tela cheia (F).',
+      'Abas no meio do editor: Vídeo, o que está escolhido (ex.: “Bloco 5” ou “Clipe · V2”), Legendas e Bins. A aba Vídeo junta o grão, a lista de marcadores (clique leva a agulha), o resumo do vídeo e os atalhos. A fila de cenas ficou escondida — um clique em “Mostrar a fila de cenas” abre.',
+      'Enquadrar pela prévia: com um bloco escolhido, arraste a imagem na prévia grande para enquadrar e use a roda do mouse para o zoom do bloco (Shift anda reto).',
+      'Velocidade também nos clipes das faixas V1/V2 (0,25x a 4x), no painel do clipe. O som que estiver na faixa de áudio continua em 1x.',
+      'Cadeado e olho em cada faixa: faixa trancada não deixa escolher nem arrastar nada nela (fica listrada); o olho esconde a faixa de vídeo.',
+      'Linha do tempo: mais alta, zoom com lupa e porcentagem, e o botão “Caber tudo” (Shift+Z) que mostra o vídeo inteiro com todas as faixas. O play e o relógio ficam só embaixo da prévia.',
+      'Avisos juntos por tipo: em vez de “198 avisos”, uma linha como “Blocos curtos · 198”, que abre a lista. Os que estragam o vídeo aparecem em destaque.',
+      'Rodapé mais fino e útil: “Salvo há 12 s”, o nome do projeto e o último vídeo renderizado. Marcadores novos nascem azuis e a linha deles pelas faixas é tracejada, para não confundir com a agulha.',
+    ],
+  },
+  {
     versao: '2.21.0',
     itens: [
       'Texto livre, como no CapCut: aperte T (ou o botão “Texto” na linha do tempo) e um texto nasce na agulha, já pronto para digitar. Escolha a fonte (inclusive as do PC), tamanho, cor, contorno, sombra, tarja de fundo, alinhamento e maiúsculas. Tem estilos prontos (Clássico, Destaque, Tarja preta, Tarja branca, Alerta) e animação de entrada: digitando, palavra por palavra ou pop. Arraste, gire e anime o texto na prévia como qualquer clipe.',
