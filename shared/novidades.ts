@@ -20,6 +20,16 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.21.0',
+    itens: [
+      'Texto livre, como no CapCut: aperte T (ou o botão “Texto” na linha do tempo) e um texto nasce na agulha, já pronto para digitar. Escolha a fonte (inclusive as do PC), tamanho, cor, contorno, sombra, tarja de fundo, alinhamento e maiúsculas. Tem estilos prontos (Clássico, Destaque, Tarja preta, Tarja branca, Alerta) e animação de entrada: digitando, palavra por palavra ou pop. Arraste, gire e anime o texto na prévia como qualquer clipe.',
+      'Velocidade do bloco: no painel do bloco, “Velocidade” de 0,25x a 4x — câmera lenta ou acelerado. O bloco mostra o selo (ex.: 0,5x) na linha do tempo, e o vídeo sai igual à prévia. Vale para os blocos de cena; os clipes das faixas V1/V2 continuam em 1x.',
+      'Marcadores: aperte M para marcar onde a agulha está (M de novo no mesmo lugar tira). A bandeirinha aparece na régua: clique leva a agulha até ela, arrastar muda o lugar, dois cliques abrem uma nota e a cor. Shift+↑ e Shift+↓ pulam de um marcador para o outro, e o ímã gruda neles. Ficam salvos no projeto e não aparecem no vídeo.',
+      'Long Form: a prévia ficou bem maior — ocupa todo o espaço ao lado dos painéis, e dá para puxar a divisória entre os dois para o tamanho que quiser.',
+      'Barra embaixo da prévia: tamanho do vídeo, voltar/avançar quadro e corte, play, zoom da prévia e tela cheia. E as guias: área do app (onde o título e os botões do Shorts/TikTok cobrem o vídeo), margens de segurança no horizontal, grade dos terços e cruz do centro.',
+    ],
+  },
+  {
     versao: '2.20.0',
     itens: [
       'Render bem mais rápido: o vídeo é desenhado em pedaços, vários ao mesmo tempo. Medido aqui: um Short de 33 s caiu de 38 s para 18 s, e um Long Form de 10 min de 20 min para 7 min. Vale também depois do upscale.',
