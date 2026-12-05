@@ -6,10 +6,11 @@ import { duracaoDoTrecho, fonteDaLegenda, medidasDo, SEM_SINTESE, VIDEO_FPS } fr
 import { toRenderProps } from '@shared/plan'
 import type { ImageAsset, ScenePlan } from '@shared/contract'
 import { sfxParaDisparar } from '@shared/sfx'
-import { useProject } from '@/store/project'
+import { formatTimecode, useProject } from '@/store/project'
 import { useAjusteDasFaixas, useDucking } from './som-do-preview'
 import { Video } from '@/remotion/Video'
 import { TransformNoPreview } from './TransformNoPreview'
+import { BlocoNoPreview } from './BlocoNoPreview'
 import { textosComFonte } from '@/store/textos'
 import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
 import { andar } from '@/store/transporte'
@@ -373,6 +374,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
           </div>
           {/* A caixa do insert escolhido: mover, escalar e girar no proprio preview. */}
           {!cheio && <TransformNoPreview quadroRef={quadroRef} />}
+          {/* (2.22) O bloco escolhido: arrastar enquadra, a roda da o zoom dele. */}
+          {!cheio && <BlocoNoPreview quadroRef={quadroRef} />}
           {velocidade !== 1 && (
             <div
               className="pointer-events-none absolute left-2 top-2 z-20 rounded-sm bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white"
@@ -490,8 +493,13 @@ function BarraDoVisor({ largura, ativo }: { largura: number; ativo: boolean }) {
       style={{ width: Math.max(largura, 0) }}
       data-barra-do-visor
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        {larga && <span className="tnum truncate text-[10px] text-ink-3">{q.width} x {q.height}</span>}
+      {/*
+        (2.22) O RELOGIO mora aqui, junto do play -- um lugar so para tocar e
+        ver o tempo (a barra da linha do tempo nao repete mais). As medidas do
+        video ficam no tooltip.
+      */}
+      <div className="flex min-w-0 flex-1 items-center gap-1" title={`Vídeo ${q.width} x ${q.height}`}>
+        <RelogioDoVisor completo={larga} />
       </div>
       <div className="flex shrink-0 items-center">
         <button type="button" className={botao} disabled={!pode} onClick={() => andar('corteAnterior')} title={`Corte anterior${dica('corteAnterior')}`} aria-label="Corte anterior">
@@ -536,6 +544,18 @@ function BarraDoVisor({ largura, ativo }: { largura: number; ativo: boolean }) {
         </button>
       </div>
     </div>
+  )
+}
+
+/** O tempo da agulha (e o total, com espaco). So ele se redesenha a cada quadro tocado. */
+function RelogioDoVisor({ completo }: { completo: boolean }) {
+  const playhead = useProject((s) => s.playhead)
+  const total = useProject((s) => s.audio?.durationSec ?? 0)
+  return (
+    <span className="tnum flex min-w-0 items-baseline gap-1 truncate">
+      <span className="text-[13px] font-medium text-ink">{formatTimecode(playhead)}</span>
+      {completo && total > 0 && <span className="text-[10px] text-ink-3">/ {formatTimecode(total)}</span>}
+    </span>
   )
 }
 

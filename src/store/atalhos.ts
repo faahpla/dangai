@@ -29,6 +29,7 @@ export const ACOES = [
   { id: 'cortar', nome: 'Cortar na agulha (bloco, clipe ou legenda escolhida)', grupo: 'Edição', padrao: ['C'] },
   { id: 'excluir', nome: 'Excluir o que estiver selecionado', grupo: 'Edição', padrao: ['X', 'Delete', 'Backspace'] },
   { id: 'ima', nome: 'Ligar / desligar o ímã', grupo: 'Edição', padrao: ['N'] },
+  { id: 'caberTudo', nome: 'Caber tudo na linha do tempo (largura e faixas)', grupo: 'Reprodução', padrao: ['Shift+Z'] },
   { id: 'texto', nome: 'Texto novo na agulha', grupo: 'Edição', padrao: ['T'] },
   { id: 'marcador', nome: 'Marcador na agulha (de novo tira)', grupo: 'Edição', padrao: ['M'] },
   { id: 'ferramentaSelecao', nome: 'Ferramenta de seleção (laco nas faixas)', grupo: 'Edição', padrao: ['V'] },

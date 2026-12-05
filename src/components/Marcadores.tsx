@@ -120,7 +120,13 @@ export function LinhasDosMarcadores({ duration, largura }: { duration: number; l
         <div
           key={m.id}
           className="pointer-events-none absolute inset-y-0 z-[24] w-px"
-          style={{ left: (m.at / duration) * largura, background: COR_DO_MARCADOR[m.cor] ?? COR_DO_MARCADOR.rosa, opacity: 0.45 }}
+          style={{
+            left: (m.at / duration) * largura,
+            // Tracejada: a agulha e a linha cheia, e as duas nao se confundem.
+            backgroundImage: `linear-gradient(to bottom, ${COR_DO_MARCADOR[m.cor] ?? COR_DO_MARCADOR.azul} 50%, transparent 50%)`,
+            backgroundSize: '1px 6px',
+            opacity: 0.6,
+          }}
         />
       ))}
     </>

@@ -53,14 +53,10 @@ export function StatusBar({ isDragging }: StatusBarProps) {
 
   // So o nome do arquivo: o caminho inteiro e ruido, e o botao "Abrir pasta"
   // esta a um clique de distancia.
-  const idleMessage = isDragging
-    ? 'Solte para importar'
-    : lastOutput
-      ? `Renderizado · ${lastOutput.split(/[\\/]/).pop()}`
-      : (audio?.fileName ?? 'Solte a narração e as prints')
+  const idleMessage = isDragging ? 'Solte para importar' : audio ? null : 'Solte a narração e as prints'
 
   return (
-    <footer className="flex h-[38px] shrink-0 items-center justify-between gap-4 border-t border-line px-6">
+    <footer className="flex h-7 shrink-0 items-center justify-between gap-4 border-t border-line px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {/* O que os modulos ligados tem a dizer (ex.: uma analise rodando). */}
         <ItensDosModulosNaBarraDeStatus />
@@ -131,8 +127,10 @@ export function StatusBar({ isDragging }: StatusBarProps) {
               Abrir pasta
             </button>
           </span>
-        ) : (
+        ) : idleMessage ? (
           <span className="truncate text-[11px] text-ink-3">{idleMessage}</span>
+        ) : (
+          <EstadoDoSalvo ultimoVideo={lastOutput} />
         )}
       </div>
 
@@ -158,7 +156,13 @@ export function StatusBar({ isDragging }: StatusBarProps) {
         </button>
       )}
 
-      {!busy && planOrigin && <PlanBadge origin={planOrigin} note={aiNote} pelaNarracao={notaDoRoteiro !== null} />}
+      {/*
+        (2.22) De onde vieram as cenas so aparece quando NAO e o normal
+        (montado pelo roteiro): ai e informacao; no normal era uma linha gasta.
+      */}
+      {!busy && planOrigin && planOrigin !== 'auto' && (
+        <PlanBadge origin={planOrigin} note={aiNote} pelaNarracao={notaDoRoteiro !== null} />
+      )}
 
       <UpdateChip appVersion={appVersion} />
 
@@ -173,6 +177,57 @@ export function StatusBar({ isDragging }: StatusBarProps) {
       </button>
     </footer>
   )
+}
+
+/**
+ * (2.22) O PROJETO ESTA SALVO? O rodape mostrava so o nome da narracao; agora
+ * diz o que importa: "Salvo há 12 s · curto.dangai", "Salvando…", ou que o
+ * projeto ainda nao tem arquivo (Ctrl+S). Depois do render, o nome do video.
+ */
+function EstadoDoSalvo({ ultimoVideo }: { ultimoVideo: string | null }) {
+  const sujo = useProject((s) => s.projectDirty)
+  const caminho = useProject((s) => s.projectPath)
+  const [salvoEm, setSalvoEm] = useState<number>(() => Date.now())
+  const [, setTique] = useState(0)
+
+  useEffect(() => {
+    if (!sujo) setSalvoEm(Date.now())
+  }, [sujo, caminho])
+  useEffect(() => {
+    const id = window.setInterval(() => setTique((t) => t + 1), 10_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const video = ultimoVideo ? (
+    <span className="truncate text-ink-3"> · Renderizado: {nomeDoArquivo(ultimoVideo)}</span>
+  ) : null
+  if (!caminho) {
+    return (
+      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-3" title="O projeto ainda não tem arquivo: Ctrl+S escolhe onde salvar">
+        <span className="size-1.5 shrink-0 rounded-full bg-amber-400" />
+        <span className="truncate">
+          Sem arquivo · Ctrl+S para salvar
+          {video}
+        </span>
+      </span>
+    )
+  }
+  const seg = Math.max(0, Math.round((Date.now() - salvoEm) / 1000))
+  const quando = seg < 10 ? 'agora' : seg < 60 ? `há ${seg} s` : seg < 3600 ? `há ${Math.floor(seg / 60)} min` : `há ${Math.floor(seg / 3600)} h`
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-3" title={caminho}>
+      <span className={['size-1.5 shrink-0 rounded-full', sujo ? 'bg-amber-400' : 'bg-emerald-400'].join(' ')} />
+      <span className="truncate">
+        {sujo ? 'Salvando…' : `Salvo ${quando}`}
+        <span className="text-ink-3/70"> · {nomeDoArquivo(caminho)}</span>
+        {video}
+      </span>
+    </span>
+  )
+}
+
+function nomeDoArquivo(caminho: string): string {
+  return caminho.split(/[\\/]/).pop() ?? caminho
 }
 
 /**

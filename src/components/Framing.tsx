@@ -10,7 +10,7 @@ import { useProject } from '@/store/project'
  * Era constante, e com isso a janela de enquadrar desenhava 9:16 mesmo num
  * projeto horizontal -- mostrando ao usuario um recorte que o render nao faria.
  */
-function proporcaoDoQuadro(formato: Formato): number {
+export function proporcaoDoQuadro(formato: Formato): number {
   const { width, height } = medidasDo(formato)
   return width / height
 }

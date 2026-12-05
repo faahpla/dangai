@@ -17,6 +17,8 @@ import { useFileDrop } from '@/hooks/useFileDrop'
 import { Dropzone } from '@/components/Dropzone'
 import { Timeline } from '@/components/Timeline'
 import { VisaoGeral } from '@/components/VisaoGeral'
+import { AbasDoPainel } from '@/components/AbasDoPainel'
+import { usePainel } from '@/store/painel'
 import { SceneCard } from '@/components/SceneCard'
 import { SceneEdit } from '@/components/SceneEdit'
 import { SobreposicaoEdit } from '@/components/SobreposicaoEdit'
@@ -94,8 +96,12 @@ export function App() {
     const q = medidasDo(s.formato)
     return q.height > q.width
   })
+  // (2.22) A aba Video mostra o video inteiro sem soltar o que esta escolhido.
+  const doVideo = usePainel((s) => s.doVideo)
   /** O que ocupa o meio do editor agora (um de cada vez). */
-  const meio = captionsOpen
+  const meio = doVideo
+    ? 'nada'
+    : captionsOpen
     ? 'legendas'
     : binsOpen
       ? 'bins'
@@ -468,6 +474,9 @@ export function App() {
         case 'ima':
           useIma.getState().alternar()
           break
+        case 'caberTudo':
+          window.dispatchEvent(new Event('dangai:caber-tudo'))
+          break
         case 'ferramentaSelecao':
           useFerramenta.getState().alternar()
           break
@@ -582,6 +591,9 @@ export function App() {
                 bloco aberto ela repetia a faixa de cenas da linha do tempo e
                 empurrava os controles para baixo.
               */}
+              <AbasDoPainel
+                ativa={meio === 'legendas' ? 'legendas' : meio === 'bins' ? 'bins' : meio === 'nada' ? 'video' : 'selecao'}
+              />
               {meio === 'legendas' ? (
                 <CaptionEditor />
               ) : meio === 'bins' ? (

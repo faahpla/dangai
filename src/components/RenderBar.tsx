@@ -4,10 +4,10 @@ import {
   LayoutPanelLeft,
   Captions,
   CaptionsOff,
-  Pencil,
   Music,
   X,
   TriangleAlert,
+  ChevronDown,
   Type,
   Hash,
   House,
@@ -56,7 +56,7 @@ import {
   medidasDo,
   VIDEO_FPS,
 } from '@shared/contract'
-import { dedupe, preflight, roteiroNaoBate } from '@shared/preflight'
+import { agruparAvisos, dedupe, preflight, roteiroNaoBate } from '@shared/preflight'
 
 /**
  * Volta para a tela de soltar arquivos -- o comeco de um video novo.
@@ -193,10 +193,6 @@ export function RenderBar() {
    */
   const captionCount = useProject((s) => s.captions.length)
   const toggleCaptions = useProject((s) => s.toggleCaptions)
-  const captionsOpen = useProject((s) => s.captionsOpen)
-  const binsOpen = useProject((s) => s.binsOpen)
-  const openBins = useProject((s) => s.openBins)
-  const openCaptions = useProject((s) => s.openCaptions)
   const upscale = useProject((s) => s.upscale)
   const toggleUpscale = useProject((s) => s.toggleUpscale)
   const startRender = useProject((s) => s.startRender)
@@ -243,17 +239,7 @@ export function RenderBar() {
             className={botaoDaBarra(captionsEnabled ? 'ligado' : 'normal')}
           >
             {captionsEnabled ? <Captions size={14} strokeWidth={1.5} /> : <CaptionsOff size={14} strokeWidth={1.5} />}
-            <span className="group-data-[compacto]/barra:hidden">Legendas</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openCaptions(!captionsOpen)}
-            title="Mesclar e dividir legendas"
-            aria-pressed={captionsOpen}
-            className={botaoDaBarra(captionsOpen ? 'aberto' : 'normal')}
-          >
-            <Pencil size={14} strokeWidth={1.5} />
-            <span className="group-data-[compacto]/barra:hidden">Editar</span>
+            <span className="group-data-[compacto]/barra:hidden">Legenda</span>
           </button>
           {captionsEnabled && <EstiloControl />}
         </>
@@ -265,16 +251,6 @@ export function RenderBar() {
           <Divisoria />
           <BotaoDeTransicao />
           <BotaoDoMeuJeito desligado={!canRender || busy !== null} />
-          <button
-            type="button"
-            onClick={() => openBins(!binsOpen)}
-            title="Power Bins: seus SFX, músicas e .mov, para arrastar na linha do tempo"
-            aria-pressed={binsOpen}
-            className={botaoDaBarra(binsOpen ? 'aberto' : 'normal')}
-          >
-            <FolderOpen size={14} strokeWidth={1.5} />
-            <span className="group-data-[compacto]/barra:hidden">Bins</span>
-          </button>
           <BotaoDoGrao />
           <BotaoDaMarca />
         </>
@@ -1099,55 +1075,104 @@ function Preflight() {
   const durationSec = useProject((s) => s.audio?.durationSec ?? 0)
   const selectScene = useProject((s) => s.selectScene)
   const notaDoRoteiro = useProject((s) => roteiroNaoBate(s.script, s.transcript, s.scriptNote))
+  const formato = useProject((s) => s.formato)
   const [aberto, setAberto] = useState(false)
+  const [abertos, setAbertos] = useState<ReadonlySet<string>>(new Set())
 
-  const avisos = useMemo(
-    () => dedupe(preflight({ plan, images, captions, captionsEnabled, durationSec, notaDoRoteiro })),
-    [plan, images, captions, captionsEnabled, durationSec, notaDoRoteiro],
+  const grupos = useMemo(
+    () => agruparAvisos(dedupe(preflight({ plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro }))),
+    [plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro],
   )
 
-  if (avisos.length === 0) return null
+  if (grupos.length === 0) return null
+  const importantes = grupos.filter((g) => g.importante)
+  const total = grupos.reduce((n, g) => n + g.avisos.length, 0)
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setAberto((v) => !v)}
-        title="Coisas que talvez você queira ver antes de renderizar"
+        title={`${total} ${total === 1 ? 'coisa' : 'coisas'} para olhar antes de renderizar, em ${grupos.length} ${grupos.length === 1 ? 'assunto' : 'assuntos'}`}
         className={botaoDaBarra(aberto ? 'aberto' : 'normal')}
       >
-        {/* Ambar: e para olhar, mas nao e erro (o vermelho e do erro). */}
-        <TriangleAlert size={14} strokeWidth={1.5} className="text-[#e8b65c]" />
-        {/* "⚠ 8" sozinho ninguem adivinhava o que era: agora diz "8 avisos". */}
-        <span className="tnum">{avisos.length}</span>
-        <span className="group-data-[compacto]/barra:hidden">{avisos.length === 1 ? 'aviso' : 'avisos'}</span>
+        {/* Ambar: e para olhar, mas nao e erro (o vermelho e do erro). Cinza quando nada estraga o video. */}
+        <TriangleAlert size={14} strokeWidth={1.5} className={importantes.length > 0 ? 'text-[#e8b65c]' : 'text-ink-3'} />
+        {/*
+          (2.22) O numero e de ASSUNTOS, e nao de avisos soltos: "198 avisos"
+          ninguem le. Com algo que estraga o video, ele diz "importante".
+        */}
+        <span className="group-data-[compacto]/barra:hidden">
+          {importantes.length > 0
+            ? `${importantes.length} ${importantes.length === 1 ? 'aviso importante' : 'avisos importantes'}`
+            : 'Avisos'}
+        </span>
       </button>
 
       {aberto && (
         <>
           {/* Fecha ao clicar fora sem virar modal: nao escurece nem prende o foco. */}
           <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
-          <ul className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 max-h-[420px] w-[380px] overflow-y-auto rounded-md p-1.5">
-            {avisos.map((aviso, index) => (
-              <li key={`${aviso.tipo}-${index}`}>
-                <button
-                  type="button"
-                  disabled={aviso.scene === undefined}
-                  onClick={() => {
-                    if (aviso.scene === undefined) return
-                    selectScene(aviso.scene)
-                    setAberto(false)
-                  }}
-                  className={[
-                    'w-full rounded-sm px-2.5 py-2 text-left text-[12px] leading-snug text-ink-2',
-                    aviso.scene === undefined ? 'cursor-default' : 'hover:bg-accent-dim hover:text-ink',
-                  ].join(' ')}
-                >
-                  {aviso.texto}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 flex max-h-[460px] w-[400px] flex-col gap-1 overflow-y-auto rounded-md p-1.5">
+            {grupos.map((g) => {
+              const expandido = abertos.has(g.tipo) || g.avisos.length === 1
+              const alternar = (): void =>
+                setAbertos((atual) => {
+                  const novo = new Set(atual)
+                  if (novo.has(g.tipo)) novo.delete(g.tipo)
+                  else novo.add(g.tipo)
+                  return novo
+                })
+              return (
+                <div key={g.tipo} className="rounded-sm border border-line/60">
+                  <button
+                    type="button"
+                    onClick={g.avisos.length > 1 ? alternar : undefined}
+                    className={[
+                      'flex w-full items-center gap-2 px-2.5 py-2 text-left',
+                      g.avisos.length > 1 ? 'hover:bg-white/[0.04]' : 'cursor-default',
+                    ].join(' ')}
+                  >
+                    <span className={['size-1.5 shrink-0 rounded-full', g.importante ? 'bg-[#e8b65c]' : 'bg-ink-3'].join(' ')} />
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{g.titulo}</span>
+                    {g.avisos.length > 1 && (
+                      <>
+                        <span className="tnum shrink-0 rounded-full bg-white/[0.06] px-1.5 text-[10px] text-ink-2">{g.avisos.length}</span>
+                        <ChevronDown
+                          size={12}
+                          strokeWidth={1.75}
+                          className={['shrink-0 text-ink-3 transition-transform', expandido ? 'rotate-180' : ''].join(' ')}
+                        />
+                      </>
+                    )}
+                  </button>
+                  {expandido && (
+                    <ul className="border-t border-line/60 p-1">
+                      {g.avisos.map((aviso, index) => (
+                        <li key={`${aviso.tipo}-${index}`}>
+                          <button
+                            type="button"
+                            disabled={aviso.scene === undefined}
+                            onClick={() => {
+                              if (aviso.scene === undefined) return
+                              selectScene(aviso.scene)
+                              setAberto(false)
+                            }}
+                            className={[
+                              'w-full rounded-sm px-2 py-1.5 text-left text-[11px] leading-snug text-ink-2',
+                              aviso.scene === undefined ? 'cursor-default' : 'hover:bg-accent-dim hover:text-ink',
+                            ].join(' ')}
+                          >
+                            {aviso.texto}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </>
       )}
     </div>

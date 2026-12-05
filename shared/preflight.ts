@@ -186,3 +186,38 @@ export function dedupe(avisos: readonly Aviso[]): Aviso[] {
     return true
   })
 }
+
+/**
+ * (2.22) OS AVISOS POR ASSUNTO. "198 avisos" ninguem le: a lista vira poucos
+ * grupos, os que estragam o video primeiro, cada um com quantos sao.
+ * `importante` = sai errado no MP4 (tela preta, imagem mole, legenda de outro
+ * texto); o resto e para olhar se quiser.
+ */
+export const GRUPOS_DE_AVISO: Record<AvisoTipo, { titulo: string; importante: boolean; ordem: number }> = {
+  'roteiro-nao-bate': { titulo: 'O roteiro não bate com a narração', importante: true, ordem: 0 },
+  'sobra-de-audio': { titulo: 'Fim do vídeo sem imagem', importante: true, ordem: 1 },
+  'imagem-pequena': { titulo: 'Imagens pequenas (vão sair moles)', importante: true, ordem: 2 },
+  'bloco-curto': { titulo: 'Blocos curtos (passam como flash)', importante: false, ordem: 3 },
+  'legenda-comprida': { titulo: 'Legendas compridas (encolhem para caber)', importante: false, ordem: 4 },
+  'legenda-desligada': { titulo: 'Legendas desligadas', importante: false, ordem: 5 },
+}
+
+export interface GrupoDeAvisos {
+  tipo: AvisoTipo
+  titulo: string
+  importante: boolean
+  avisos: Aviso[]
+}
+
+export function agruparAvisos(avisos: readonly Aviso[]): GrupoDeAvisos[] {
+  const porTipo = new Map<AvisoTipo, Aviso[]>()
+  for (const a of avisos) {
+    const lista = porTipo.get(a.tipo) ?? []
+    lista.push(a)
+    porTipo.set(a.tipo, lista)
+  }
+  return [...porTipo.entries()]
+    .map(([tipo, lista]) => ({ tipo, ...GRUPOS_DE_AVISO[tipo], avisos: lista }))
+    .sort((a, b) => GRUPOS_DE_AVISO[a.tipo].ordem - GRUPOS_DE_AVISO[b.tipo].ordem)
+    .map(({ ordem: _o, ...g }) => g)
+}

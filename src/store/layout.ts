@@ -28,7 +28,9 @@ export interface Layout {
   larguraDosPaineis: number
 }
 
-export const LAYOUT_PADRAO: Layout = { alturaDeBaixo: 290, larguraDoBloco: 236, previewAoLado: false, larguraDosPaineis: 680 }
+export const LAYOUT_PADRAO: Layout = { alturaDeBaixo: 350, larguraDoBloco: 236, previewAoLado: false, larguraDosPaineis: 680 }
+/** O padrao de antes da 2.22: quem ainda esta nele nunca arrastou a divisoria, e ganha a altura nova. */
+const ALTURA_DE_BAIXO_ANTIGA = 290
 
 const CHAVE = 'dangai.layout'
 
@@ -39,7 +41,7 @@ const CHAVE = 'dangai.layout'
  * cresceria 44 px e o preview encolheria o mesmo tanto -- na primeira abertura
  * a altura guardada perde a barra, uma vez so (`versao`).
  */
-const VERSAO = 3
+const VERSAO = 4
 const ALTURA_DA_BARRA_ANTIGA = 44
 
 function ler(): Layout {
@@ -50,9 +52,16 @@ function ler(): Layout {
     const antigo = versao !== VERSAO
     const layout: Layout = {
       // A barra saiu da parte de baixo na versao 2 do layout (2.5.0).
+      /*
+       * VERSAO 4 (2.22): a linha do tempo nasce mais alta (290 -> 350 px) --
+       * as faixas de audio ficavam escondidas embaixo. So para quem continua
+       * no padrao antigo; altura arrastada a mao fica como esta.
+       */
       alturaDeBaixo:
         typeof bruto.alturaDeBaixo === 'number'
-          ? Math.max(150, bruto.alturaDeBaixo - (versao < 2 ? ALTURA_DA_BARRA_ANTIGA : 0))
+          ? versao < 4 && bruto.alturaDeBaixo === ALTURA_DE_BAIXO_ANTIGA
+            ? LAYOUT_PADRAO.alturaDeBaixo
+            : Math.max(150, bruto.alturaDeBaixo - (versao < 2 ? ALTURA_DA_BARRA_ANTIGA : 0))
           : LAYOUT_PADRAO.alturaDeBaixo,
       larguraDoBloco: typeof bruto.larguraDoBloco === 'number' ? bruto.larguraDoBloco : LAYOUT_PADRAO.larguraDoBloco,
       larguraDosPaineis:
