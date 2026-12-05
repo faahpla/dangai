@@ -1,7 +1,7 @@
 import { ValorDigitavel } from './painel'
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, SlidersHorizontal, Trash2, Type, X } from 'lucide-react'
+import { Eye, EyeOff, Lock, LockOpen, Plus, SlidersHorizontal, Trash2, Type, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { alturaDaFaixa, useAlturas } from '@/store/layout'
 import { useProject } from '@/store/project'
@@ -204,6 +204,9 @@ export function Cabecalho({
   onMudo,
   extra,
   onRemover,
+  trancada,
+  onTranca,
+  olho = false,
 }: {
   nome: string
   detalhe?: string
@@ -212,6 +215,11 @@ export function Cabecalho({
   extra?: React.ReactNode
   /** Tira a faixa inteira. Aparece so com o mouse em cima do cabecalho. */
   onRemover?: () => void
+  /** (2.22) O cadeado da faixa: trancada, os clipes nao se escolhem, nao andam, nao se apagam. */
+  trancada?: boolean
+  onTranca?: () => void
+  /** (2.22) Faixa de video: o "M" e um olho (esconder e mostrar a faixa). */
+  olho?: boolean
 }) {
   return (
     <div className="group/cab flex w-full items-center gap-1">
@@ -231,18 +239,42 @@ export function Cabecalho({
         </button>
       )}
       {extra}
+      {onTranca && (
+        <button
+          type="button"
+          onClick={onTranca}
+          title={trancada ? 'Faixa trancada: os clipes não se escolhem, não andam e não se apagam. Clique para destrancar.' : 'Trancar esta faixa (nada nela muda por engano)'}
+          aria-label={trancada ? `Destrancar a faixa ${nome}` : `Trancar a faixa ${nome}`}
+          aria-pressed={trancada}
+          className={[
+            'grid size-[18px] shrink-0 place-items-center rounded-[3px] border',
+            trancada ? 'border-[#e8b65c] bg-[#e8b65c]/15 text-[#e8b65c]' : 'border-line text-ink-3 hover:text-ink',
+          ].join(' ')}
+        >
+          {trancada ? <Lock size={10} strokeWidth={2} /> : <LockOpen size={10} strokeWidth={2} />}
+        </button>
+      )}
       {onMudo && (
         <button
           type="button"
           onClick={onMudo}
-          title={mudo ? 'Faixa muda: some do preview e do render. Clique para voltar.' : 'Mutar esta faixa'}
+          title={
+            olho
+              ? mudo
+                ? 'Faixa escondida: some da prévia e do vídeo. Clique para mostrar.'
+                : 'Esconder esta faixa (some da prévia e do vídeo)'
+              : mudo
+                ? 'Faixa muda: some da prévia e do render. Clique para voltar.'
+                : 'Mutar esta faixa'
+          }
+          aria-label={olho ? (mudo ? `Mostrar a faixa ${nome}` : `Esconder a faixa ${nome}`) : `Mutar a faixa ${nome}`}
           aria-pressed={mudo}
           className={[
             'grid size-[18px] shrink-0 place-items-center rounded-[3px] border text-[9px] font-bold',
             mudo ? 'border-danger bg-danger text-white' : 'border-line text-ink-3 hover:text-ink',
           ].join(' ')}
         >
-          M
+          {olho ? mudo ? <EyeOff size={10} strokeWidth={2} /> : <Eye size={10} strokeWidth={2} /> : 'M'}
         </button>
       )}
     </div>
@@ -344,6 +376,8 @@ export function GrupoDeFaixas({
   const definirSelecao = useProject((s) => s.definirSelecaoDeClipes)
   const mudas = useProject((s) => s.faixasMudas[tipo])
   const alternarMudo = useProject((s) => s.alternarMudo)
+  const trancadas = useProject((s) => s.faixasTrancadas[tipo])
+  const alternarTranca = useProject((s) => s.alternarTranca)
   const duplicarClipe = useProject((s) => s.duplicarClipe)
   const alturas = useAlturas()
   const removerFaixa = useProject((s) => s.removerFaixa)
@@ -414,7 +448,9 @@ export function GrupoDeFaixas({
     if (!c) return
     if (g.tipo === 'mover') {
       const { at, linha } = alinharTrecho(Math.max(0, timeAt(event.clientX) - g.pega), c.toca, ima, c.id)
-      const alvo = faixaEm(event.clientY)
+      // (2.22) Faixa trancada nao recebe clipe: o arrastado fica na faixa dele.
+      const sob = faixaEm(event.clientY)
+      const alvo = trancadas.includes(sob) ? c.faixa : sob
       /*
        * VARIOS ESCOLHIDOS ANDAM JUNTOS, mantendo a distancia entre eles. O
        * grupo so anda se TODOS couberem; senao tenta sem trocar de faixa, e
@@ -501,6 +537,7 @@ export function GrupoDeFaixas({
       {ordem.map((faixa, i) => {
         const daFaixa = clipes.filter((c) => c.faixa === faixa)
         const muda = mudas.includes(faixa)
+        const trancada = trancadas.includes(faixa)
         return (
           <Linha
             key={faixa}
@@ -519,6 +556,9 @@ export function GrupoDeFaixas({
                 detalhe={daFaixa.length === 0 ? 'vazia' : `${daFaixa.length} ${daFaixa.length === 1 ? 'clipe' : 'clipes'}`}
                 mudo={muda}
                 onMudo={() => alternarMudo(tipo, faixa)}
+                olho={tipo === 'video'}
+                trancada={trancada}
+                onTranca={() => alternarTranca(tipo, faixa)}
                 onRemover={total > 1 ? () => excluirFaixa(faixa) : undefined}
                 extra={
                   // O "+" mora no cabecalho da ultima faixa da lista.
@@ -543,13 +583,24 @@ export function GrupoDeFaixas({
               // 2:30 num video de 1:12) e cortado no fim da linha do tempo, em
               // vez de alargar a rolagem e empurrar a vista para fora das cenas.
               className={['absolute inset-0 overflow-hidden', muda ? 'opacity-40' : ''].join(' ')}
+              style={
+                trancada
+                  ? {
+                      // As listras de "trancada", como no DaVinci.
+                      backgroundImage:
+                        'repeating-linear-gradient(135deg, rgb(232 182 92 / 0.07) 0 6px, transparent 6px 12px)',
+                    }
+                  : undefined
+              }
               onDragOver={(event) => {
+                if (trancada) return
                 event.preventDefault()
                 setSobre(faixa)
               }}
               onDragLeave={() => setSobre(null)}
               onDrop={(event) => {
                 setSobre(null)
+                if (trancada) return
                 const paths = caminhosDoArraste(event).filter(aceita)
                 if (paths.length === 0) return
                 // Sem isto o drop sobe ate a janela e viraria material novo.
@@ -566,6 +617,7 @@ export function GrupoDeFaixas({
               {daFaixa.map((c) => (
                 <Clipe
                   key={c.id}
+                  trancado={trancada}
                   tipo={tipo}
                   clipe={c}
                   duration={duration}
@@ -630,6 +682,7 @@ export function GrupoDeFaixas({
 
 /** Um clipe na faixa, com as duas alcas de corte. */
 function Clipe({
+  trancado = false,
   tipo,
   clipe: c,
   duration,
@@ -640,6 +693,8 @@ function Clipe({
   onRestaurarFim,
   onRemover,
 }: {
+  /** (2.22) Na faixa trancada: so se ve, nao se pega (o clique passa para a faixa). */
+  trancado?: boolean
   tipo: 'video' | 'audio'
   clipe: ClipeDaFaixa
   duration: number
@@ -714,6 +769,7 @@ function Clipe({
               ? 'border-[#c9a24a] bg-[#5a4620]'
               : 'border-[#5b7fb8] bg-[#2c4670]',
         escolhido === 'principal' ? 'ring-2 ring-accent' : escolhido === 'junto' ? 'ring-2 ring-accent/60' : '',
+        trancado ? 'pointer-events-none opacity-70' : '',
       ].join(' ')}
     >
       {audio && picos.length > 0 && (

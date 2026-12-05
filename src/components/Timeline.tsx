@@ -2,10 +2,10 @@ import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
 import { TrechoDoMeme } from './TrechoDoMeme'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Columns2, Laugh, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X } from 'lucide-react'
+import { Columns2, Laugh, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
-import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, type CaptionBlock } from '@shared/contract'
-import { clipesEscolhidos, idsEscolhidos, useProject, formatTimecode } from '@/store/project'
+import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, tocaDaSobreposicao, velocidadeDa, type CaptionBlock } from '@shared/contract'
+import { clipesEscolhidos, idsEscolhidos, useProject } from '@/store/project'
 import { alturaDaFaixa, useAlturas, useFerramenta, useIma, usePresetsDeVolume } from '@/store/layout'
 import { useShallow } from 'zustand/react/shallow'
 import { dicaDoAtalho } from '@/store/atalhos'
@@ -617,6 +617,33 @@ export function Timeline() {
   }, [zoomAt])
 
   /*
+   * (2.22) CABER TUDO (Shift+Z, como no DaVinci): o video inteiro na largura e
+   * TODAS as faixas na altura -- nada escondido embaixo, sem rolar. A altura
+   * vem do fator de todas as faixas (o mesmo do Shift+roda), acertado em ate
+   * tres passadas porque cada faixa tem o seu limite de tamanho.
+   */
+  const caberTudo = useCallback(() => {
+    zoomAt(1)
+    let passadas = 0
+    const acertar = (): void => {
+      const scroll = scrollRef.current
+      if (!scroll || scroll.clientHeight <= 0 || scroll.scrollHeight <= 0) return
+      const razao = scroll.clientHeight / scroll.scrollHeight
+      if (Math.abs(razao - 1) < 0.02 || passadas >= 3) return
+      // So encolhe quando nao cabe; com sobra, estica ate encher (o teto do fator e 3).
+      useAlturas.getState().escalar(razao * 0.995)
+      passadas += 1
+      requestAnimationFrame(() => requestAnimationFrame(acertar))
+    }
+    requestAnimationFrame(() => requestAnimationFrame(acertar))
+  }, [zoomAt])
+  useEffect(() => {
+    const ouvir = (): void => caberTudo()
+    window.addEventListener('dangai:caber-tudo', ouvir)
+    return () => window.removeEventListener('dangai:caber-tudo', ouvir)
+  }, [caberTudo])
+
+  /*
    * As tiras nao dependem do playhead -- mas eram refeitas junto com ele.
    *
    * O componente inteiro re-renderiza a cada frame que o video anda, porque e
@@ -774,11 +801,11 @@ export function Timeline() {
       */}
       <header className="flex h-9 items-center justify-between gap-3 px-1">
         <div className="flex min-w-0 items-center gap-3">
-          <BotaoDeTocar />
-          <TempoDaAgulha />
-          <span className="tnum -ml-1 shrink-0 text-[11px] text-ink-3">
-            / {duration > 0 ? formatTimecode(duration) : '--:--'}
-          </span>
+          {/*
+            (2.22) O PLAY E O RELOGIO moram so embaixo da preview (a barra do
+            visor), como no DaVinci: eram dois "tocar" na tela. Aqui fica o que
+            esta escrito na tela neste instante.
+          */}
           {/*
             A LEGENDA DE AGORA, por extenso.
 
@@ -843,6 +870,10 @@ export function Timeline() {
           {duration > 0 && !isRendering && (
             <>
               <Divisoria />
+              {/*
+                (2.22) O ZOOM DA LINHA DO TEMPO com lupa e porcentagem: o "1.0x"
+                se confundia com a velocidade (o L, a velocidade do bloco).
+              */}
               <button
                 type="button"
                 onClick={() => zoomAt(zoom / 1.6)}
@@ -851,9 +882,11 @@ export function Timeline() {
                 title="Afastar (Ctrl+roda)"
                 className={iconeDaBarra()}
               >
-                <Minus size={13} strokeWidth={1.5} />
+                <ZoomOut size={14} strokeWidth={1.5} />
               </button>
-              <span className="tnum w-9 text-center text-[11px] text-ink-3">{zoom.toFixed(1)}x</span>
+              <span className="tnum w-10 text-center text-[11px] text-ink-3" title="Zoom da linha do tempo (100% = o vídeo inteiro)">
+                {Math.round(zoom * 100)}%
+              </span>
               <button
                 type="button"
                 onClick={() => zoomAt(zoom * 1.6)}
@@ -862,7 +895,16 @@ export function Timeline() {
                 title="Aproximar (Ctrl+roda)"
                 className={iconeDaBarra()}
               >
-                <Plus size={13} strokeWidth={1.5} />
+                <ZoomIn size={14} strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                onClick={caberTudo}
+                aria-label="Caber tudo"
+                title={`Caber tudo: o vídeo inteiro na largura e todas as faixas na altura${dicaDoAtalho('caberTudo') ? ` (${dicaDoAtalho('caberTudo')})` : ''}`}
+                className={iconeDaBarra()}
+              >
+                <Shrink size={14} strokeWidth={1.5} />
               </button>
             </>
           )}
@@ -967,10 +1009,12 @@ export function Timeline() {
                 id: o.id,
                 faixa: o.faixa,
                 at: o.at,
-                toca: o.usarSec ?? o.durationSec - o.inicioSec,
+                toca: tocaDaSobreposicao(o),
                 nome:
-                  rotuloDoClipe({ tipo: 'video', clipe: o }) ??
-                  (o.tipo === 'texto' ? (o.texto?.conteudo.replace(/\s+/g, ' ').trim() || 'Texto') : o.fileName),
+                  // (2.22) A velocidade aparece no nome do clipe ("0,5x · meme.mp4").
+                  (o.tipo === 'video' && velocidadeDa(o) !== 1 ? `${String(velocidadeDa(o)).replace('.', ',')}x · ` : '') +
+                  (rotuloDoClipe({ tipo: 'video', clipe: o }) ??
+                    (o.tipo === 'texto' ? (o.texto?.conteudo.replace(/\s+/g, ' ').trim() || 'Texto') : o.fileName)),
                 imagem: o.tipo === 'image' ? o.url : undefined,
                 ajuste: o.tipo === 'ajuste',
                 texto: o.tipo === 'texto',
@@ -1990,34 +2034,6 @@ function ControlesDaSobreposicao({ id }: { id: string }) {
   )
 }
 
-/**
- * O PLAY, ao lado do tempo. Morava na barra de cima, longe do relogio que ele
- * anda; aqui fica onde o olho ja esta quando se edita. O espaco continua sendo
- * o atalho.
- */
-function BotaoDeTocar() {
-  const playing = useProject((s) => s.playing)
-  const togglePlay = useProject((s) => s.togglePlay)
-  const pode = useProject((s) => s.audio !== null && s.images.length > 0 && s.render === null)
-  const dica = dicaDoAtalho('tocar')
-  return (
-    <button
-      type="button"
-      onClick={togglePlay}
-      disabled={!pode}
-      aria-label={playing ? 'Pausar' : 'Reproduzir'}
-      title={`${playing ? 'Pausar' : 'Reproduzir'}${dica ? ` (${dica})` : ''}`}
-      className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-ink transition-colors duration-150 hover:bg-white/[0.12] disabled:opacity-40"
-    >
-      {playing ? (
-        <Pause size={13} strokeWidth={1.5} fill="currentColor" />
-      ) : (
-        <Play size={13} strokeWidth={1.5} fill="currentColor" className="ml-0.5" />
-      )}
-    </button>
-  )
-}
-
 /** O painel do clipe escolhido, na barra da linha do tempo. */
 function ControlesDoEscolhido() {
   const escolhido = useProject((s) => s.clipeSelecionado)
@@ -2241,12 +2257,6 @@ function Regua({
       ))}
     </div>
   )
-}
-
-/** O relogio da agulha: so ele se redesenha a cada quadro tocado. */
-function TempoDaAgulha() {
-  const playhead = useProject((s) => s.playhead)
-  return <span className="tnum text-[15px] font-medium text-ink">{formatTimecode(playhead)}</span>
 }
 
 /** A agulha na regua (com a bolinha). */

@@ -1,4 +1,4 @@
-import { VIDEO_FPS, type ImageAsset, type Scene, type Transcript } from '@shared/contract'
+import { VIDEO_FPS, tocaDaSobreposicao, tocaMaximaDaSobreposicao, type ImageAsset, type Scene, type Transcript } from '@shared/contract'
 import { juntarComOProximo, separarTrecho as separarPedacos, tirarDaFita } from '@shared/juntar'
 import { buildCaptions, imagemDaMetade } from '@shared/plan'
 import { remapearEscolhas } from '@shared/remapear-escolhas'
@@ -868,8 +868,8 @@ export function projetoNosTemposNovos(
       const at = mapa(o.at)
       // Video tem o tamanho dele. Imagem e camada de ajuste cobrem um TRECHO da fala: o fim anda junto.
       if (o.tipo === 'video') return { ...o, at }
-      const toca = o.usarSec ?? o.durationSec - o.inicioSec
-      const usarSec = Math.min(Math.max(mapa(o.at + toca) - at, 0.05), o.durationSec - o.inicioSec)
+      const toca = tocaDaSobreposicao(o)
+      const usarSec = Math.min(Math.max(mapa(o.at + toca) - at, 0.05), tocaMaximaDaSobreposicao(o))
       return {
         ...o,
         at,

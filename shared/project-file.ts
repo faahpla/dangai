@@ -215,7 +215,7 @@ export const marcadorSchema = z.object({
   id: z.string(),
   at: z.number().nonnegative(),
   nota: z.string().default(''),
-  cor: z.enum(CORES_DO_MARCADOR).catch('rosa').default('rosa'),
+  cor: z.enum(CORES_DO_MARCADOR).catch('azul').default('azul'),
 })
 export type Marcador = z.output<typeof marcadorSchema>
 
@@ -317,6 +317,10 @@ export const projectFileSchema = z.object({
   sobreposicoes: z.array(sobreposicaoSchema).default([]),
   /** As faixas mutadas (o "M"). Default para projeto antigo abrir igual. */
   faixasMudas: z
+    .object({ video: z.array(z.number().int().nonnegative()), audio: z.array(z.number().int().nonnegative()) })
+    .default({ video: [], audio: [] }),
+  /** (2.22) Faixas de video e audio trancadas (o cadeado): os clipes delas nao se escolhem, nao andam e nao se apagam. */
+  faixasTrancadas: z
     .object({ video: z.array(z.number().int().nonnegative()), audio: z.array(z.number().int().nonnegative()) })
     .default({ video: [], audio: [] }),
   /** A faixa de cenas trancada: cortes e blocos nao mudam pela linha do tempo. */

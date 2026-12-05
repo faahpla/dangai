@@ -8,6 +8,8 @@ import { AjusteEdit } from './AjusteEdit'
 import { AjusteDaTransicaoCampos, PaletaDeTransicoes } from './EditorDeTransicao'
 import { TransformDoClipe } from './TransformDoClipe'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
+import { GrupoDaVelocidade } from './SceneEdit'
+import { velocidadeDa } from '@shared/contract'
 import { TextoEdit } from './TextoEdit'
 
 /**
@@ -189,6 +191,19 @@ export function SobreposicaoEdit({ id }: { id: string }) {
         </Grupo>
       </Coluna>
       <Coluna>
+        {/* (2.22) A velocidade do clipe de video: o mesmo pedaco, mais curto ou mais longo. */}
+        {o.tipo === 'video' && (
+          <GrupoDaVelocidade
+            velocidade={velocidadeDa(o)}
+            quantos={alvos.filter((x) => sobreposicoes.find((y) => y.id === x)?.tipo === 'video').length}
+            dica="Câmera lenta (abaixo de 1x) ou acelerado (acima). O pedaço do clipe é o mesmo: ele estica ou encolhe na linha do tempo (sem passar por cima do clipe seguinte). O som que está numa faixa de áudio continua em 1x."
+            unidade="clipes"
+            onChange={(v) => {
+              const ids = alvos.filter((x) => sobreposicoes.find((y) => y.id === x)?.tipo === 'video')
+              useProject.getState().velocidadeDosClipes(ids.length > 0 ? ids : [id], v)
+            }}
+          />
+        )}
         <EfeitosDoClipe
           efeitos={o.efeitos}
           onChange={(efeitos) => ajustarUm(id, { efeitos })}

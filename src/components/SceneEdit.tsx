@@ -1108,20 +1108,24 @@ function CurvaSalva({
  */
 const VELOCIDADES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3] as const
 
-function GrupoDaVelocidade({
+export function GrupoDaVelocidade({
   velocidade,
   quantos,
   onChange,
+  dica = 'Câmera lenta (abaixo de 1x) ou acelerado (acima). O bloco continua do tamanho da fala: muda quanto do clipe aparece. Se o clipe acabar antes, o último quadro fica parado.',
+  unidade = 'blocos',
 }: {
   velocidade: number
   quantos: number
   onChange: (v: number) => void
+  dica?: string
+  unidade?: string
 }) {
   const rotulo = (v: number): string => `${String(v).replace('.', ',')}x`
   return (
     <Grupo
       titulo="Velocidade"
-      dica="Câmera lenta (abaixo de 1x) ou acelerado (acima). O bloco continua do tamanho da fala: muda quanto do clipe aparece. Se o clipe acabar antes, o último quadro fica parado."
+      dica={dica}
     >
       <Segmentos
         opcoes={VELOCIDADES.map((v) => ({ valor: v, rotulo: rotulo(v), title: v < 1 ? `Câmera lenta, ${rotulo(v)}` : v > 1 ? `Acelerado, ${rotulo(v)}` : 'Normal' }))}
@@ -1140,7 +1144,7 @@ function GrupoDaVelocidade({
           digitar={{ numero: velocidade, aplicar: (n) => onChange(Math.min(VELOCIDADE_MAX, Math.max(VELOCIDADE_MIN, n))) }}
         />
       </Linha>
-      {quantos > 1 && <p className="text-[10px] text-ink-3">Vale para os {quantos} blocos escolhidos.</p>}
+      {quantos > 1 && <p className="text-[10px] text-ink-3">Vale para os {quantos} {unidade} escolhidos.</p>}
     </Grupo>
   )
 }

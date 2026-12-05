@@ -123,18 +123,29 @@ export function alinharFronteira<
  * de entrada fica no primeiro, o de saida no segundo.
  */
 export function cortarNoPonto<
-  T extends { id: string; at: number; durationSec: number; inicioSec: number; usarSec: number | null; fadeInSec?: number; fadeOutSec?: number },
+  T extends {
+    id: string
+    at: number
+    durationSec: number
+    inicioSec: number
+    usarSec: number | null
+    fadeInSec?: number
+    fadeOutSec?: number
+    velocidade?: number | null
+  },
 >(itens: readonly T[], em: number, deveCortar: (t: T) => boolean = () => true): T[] {
   const saida: T[] = []
   for (const t of itens) {
-    const toca = Math.max(0, t.usarSec ?? t.durationSec - t.inicioSec)
+    // (2.22) Um clipe com velocidade gasta `vel` s do arquivo por segundo do video.
+    const vel = velocidadeDa(t)
+    const toca = Math.max(0, t.usarSec ?? (t.durationSec - t.inicioSec) / vel)
     const andou = em - t.at
     if (!deveCortar(t) || andou <= 0.05 || toca - andou <= 0.05) {
       saida.push(t)
       continue
     }
     saida.push({ ...t, usarSec: andou, fadeOutSec: 0 })
-    saida.push({ ...t, id: `${t.id}+pausa${Math.round(em * 1000)}`, at: em, inicioSec: t.inicioSec + andou, usarSec: toca - andou, fadeInSec: 0 })
+    saida.push({ ...t, id: `${t.id}+pausa${Math.round(em * 1000)}`, at: em, inicioSec: t.inicioSec + andou * vel, usarSec: toca - andou, fadeInSec: 0 })
   }
   return saida
 }

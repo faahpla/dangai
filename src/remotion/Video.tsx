@@ -404,6 +404,7 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
             transparent
             esperarNoPlayer={false}
             trimBefore={o.inicioFrames > 0 ? o.inicioFrames : undefined}
+            velocidade={o.velocidade ?? 1}
             style={cobre}
           />
         ) : (

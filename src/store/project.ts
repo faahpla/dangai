@@ -342,6 +342,11 @@ export interface ProjectState {
    * e do render, sem sair do projeto.
    */
   faixasMudas: { video: number[]; audio: number[] }
+  /** (2.22) Faixas trancadas: clipe nelas nao se escolhe, nao anda, nao se apaga. */
+  faixasTrancadas: { video: number[]; audio: number[] }
+  alternarTranca: (tipo: 'video' | 'audio', faixa: number) => void
+  /** (2.22) A velocidade dos clipes de video escolhidos: o mesmo pedaco do arquivo, mais curto ou mais longo na linha do tempo. */
+  velocidadeDosClipes: (ids: readonly string[], velocidade: number) => void
   /** (2.21) Os marcadores da linha do tempo (tecla M). */
   marcadores: import('@shared/project-file').Marcador[]
   /**
@@ -1127,6 +1132,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   trilhas: [],
   sobreposicoes: [],
   faixasMudas: { video: [], audio: [] },
+  faixasTrancadas: { video: [], audio: [] },
   marcadores: [],
   cenasTrancadas: false,
   clipeSelecionado: null,
@@ -1719,6 +1725,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       trilhas: [],
       sobreposicoes: [],
       faixasMudas: { video: [], audio: [] },
+      faixasTrancadas: { video: [], audio: [] },
       marcadores: [],
       cenasTrancadas: false,
       clipeSelecionado: null,

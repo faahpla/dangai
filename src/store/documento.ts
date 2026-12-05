@@ -43,6 +43,7 @@ export const CAMPOS = [
   'trilhas',
   'sobreposicoes',
   'faixasMudas',
+  'faixasTrancadas',
   'marcadores',
   'cenasTrancadas',
   'sfxEnabled',

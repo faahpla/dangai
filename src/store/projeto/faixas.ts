@@ -8,6 +8,9 @@ import {
   AJUSTE_DE_COR_PADRAO,
   TEXTO_PADRAO,
   VIDEO_FPS,
+  tocaDaSobreposicao,
+  tocaMaximaDaSobreposicao,
+  velocidadeDa,
   MUSIC_FADE_IN_SEC,
   MUSIC_FADE_OUT_SEC,
 } from '@shared/contract'
@@ -17,7 +20,18 @@ import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { clipesEscolhidos, ondaDoTrecho, reduzirPicos } from './apoio'
 
 /** Do store do editor (ver ../project.ts): as faixas de video e de audio, os SFX e os clipes. */
-export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'alternarMarcador' | 'ajustarMarcador' | 'removerMarcador' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
+export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'alternarTranca' | 'velocidadeDosClipes' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'alternarMarcador' | 'ajustarMarcador' | 'removerMarcador' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
+
+/** (2.22) O clipe mora numa faixa trancada? (Clipe que nao existe mais: nao.) */
+function naFaixaTrancada(
+  s: Pick<ProjectState, 'faixasTrancadas' | 'trilhas' | 'sobreposicoes'>,
+  c: { tipo: 'video' | 'audio'; id: string },
+): boolean {
+  const trancadas = s.faixasTrancadas[c.tipo]
+  if (trancadas.length === 0) return false
+  const faixa = c.tipo === 'audio' ? s.trilhas.find((t) => t.id === c.id)?.faixa : s.sobreposicoes.find((o) => o.id === c.id)?.faixa
+  return faixa !== undefined && trancadas.includes(faixa)
+}
 
 export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas => ({
 
@@ -251,8 +265,9 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     set((state) => ({
       sobreposicoes: state.sobreposicoes.map((o) => {
         if (o.id !== id) return o
-        if (toca === null) return { ...o, usarSec: o.tipo === 'video' ? null : 3 }
-        return { ...o, usarSec: Math.min(Math.max(toca, 0.1), o.durationSec - o.inicioSec) }
+        // (2.22) Com velocidade, o "ate o fim do arquivo" e o resto do arquivo nessa velocidade.
+        if (toca === null) return { ...o, usarSec: o.tipo === 'video' ? (velocidadeDa(o) !== 1 ? tocaMaximaDaSobreposicao(o) : null) : 3 }
+        return { ...o, usarSec: Math.min(Math.max(toca, 0.1), tocaMaximaDaSobreposicao(o)) }
       }),
       projectDirty: true,
     })),
@@ -261,16 +276,18 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     set((state) => ({
       sobreposicoes: state.sobreposicoes.map((o) => {
         if (o.id !== id) return o
-        const toca = o.usarSec ?? o.durationSec - o.inicioSec
+        const toca = tocaDaSobreposicao(o)
         const fim = o.at + toca
+        // (2.22) Na velocidade do clipe: 1 s na linha do tempo gasta `vel` s do arquivo.
+        const vel = velocidadeDa(o)
         // Imagem nao tem "comeco do arquivo": a borda esquerda so move a entrada.
-        const piso = o.tipo !== 'video' ? 0 : Math.max(o.at - o.inicioSec, 0)
+        const piso = o.tipo !== 'video' ? 0 : Math.max(o.at - o.inicioSec / vel, 0)
         const novoAt = Math.min(Math.max(at, piso), fim - 0.1)
         const delta = novoAt - o.at
         return {
           ...o,
           at: novoAt,
-          inicioSec: o.tipo !== 'video' ? 0 : o.inicioSec + delta,
+          inicioSec: o.tipo !== 'video' ? 0 : Math.max(0, o.inicioSec + delta * vel),
           usarSec: fim - novoAt,
           // A animacao fica presa a linha do tempo, e nao ao comeco do clipe.
           ...(o.chaves?.length ? { chaves: deslocarChaves(o.chaves, delta, o.curvaDasChaves ?? 'ease-in-out', o.pontosDasChaves) } : {}),
@@ -320,17 +337,72 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       return { faixasMudas: { ...state.faixasMudas, [tipo]: proximos }, projectDirty: true }
     }),
 
-  selecionarClipe: (clipe) => set({ clipeSelecionado: clipe, outrosClipes: [], ...(clipe ? { legendaEscolhida: null } : {}) }),
+  alternarTranca: (tipo, faixa) =>
+    set((state) => {
+      const atuais = state.faixasTrancadas[tipo]
+      const trancando = !atuais.includes(faixa)
+      const proximos = trancando ? [...atuais, faixa] : atuais.filter((f) => f !== faixa)
+      const trancadas = { ...state.faixasTrancadas, [tipo]: proximos }
+      // Trancar solta o que estava escolhido nela: nada fica "pego" numa faixa trancada.
+      const livres = clipesEscolhidos(state).filter((c) => !naFaixaTrancada({ ...state, faixasTrancadas: trancadas }, c))
+      return {
+        faixasTrancadas: trancadas,
+        clipeSelecionado: livres[0] ?? null,
+        outrosClipes: livres.slice(1),
+        projectDirty: true,
+      }
+    }),
+
+  /*
+   * (2.22) VELOCIDADE DO CLIPE, como no CapCut: o pedaco do arquivo e o mesmo,
+   * e o clipe encolhe (acelerado) ou estica (camera lenta) na linha do tempo.
+   * Esticando, para no clipe seguinte da mesma faixa e no fim do video -- o
+   * que nao couber do arquivo fica de fora, nada e empurrado.
+   */
+  velocidadeDosClipes: (ids, velocidade) =>
+    set((state) => {
+      const vel = velocidadeDa({ velocidade })
+      const fimDoVideo = state.audio?.durationSec ?? Infinity
+      const alvos = new Set(ids)
+      return {
+        sobreposicoes: state.sobreposicoes.map((o) => {
+          if (!alvos.has(o.id) || o.tipo !== 'video') return o
+          const toca = tocaDaSobreposicao(o)
+          const doArquivo = toca * velocidadeDa(o)
+          const proxima = Math.min(
+            fimDoVideo,
+            ...state.sobreposicoes
+              .filter((x) => x.id !== o.id && x.faixa === o.faixa && x.at >= o.at + toca - 1e-6)
+              .map((x) => x.at),
+          )
+          const usarSec = Math.max(0.1, Math.min(doArquivo / vel, proxima - o.at, (o.durationSec - o.inicioSec) / vel))
+          return { ...o, usarSec, velocidade: vel === 1 ? undefined : vel }
+        }),
+        projectDirty: true,
+      }
+    }),
+
+  selecionarClipe: (clipe) =>
+    set((state) =>
+      clipe && naFaixaTrancada(state, clipe)
+        ? {}
+        : { clipeSelecionado: clipe, outrosClipes: [], ...(clipe ? { legendaEscolhida: null } : {}) },
+    ),
 
   alternarClipeNaSelecao: (clipe) =>
     set((state) => {
+      if (naFaixaTrancada(state, clipe)) return {}
       const todos = clipesEscolhidos(state)
       const ja = todos.some((c) => c.tipo === clipe.tipo && c.id === clipe.id)
       const lista = ja ? todos.filter((c) => !(c.tipo === clipe.tipo && c.id === clipe.id)) : [clipe, ...todos]
       return { clipeSelecionado: lista[0] ?? null, outrosClipes: lista.slice(1), legendaEscolhida: null }
     }),
 
-  definirSelecaoDeClipes: (clipes) => set({ clipeSelecionado: clipes[0] ?? null, outrosClipes: clipes.slice(1), ...(clipes.length > 0 ? { legendaEscolhida: null } : {}) }),
+  definirSelecaoDeClipes: (pedidos) =>
+    set((state) => {
+      const clipes = pedidos.filter((c) => !naFaixaTrancada(state, c))
+      return { clipeSelecionado: clipes[0] ?? null, outrosClipes: clipes.slice(1), ...(clipes.length > 0 ? { legendaEscolhida: null } : {}) }
+    }),
 
   removerClipesEscolhidos: () => {
     const todos = clipesEscolhidos(get())
@@ -396,12 +468,15 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       const at = Math.max(0, playhead + (o.at - inicio))
       const dur = o.fim - o.at
       const lista = ocupacao(c.tipo)
+      const trancadas = get().faixasTrancadas[c.tipo]
       const livre = (faixa: number): boolean =>
+        !trancadas.includes(faixa) &&
         lista.every((x) => x.faixa !== faixa || at + dur <= x.at + 1e-6 || at >= x.fim - 1e-6)
       // A faixa dele primeiro; senao as de cima; senao uma nova, acima de todas.
       const maior = Math.max(...lista.map((x) => x.faixa))
       let faixa = o.faixa
       while (!livre(faixa) && faixa <= maior) faixa += 1
+      while (trancadas.includes(faixa)) faixa += 1
       const novoId = get().duplicarClipe(c.tipo, c.id)
       if (!novoId) continue
       if (c.tipo === 'audio') get().moveTrilha(novoId, at, faixa)
@@ -417,6 +492,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       const desce = <T extends { faixa: number }>(lista: readonly T[]): T[] =>
         lista.filter((x) => x.faixa !== faixa).map((x) => (x.faixa > faixa ? { ...x, faixa: x.faixa - 1 } : x))
       const mudas = state.faixasMudas[tipo].filter((f) => f !== faixa).map((f) => (f > faixa ? f - 1 : f))
+      const trancadas = state.faixasTrancadas[tipo].filter((f) => f !== faixa).map((f) => (f > faixa ? f - 1 : f))
       const sumiu =
         state.clipeSelecionado?.tipo === tipo &&
         (tipo === 'audio' ? state.trilhas : state.sobreposicoes).some(
@@ -425,6 +501,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       return {
         ...(tipo === 'audio' ? { trilhas: desce(state.trilhas) } : { sobreposicoes: desce(state.sobreposicoes) }),
         faixasMudas: { ...state.faixasMudas, [tipo]: mudas },
+        faixasTrancadas: { ...state.faixasTrancadas, [tipo]: trancadas },
         clipeSelecionado: sumiu ? null : state.clipeSelecionado,
         outrosClipes: [],
         projectDirty: true,
@@ -486,7 +563,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       set({ marcadores: marcadores.filter((m) => m.id !== ali.id), projectDirty: true })
       return
     }
-    const novo = { id: `marca-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at, nota: '', cor: 'rosa' as const }
+    const novo = { id: `marca-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at, nota: '', cor: 'azul' as const }
     set({ marcadores: [...marcadores, novo].sort((a, b) => a.at - b.at), projectDirty: true })
   },
 
@@ -584,7 +661,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
 
     const o = get().sobreposicoes.find((x) => x.id === clipeSelecionado.id)
     if (!o) return false
-    const toca = o.usarSec ?? o.durationSec - o.inicioSec
+    const toca = tocaDaSobreposicao(o)
     const local = playhead - o.at
     if (local <= 0.05 || local >= toca - 0.05) return false
     const primeira = { ...o, usarSec: local }
@@ -593,7 +670,8 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       id: novoId(o.id),
       at: playhead,
       // Imagem nao tem "ponto do arquivo": as duas metades sao a mesma imagem.
-      inicioSec: o.tipo !== 'video' ? 0 : o.inicioSec + local,
+      // (2.22) A segunda metade parte de onde a primeira parou no ARQUIVO (local x velocidade).
+      inicioSec: o.tipo !== 'video' ? 0 : o.inicioSec + local * velocidadeDa(o),
       usarSec: toca - local,
     }
     set((state) => ({

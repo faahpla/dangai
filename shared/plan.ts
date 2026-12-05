@@ -38,6 +38,7 @@ import {
   type Transcript,
   type Word,
   velocidadeDa,
+  tocaDaSobreposicao,
 } from './contract'
 
 /**
@@ -460,7 +461,7 @@ export function toRenderProps(
   const sobreposicoes = sobreposicoesDoProjeto
     .filter((o) => o.url || o.tipo === 'ajuste' || (o.tipo === 'texto' && o.texto))
     .map((o) => {
-      const toca = Math.max(o.usarSec ?? o.durationSec - o.inicioSec, 0.05)
+      const toca = Math.max(tocaDaSobreposicao(o), 0.05)
       const from = Math.max(0, Math.round(o.at * VIDEO_FPS))
       let ate = Math.round((o.at + toca) * VIDEO_FPS)
       /*
@@ -492,6 +493,7 @@ export function toRenderProps(
         from,
         durationInFrames: Math.max(1, ate - from),
         inicioFrames: Math.max(0, Math.round(o.inicioSec * VIDEO_FPS)),
+        velocidade: o.tipo === 'video' ? velocidadeDa(o) : 1,
         x: o.x,
         y: o.y,
         escala: o.escala,

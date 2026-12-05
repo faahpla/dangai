@@ -1598,6 +1598,24 @@ export function velocidadeDa(c: { velocidade?: number | null | undefined }): num
   return Number.isFinite(v) ? Math.min(VELOCIDADE_MAX, Math.max(VELOCIDADE_MIN, v)) : 1
 }
 
+/**
+ * (2.22) Quanto um clipe da faixa de video dura NA LINHA DO TEMPO: o trecho
+ * escolhido, ou o resto do arquivo na velocidade dele.
+ */
+export function tocaDaSobreposicao(o: {
+  durationSec: number
+  inicioSec: number
+  usarSec?: number | null
+  velocidade?: number | null
+}): number {
+  return Math.max(0, o.usarSec ?? (o.durationSec - o.inicioSec) / velocidadeDa(o))
+}
+
+/** O mais longo que o clipe pode ficar na linha do tempo (o arquivo acaba). */
+export function tocaMaximaDaSobreposicao(o: { durationSec: number; inicioSec: number; velocidade?: number | null }): number {
+  return Math.max(0, (o.durationSec - o.inicioSec) / velocidadeDa(o))
+}
+
 /** Quanto do clipe (em segundos do arquivo) um trecho do bloco gasta. */
 export function segundosDoClipe(c: { velocidade?: number | null | undefined }, segundosNoVideo: number): number {
   return segundosNoVideo * velocidadeDa(c)
@@ -1658,6 +1676,12 @@ export const sobreposicaoSchema = z.object({
   durationSec: z.number().positive(),
   inicioSec: z.number().nonnegative().default(0),
   usarSec: z.number().positive().nullable().default(null),
+  /**
+   * (2.22) A velocidade de um clipe de VIDEO (0,25x a 4x). `usarSec` continua
+   * sendo o tempo na linha do tempo; o arquivo gasta usarSec x velocidade.
+   * Ausente = 1x.
+   */
+  velocidade: z.number().min(VELOCIDADE_MIN).max(VELOCIDADE_MAX).optional(),
   x: z.number().min(-POSICAO_LIVRE).max(POSICAO_LIVRE).default(0),
   y: z.number().min(-POSICAO_LIVRE).max(POSICAO_LIVRE).default(0),
   escala: z.number().min(ESCALA_MINIMA).max(ESCALA_MAXIMA).default(1),
@@ -1956,6 +1980,8 @@ export const renderPropsSchema = z.object({
         from: z.number().int().nonnegative(),
         durationInFrames: z.number().int().positive(),
         inicioFrames: z.number().int().nonnegative(),
+        /** (2.22) A velocidade do clipe de video (playbackRate). */
+        velocidade: z.number().positive().default(1),
         x: z.number(),
         y: z.number(),
         escala: z.number().positive(),
