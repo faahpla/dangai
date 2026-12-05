@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { edicaoDeAudioSchema } from './edicao-de-audio'
 import { resumoNoProjetoSchema } from './resumo-de-manga'
+import { graoSchema } from './grao'
 import {
   captionBlockSchema,
   ESTILO_DA_FONTE_PADRAO,
@@ -268,6 +269,8 @@ export const projectFileSchema = z.object({
    * projeto antigo abre sem.
    */
   marcaDagua: z.string().default(''),
+  /** (2.22) O grao de filme. Null = sem grao (e o que o projeto antigo abre). */
+  grao: graoSchema.nullable().default(null),
   /** Negrito, italico e o negrito forcado da fonte (26/11). Projeto antigo: nenhum. */
   captionFontEstilo: estiloDaFonteSchema.default(ESTILO_DA_FONTE_PADRAO),
   /** Como a legenda entra. Default para projeto salvo antes disto abrir igual. */

@@ -132,6 +132,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   const captionFont = useProject((s) => s.captionFont)
   const captionFontEstilo = useProject((s) => s.captionFontEstilo)
   const marcaDagua = useProject((s) => s.marcaDagua)
+  const grao = useProject((s) => s.grao)
   const marcas = useMarcas((s) => s.lista)
   const captionAnimation = useProject((s) => s.captionAnimation)
   const captionAnimationFrames = useProject((s) => s.captionAnimationFrames)
@@ -192,6 +193,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
     () => ({
       // A marca d'agua do canal, por cima de tudo (store/marca-dagua.ts).
       marcaDagua: marcaNoVideo(marcaDagua, marcas),
+      // (2.22) O grao de filme.
+      grao,
       ...(planDoPreview && images.length > 0
         ? toRenderProps(
             planDoPreview,
@@ -266,6 +269,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
       captionFont,
       captionFontEstilo,
       marcaDagua,
+      grao,
       marcas,
       captionAnimation,
       captionAnimationFrames,

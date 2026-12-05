@@ -21,6 +21,7 @@ import { Captions } from './Captions'
 import { Cards } from './Card'
 import { Transicionada, type Ponta } from './Transition'
 import { TextoNoVideo } from './Texto'
+import { GraoDeFilme } from './Grao'
 
 /**
  * A composicao inteira, no formato do projeto: 1080x1920 no vertical,
@@ -72,6 +73,7 @@ export function Video({
   captionFont,
   captionFontSintese,
   marcaDagua,
+  grao,
   captionAnimation,
   captionAnimationFrames,
   captionAnimationCurve,
@@ -192,6 +194,11 @@ export function Video({
         </>
       </Pilha>
 
+      {/*
+        (2.22) O GRAO DE FILME: por cima das cenas e dos inserts, por baixo da
+        legenda e da marca -- o texto continua limpo.
+      */}
+      {grao && grao.intensidade > 0 && <GraoDeFilme grao={grao} />}
 
       {fontsReady && captions.length > 0 && (
         <Captions

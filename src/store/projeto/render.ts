@@ -177,7 +177,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
           get().fontes,
           get().fontesDoPc,
         ),
-      ), marcaDagua: marcaNoVideo(get().marcaDagua, useMarcas.getState().lista) },
+      ), marcaDagua: marcaNoVideo(get().marcaDagua, useMarcas.getState().lista), grao: get().grao },
       audioPath: audio.path,
       durationInFrames: totalFrames(audio.durationSec),
       // Os cues sao montados aqui e nao guardados no plano: eles dependem dos

@@ -4,6 +4,7 @@ import { buildScriptIndex } from '@shared/script-reader'
 import { classifyFile, type FamiliaDeFonteDoPc } from '@shared/channels'
 import { avisar } from './aviso'
 import { useMarcas } from './marca-dagua'
+import { graoPadrao } from './grao'
 import type {
   ScriptBlock,
   LibraryIndex,
@@ -281,6 +282,8 @@ export interface ProjectState {
   captionFontEstilo: EstiloDaFonte
   /** A marca d'agua do canal neste video, pelo id (store/marca-dagua.ts). '' = nenhuma. */
   marcaDagua: string
+  /** (2.22) O grao de filme do video inteiro. Null = sem grao. */
+  grao: import('@shared/grao').Grao | null
   /** Como a legenda entra na tela. 'nenhuma' e o padrao. */
   captionAnimation: CaptionAnimation
   /** Quantos frames a entrada elastica leva. Menos = mais rapida. */
@@ -1104,6 +1107,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   fontesDoPc: null,
   captionFontEstilo: ESTILO_DA_FONTE_PADRAO,
   marcaDagua: '',
+  grao: null,
   captionAnimation: CAPTION_ANIMATION_DEFAULT,
   captionAnimationFrames: CAPTION_ANIMATION_FRAMES_DEFAULT,
   captionAnimationCurve: CURVA_DA_ENTRADA_PADRAO,
@@ -1653,6 +1657,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     set({
       // O video novo nasce com a marca do ultimo canal escolhido.
       marcaDagua: useMarcas.getState().padrao,
+      // O grao tambem: o ultimo escolhido e o jeito dele (store/grao.ts).
+      grao: graoPadrao(),
       audio: null,
       images: [],
       subtitlePath: null,

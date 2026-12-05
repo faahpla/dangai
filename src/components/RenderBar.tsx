@@ -25,6 +25,7 @@ import {
   salvarPreset,
 } from '@/store/estilo-legenda'
 import { EscolherFonte } from './EscolherFonte'
+import { BotaoDoGrao } from './Grao'
 import { BotaoDaMarca } from './BotaoDaMarca'
 import { CurvaDaEntradaEditor } from './CurvaDaEntrada'
 import { BarraDeEtapas } from './BarraDeEtapas'
@@ -274,6 +275,7 @@ export function RenderBar() {
             <FolderOpen size={14} strokeWidth={1.5} />
             <span className="group-data-[compacto]/barra:hidden">Bins</span>
           </button>
+          <BotaoDoGrao />
           <BotaoDaMarca />
         </>
       )}

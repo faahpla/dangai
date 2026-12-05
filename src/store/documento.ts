@@ -28,6 +28,7 @@ export const CAMPOS = [
   'captionFont',
   'captionFontEstilo',
   'marcaDagua',
+  'grao',
   'captionAnimation',
   'captionAnimationFrames',
   'captionMark',

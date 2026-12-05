@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { efeitosSchema } from './efeitos'
 import { marcaNoVideoSchema } from './marca-dagua'
+import { graoSchema } from './grao'
 
 /**
  * Schemas do dominio. Fonte unica de verdade: os tipos saem de z.infer, entao
@@ -1919,6 +1920,8 @@ export const renderPropsSchema = z.object({
    * video, por cima de tudo, no modo de mistura dele. Ausente = sem marca.
    */
   marcaDagua: marcaNoVideoSchema.nullable().optional(),
+  /** (2.22) O grao de filme do video inteiro (shared/grao.ts). Ausente = sem grao. */
+  grao: graoSchema.nullable().optional(),
   /**
    * Como cada bloco de legenda ENTRA na tela.
    *
