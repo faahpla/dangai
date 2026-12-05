@@ -106,8 +106,25 @@ export function aplicarEstiloSemVirarPadrao(e: CaptionStyle, comFonte: boolean):
  */
 let padraoGravado: string | null = null
 
+/**
+ * O PADRAO de agora, para o proximo video comecar nele.
+ *
+ * Gravar o padrao nao bastava: ele so era aplicado ao abrir o app. Abrir um
+ * video antigo poe na tela o estilo DAQUELE video (com razao: o projeto manda no
+ * que e dele) -- e o video novo, comecado depois disso, herdava esse estilo em
+ * vez do padrao. O ajk escolhia a pontuacao, abria um projeto antigo, comecava
+ * outro, e a pontuacao tinha "desconfigurado" (dez/2026).
+ */
+let estiloPadrao: CaptionStyle | null = null
+
 export function startEstiloLegenda(): () => void {
   const unsubscribe = useProject.subscribe((state, anterior) => {
+    // O projeto foi limpo (o "Novo" da barra, a paleta, o resumo de manga): o
+    // video que comeca agora nasce no padrao, e nao no estilo do que fechou.
+    if (anterior.audio && !state.audio && !state.projectPath && estiloPadrao) {
+      aplicarEstiloSemVirarPadrao(estiloPadrao, true)
+      return
+    }
     if (semVirarPadrao > 0) return
     if (estaDesfazendo() && JSON.stringify(estiloDe(anterior)) !== padraoGravado) return
     // Abrir projeto e recuperar autosave escrevem nestes campos pela mesma
@@ -121,6 +138,7 @@ export function startEstiloLegenda(): () => void {
     // seguida o autosave) gravava o estilo DAQUELE video como padrao.
     const estilo = estiloDe(state)
     padraoGravado = JSON.stringify(estilo)
+    estiloPadrao = estilo
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
@@ -166,6 +184,8 @@ export async function aplicarEstiloGuardado(): Promise<void> {
   if (!r.value.captionStyle) return
   const parsed = captionStyleSchema.safeParse(r.value.captionStyle)
   if (!parsed.success) return
+  // ??= : se ele ja mexeu no estilo enquanto as configuracoes eram lidas, vale o dele.
+  estiloPadrao ??= parsed.data
   aplicarEstilo(parsed.data, false)
 
   /*
