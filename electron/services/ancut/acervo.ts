@@ -407,3 +407,28 @@ export function pacoteValido(arquivo: string): boolean {
     return false
   }
 }
+
+/**
+ * (2.23) TIRAR DO HISTORICO um episodio cuja pasta nao existe mais. Caso real:
+ * o S01E01 da Apotecaria foi cortado duas vezes no mesmo dia, a primeira numa
+ * pasta que depois sumiu; o registro velho ficava para sempre como "sem a
+ * pasta no disco", e o bom (o da pasta que existe) nem aparecia no aviso.
+ *
+ * So o registro sai, pelo motor (nunca pelo banco na mao). Duas travas: a
+ * pasta conferida aqui e de novo no plano do motor (sem `apply`) -- se ela
+ * voltou, nada sai, porque o `apply` do motor apagaria a pasta junto.
+ */
+export async function esquecerEpisodioSemPasta(episodioId: number): Promise<void> {
+  const id = Math.trunc(episodioId)
+  type Plano = { root?: string; rootExists?: boolean; erro?: string; aplicado?: boolean }
+  const plano = await perguntar<Plano>(['delete-episode', String(id)], 'delete-episode')
+  if (!plano) throw new Error(SEM_RESPOSTA)
+  if (plano.erro) throw new Error(plano.erro)
+  if (plano.rootExists !== false || (plano.root && existsSync(plano.root))) {
+    throw new Error('A pasta desse episódio existe de novo: ele não sai do histórico. Feche e abra o Acervo para ele voltar a aparecer.')
+  }
+  const r = await perguntar<Plano>(['delete-episode', String(id), 'apply'], 'delete-episode')
+  if (!r) throw new Error(SEM_RESPOSTA)
+  if (r.erro) throw new Error(r.erro)
+  if (r.aplicado !== true) throw new Error('O motor não tirou o episódio do histórico.')
+}

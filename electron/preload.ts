@@ -295,6 +295,7 @@ const bridge: DangaiBridge = {
   ancutMarcar: (clipe, personagemId, remover) => ipcRenderer.invoke(IPC.ancutMarcar, clipe, personagemId, remover),
   ancutNovoPersonagem: (clipe, nome) => ipcRenderer.invoke(IPC.ancutNovoPersonagem, clipe, nome),
   ancutApagarEpisodio: (clipe, aplicar) => ipcRenderer.invoke(IPC.ancutApagarEpisodio, clipe, aplicar),
+  ancutEsquecerSemPasta: (id) => ipcRenderer.invoke(IPC.ancutEsquecerSemPasta, id),
   ancutLinkListar: (url) => ipcRenderer.invoke(IPC.ancutLinkListar, url),
   ancutLinkBaixar: (pedido) => ipcRenderer.invoke(IPC.ancutLinkBaixar, pedido),
   ancutLinkCancelar: () => ipcRenderer.invoke(IPC.ancutLinkCancelar),

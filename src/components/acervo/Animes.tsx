@@ -15,6 +15,7 @@ import {
   type OrdemDosEpisodios,
   type CenaDoAcervo,
   type EpisodioDoAcervo,
+  type EpisodioSemPasta,
   type ParaCortar,
   type PersonagemDoEpisodioAberto,
 } from '@shared/acervo'
@@ -182,17 +183,67 @@ export function GradeDeAnimes() {
           <summary className="cursor-pointer text-ink-2">
             {dados.semPasta.length} {dados.semPasta.length === 1 ? 'episódio do histórico está' : 'episódios do histórico estão'} sem a pasta no disco
           </summary>
-          <p className="mt-1.5">A pasta foi apagada ou mudou de lugar por fora. Eles continuam no histórico, mas não abrem.</p>
-          <ul className="mt-1.5 flex flex-col gap-0.5">
+          <p className="mt-1.5">
+            A pasta foi apagada ou mudou de lugar por fora. Eles continuam no histórico, mas não abrem. Se o episódio foi
+            cortado de novo noutra pasta (o mesmo episódio com outro nome de anime), este é só o registro velho: pode tirar.
+          </p>
+          <ul className="mt-1.5 flex flex-col gap-1">
             {dados.semPasta.slice(0, 30).map((e) => (
-              <li key={e.episodioId} className="truncate" title={e.pasta}>
-                {e.anime} · {rotuloDoEpisodioDoAcervo(e)} — {e.pasta}
-              </li>
+              <SemPasta key={e.episodioId} e={e} />
             ))}
           </ul>
         </details>
       )}
     </div>
+  )
+}
+
+/**
+ * (2.23) Um episodio do historico sem pasta, com o "Tirar do histórico". Dois
+ * cliques (o primeiro arma, como o apagar do AnCut): sai so o registro, a pasta
+ * ja nao existe. O motor confere de novo antes de tirar.
+ */
+function SemPasta({ e }: { e: EpisodioSemPasta }) {
+  const [armado, setArmado] = useState(false)
+  const [tirando, setTirando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    if (!armado) return
+    const t = window.setTimeout(() => setArmado(false), 4000)
+    return () => window.clearTimeout(t)
+  }, [armado])
+  const tirar = async (): Promise<void> => {
+    if (!armado) return setArmado(true)
+    setArmado(false)
+    setTirando(true)
+    setErro(null)
+    const r = await window.dangai.ancutEsquecerSemPasta(e.episodioId)
+    setTirando(false)
+    if (!r.ok) return setErro(r.error)
+    useAcervo.getState().avisar(`${e.anime} · ${rotuloDoEpisodioDoAcervo(e)} saiu do histórico.`, true)
+    void useAcervo.getState().ler()
+  }
+  return (
+    <li className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate" title={e.pasta}>
+          {e.anime} · {rotuloDoEpisodioDoAcervo(e)} — {e.pasta}
+        </span>
+        <button
+          type="button"
+          disabled={tirando}
+          onClick={() => void tirar()}
+          title="Tira só o registro do histórico (a pasta já não existe). Os outros episódios não mudam."
+          className={[
+            'shrink-0 rounded-sm border px-2 py-0.5 text-[11px] transition-colors disabled:opacity-50',
+            armado ? 'border-red-400/60 bg-red-500/15 text-red-200' : 'border-line text-ink-2 hover:border-line-strong hover:text-ink',
+          ].join(' ')}
+        >
+          {tirando ? 'Tirando…' : armado ? 'Confirmar' : 'Tirar do histórico'}
+        </button>
+      </span>
+      {erro && <span className="text-[11px] text-red-300">{erro}</span>}
+    </li>
   )
 }
 

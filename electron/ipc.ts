@@ -112,6 +112,7 @@ import {
   importarPacote,
   juntarPersonagem,
   lerPacote,
+  esquecerEpisodioSemPasta,
   lixeiraDasCenas,
   marcarCenas,
   marcarCenasComNome,
@@ -765,6 +766,7 @@ export function registerIpc(): void {
   )
   handle<[string, string], CenaNoAncut | null>(IPC.ancutNovoPersonagem, (clipe, nome) => marcarNovoPersonagem(String(clipe), String(nome ?? '')))
   handle<[string, boolean], PlanoDeApagarEpisodio | null>(IPC.ancutApagarEpisodio, (clipe, aplicar) => apagarEpisodio(String(clipe), aplicar === true))
+  handle<[number], void>(IPC.ancutEsquecerSemPasta, (id) => esquecerEpisodioSemPasta(Number(id)))
   handle<[string], { itens: VideoDoLink[]; erro?: string }>(IPC.ancutLinkListar, (url) =>
     listarLink(String(url ?? ''), (e) => enviarAoAncut(IPC.ancutLinkEvento, e)),
   )

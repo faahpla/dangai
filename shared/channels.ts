@@ -94,6 +94,7 @@ export const IPC = {
   ancutMarcar: 'ancut:marcar',
   ancutNovoPersonagem: 'ancut:novo-personagem',
   ancutApagarEpisodio: 'ancut:apagar-episodio',
+  ancutEsquecerSemPasta: 'ancut:esquecer-sem-pasta',
   ancutLinkListar: 'ancut:link-listar',
   ancutLinkBaixar: 'ancut:link-baixar',
   ancutLinkCancelar: 'ancut:link-cancelar',
@@ -1047,6 +1048,8 @@ export interface DangaiBridge {
   ancutNovoPersonagem(clipe: string, nome: string): Promise<IpcResult<CenaNoAncut | null>>
   /** Apagar o episodio do clipe: sem `aplicar`, so o plano. */
   ancutApagarEpisodio(clipe: string, aplicar: boolean): Promise<IpcResult<PlanoDeApagarEpisodio | null>>
+  /** (2.23) Tira do historico um episodio cuja pasta nao existe mais (so o registro). */
+  ancutEsquecerSemPasta(episodioId: number): Promise<IpcResult<void>>
   ancutLinkListar(url: string): Promise<IpcResult<{ itens: VideoDoLink[]; erro?: string }>>
   ancutLinkBaixar(pedido: PedidoDeDownload): Promise<IpcResult<VideoBaixado | { erro: string }>>
   ancutLinkCancelar(): Promise<IpcResult<null>>
