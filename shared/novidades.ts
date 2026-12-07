@@ -20,6 +20,15 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.23.0',
+    itens: [
+      'Tela inicial: o corte de cenas ganhou um cartão próprio, “Corte de Cenas” — episódios, filmes e séries, baixar B-roll por link e o Acervo. Soltar os vídeos em cima dele já põe na fila para cortar. O Mangá virou uma linha discreta embaixo dos cartões.',
+      '“Trocar cena” no editor abre a Biblioteca direto no episódio de onde o clipe veio, com ele aceso — é só clicar na cena nova.',
+      'Projetos recentes não aparecem mais repetidos: o mesmo projeto aberto de dois jeitos virava dois cartões. A lista se arruma sozinha.',
+      'Acervo: um episódio “sem a pasta no disco” agora tem o botão “Tirar do histórico”. Serve para o registro velho de um episódio que foi cortado de novo noutra pasta — sai só o registro, nada do disco.',
+    ],
+  },
+  {
     versao: '2.22.1',
     itens: [
       'Upscale: clipe em 4K saía torto, em diagonal, no vídeo renderizado. Corrigido — e o clipe que já é mais nítido que o vídeo final (4K) nem passa mais pelo upscale, então não fica mais minutos “parado” nele.',
