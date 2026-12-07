@@ -28,7 +28,15 @@ export type FatiaDaEscolhaDeCenas = Pick<ProjectState, 'openLibraryToReplace' | 
 export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDaEscolhaDeCenas => ({
 
   openLibraryToReplace: async (sceneIndex, metade = 'cima') => {
-    set({ replaceTarget: { scene: sceneIndex, metade } })
+    /*
+     * (2.23) A BIBLIOTECA ABRE ONDE O CLIPE ESTA: "quando eu clicar em trocar
+     * cena ele me leva direto pra onde o clipe em questao esta" -- o anime e o
+     * episodio dele, com o cartao aceso. A troca continua pendurada: clicar
+     * noutra cena dali troca. Clipe que nao veio da Biblioteca: abre como antes.
+     */
+    const atual = imagemDaMetade(get().plan, sceneIndex, metade)
+    const caminho = atual === null ? null : (get().images[atual]?.path ?? null)
+    set({ replaceTarget: { scene: sceneIndex, metade }, irParaClipe: caminho })
     await get().openLibrary(true)
   },
 

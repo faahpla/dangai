@@ -164,6 +164,11 @@ export function Library() {
    * episodio vale a partir dali, porque o roteiro nao mudou.
    */
   const preSelecionadoPara = useRef<unknown>(null)
+  // (2.23) Abriu para ir ate um clipe (o "Trocar cena"): a pre-selecao pelo roteiro nao passa por cima.
+  const foiAteUmClipe = useRef(false)
+  useEffect(() => {
+    if (!open) foiAteUmClipe.current = false
+  }, [open])
   /*
    * Ja avisou que existem trechos vazios?
    *
@@ -248,6 +253,7 @@ export function Library() {
     const clip = library.clips.find((c) => c.path === irParaClipe)
     esquecerIrParaClipe()
     if (!clip) return
+    foiAteUmClipe.current = true
     setTexto('')
     setPersonagem(null)
     setSoFavoritos(false)
@@ -413,6 +419,10 @@ export function Library() {
     const trava = transcript ?? contexto?.blocks
     if (!open || !contexto || preSelecionadoPara.current === trava) return
     preSelecionadoPara.current = trava
+    if (foiAteUmClipe.current) {
+      foiAteUmClipe.current = false
+      return
+    }
     // Resumo de manga: abre nos quadrinhos do capitulo, que e de onde ele troca uma cena.
     const capitulos = useProject.getState().resumoDoManga?.capitulos ?? []
     if (capitulos.length > 0) {
