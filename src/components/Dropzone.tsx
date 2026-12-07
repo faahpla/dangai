@@ -7,11 +7,11 @@ import {
   Captions,
   Clapperboard,
   Combine,
+  Download,
   FolderOpen,
   History,
   Library as LibraryIcon,
   Loader2,
-  Mic,
   Puzzle,
   RectangleHorizontal,
   RectangleVertical,
@@ -46,7 +46,7 @@ interface DropzoneProps {
  * 1. a acao principal -- soltar a narracao (a janela inteira aceita o arquivo;
  *    a area grande so mostra onde). E o comeco de anime E de manga;
  * 2. os NICHOS, cada um no seu cartao, com o que so ele tem: Anime (a
- *    Biblioteca), Mangá (o Resumo com IA), Vídeo pronto (legendar, upscale) e
+ *    Biblioteca), Corte de Cenas (o AnCut), Vídeo pronto (legendar, upscale) e
  *    os Módulos ligados;
  * 3. os projetos recentes.
  * O formato (Short ou Long form) fica no cabecalho: e uma escolha de antes de
@@ -96,10 +96,11 @@ export function Dropzone({ isDragging }: DropzoneProps) {
               <h2 className="text-[11px] font-medium uppercase tracking-wide text-ink-3">Por onde começar</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <NichoAnime {...alvo} />
-                <NichoManga {...alvo} />
+                <NichoCorteDeCenas {...alvo} />
                 <NichoVideoPronto {...alvo} />
                 <NichoModulos arrastando={isDragging} definirAlvo={setAlvoDeModulo} />
               </div>
+              <MangaDiscreto />
             </section>
           )}
 
@@ -112,7 +113,7 @@ export function Dropzone({ isDragging }: DropzoneProps) {
 }
 
 /** Os cartoes de nicho que aceitam arquivo solto em cima. */
-type Cartao = "anime" | "manga" | "video";
+type Cartao = "anime" | "cortes" | "video";
 
 interface PropsDoAlvo {
   /** Algo sendo arrastado por cima da janela (o useFileDrop). */
@@ -405,9 +406,39 @@ function NichoAnime(alvo: PropsDoAlvo) {
       <Acao icone={LibraryIcon} onClick={() => void openLibrary(true)} title="Procurar cenas na biblioteca (Ctrl+B)">
         Biblioteca de cenas
       </Acao>
-      {/* (20/11) O corte do AnCut, aqui: o episodio vira as cenas da Biblioteca. */}
-      <Acao icone={Scissors} onClick={() => useCortar.getState().abrir("arquivos")} title="Cortar episódios em cenas (o mesmo corte do AnCut) e baixar B-roll por link">
-        Cortar episódios
+    </Nicho>
+  );
+}
+
+/**
+ * (2.23) CORTE DE CENAS: o AnCut dentro do Dangai, num cartao proprio. "Separa
+ * o cortar episodio do anime... nao se resume so a anime, tem filmes tbm." O
+ * video (episodio, filme, serie) vira as cenas da Biblioteca; o Acervo mostra o
+ * que ja foi cortado e quem aparece. Soltar videos aqui ja os poe na fila.
+ */
+function NichoCorteDeCenas(alvo: PropsDoAlvo) {
+  const soltar = useCartaoDeSoltar("cortes", alvo, (caminhos) => {
+    const videos = caminhos.filter((p) => classifyFile(p) === "video");
+    if (videos.length === 0) return false;
+    const cortar = useCortar.getState();
+    cortar.abrir("arquivos");
+    void cortar.adicionar(videos);
+    return true;
+  });
+  return (
+    <Nicho
+      icone={Scissors}
+      cor="bg-violet-400/10 text-violet-300"
+      titulo="Corte de Cenas"
+      subtitulo="Episódios, filmes e séries"
+      rodape="O vídeo vira cenas na Biblioteca, com os personagens marcados — o mesmo corte do AnCut."
+      soltar={{ ...soltar, dica: "Os vídeos entram na fila para cortar em cenas." }}
+    >
+      <Acao icone={Scissors} principal onClick={() => useCortar.getState().abrir("arquivos")} title="Escolher episódios ou filmes para cortar em cenas (ou solte os vídeos em cima deste cartão)">
+        Cortar episódios e filmes
+      </Acao>
+      <Acao icone={Download} onClick={() => useCortar.getState().abrir("link")} title="Baixar um vídeo por link (YouTube etc.) e cortar como B-roll">
+        Baixar B-roll por link
       </Acao>
       <Acao icone={LibraryIcon} onClick={() => abrirAcervo("animes")} title="O que você já cortou, o que falta cortar, os personagens e o pacote de elenco (a Biblioteca do AnCut)">
         Acervo e personagens
@@ -417,45 +448,30 @@ function NichoAnime(alvo: PropsDoAlvo) {
 }
 
 /**
- * MANGA: o Resumo de mangá (a IA le os capitulos e escreve) e, para quem ja tem
- * o roteiro, o caminho de sempre -- a etapa do Roteiro reconhece o .txt.
+ * MANGA, DISCRETO (2.23): "deixa esse de mangá sem tanto destaque, é uma função
+ * que não uso no momento". Uma linha so embaixo dos cartoes, com o Resumo com
+ * IA a um clique. Para quem ja gravou, o caminho e o de sempre (soltar a
+ * narracao; a etapa do Roteiro reconhece o .txt do resumo).
  */
-function NichoManga(alvo: PropsDoAlvo) {
+function MangaDiscreto() {
   const abrir = useResumoDeManga((s) => s.abrir);
   const temRascunho = useResumoDeManga((s) => s.resumo !== null);
-  const ingest = useProject((s) => s.ingest);
-  const escolher = useEscolherNarracao();
-  /*
-   * Soltar aqui e o caminho de sempre (a narracao abre no Audio). O .txt do
-   * resumo que vier junto e reconhecido na entrada (reconhecerRoteiroDeManga),
-   * e os quadrinhos de cada frase vem com ele.
-   */
-  const soltar = useCartaoDeSoltar("manga", alvo, (caminhos) => {
-    void ingest(caminhos, undefined, "soltar");
-    return true;
-  });
   return (
-    <Nicho
-      icone={BookOpen}
-      cor="bg-sky-400/10 text-sky-300"
-      titulo="Mangá"
-      subtitulo="Resumos de capítulos"
-      rodape="Já tem o roteiro? Solte a narração; na etapa do Roteiro, solte o .txt do resumo e os quadrinhos vêm junto."
-      soltar={{ ...soltar, dica: "A narração abre no Áudio. Solte o .txt do resumo junto e os quadrinhos de cada frase vêm com ele." }}
-    >
-      <Acao
-        icone={Sparkles}
-        principal
+    <div className="flex items-center gap-2 text-[12px] text-ink-3">
+      <BookOpen size={13} strokeWidth={1.5} className="shrink-0" />
+      <span>Mangá:</span>
+      <button
+        type="button"
         onClick={() => void abrir()}
         title={temRascunho ? "Continuar o resumo de mangá que ficou no meio" : "A IA lê os capítulos e escreve o roteiro, com os quadrinhos de cada frase"}
+        className="flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-ink-2 hover:bg-white/5 hover:text-ink"
       >
+        <Sparkles size={12} strokeWidth={1.5} />
         {temRascunho ? "Continuar o resumo" : "Escrever resumo com IA"}
-        {temRascunho && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" />}
-      </Acao>
-      <Acao icone={Mic} onClick={() => void escolher()} title="Já gravou o resumo: escolha a narração (ou solte em cima deste cartão). Na etapa do Roteiro, o .txt do resumo traz os quadrinhos.">
-        Já gravei: começar com a narração
-      </Acao>
-    </Nicho>
+        {temRascunho && <span className="size-1.5 rounded-full bg-accent" />}
+      </button>
+      <span className="hidden text-ink-3 lg:inline">· já gravou? Solte a narração e, no Roteiro, o .txt do resumo.</span>
+    </div>
   );
 }
 
