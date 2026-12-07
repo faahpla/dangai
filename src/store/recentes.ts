@@ -31,12 +31,31 @@ export interface Recente {
 
 const MAXIMO = 12
 
+/**
+ * (2.23) O MESMO ARQUIVO E UM CARD SO. O Windows aceita `C:/pasta/x.dangai` e
+ * `C:\pasta\x.dangai` para o mesmo arquivo, e maiusculas tanto faz; a lista
+ * comparava o texto cru, e o projeto aberto dos dois jeitos (pela tela e pelo
+ * Claude) aparecia duas vezes -- "pq fica duplicando projeto?".
+ */
+export function chaveDoCaminho(path: string): string {
+  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+}
+/** O caminho como o Windows escreve: barras invertidas (`C:/x` vira `C:\x`). */
+export function caminhoDoWindows(path: string): string {
+  return /^[a-zA-Z]:[\\/]/.test(path) ? path.replace(/\//g, '\\') : path
+}
+
 function conferir(bruto: readonly Record<string, unknown>[]): Recente[] {
   const ok: Recente[] = []
+  const vistos = new Set<string>()
   for (const r of bruto) {
     if (typeof r['path'] !== 'string' || typeof r['nome'] !== 'string') continue
+    // A lista vem do mais novo para o mais velho: fica a primeira vez de cada arquivo.
+    const chave = chaveDoCaminho(r['path'])
+    if (vistos.has(chave)) continue
+    vistos.add(chave)
     ok.push({
-      path: r['path'],
+      path: caminhoDoWindows(r['path']),
       nome: r['nome'],
       capa: typeof r['capa'] === 'string' && r['capa'].startsWith('data:image/') ? r['capa'] : null,
       em: typeof r['em'] === 'number' ? r['em'] : 0,
@@ -72,7 +91,7 @@ function cardDoAberto(path: string): Recente {
   const capa = primeira ? (p.images[primeira.imageIndex]?.thumbnail ?? null) : (p.images[0]?.thumbnail ?? null)
   const modulos = modulosDoProjeto(p)
   return {
-    path,
+    path: caminhoDoWindows(path),
     nome: semExtensaoDeProjeto(path.split(/[\\/]/).pop() ?? path),
     // Miniatura grande demais nao entra: o settings.json e lido a cada abertura.
     capa: capa && capa.length < 60_000 ? capa : null,
@@ -97,6 +116,10 @@ export const useRecentes = create<EstadoDosRecentes>((set, get) => {
       if (!r.ok) return
       const lista = conferir(r.value.recentes)
       set({ lista })
+      // Tinha card repetido (o mesmo arquivo escrito de dois jeitos): grava a lista ja limpa.
+      if (lista.length !== r.value.recentes.length) {
+        void window.dangai.saveSettings({ recentes: lista as unknown as Record<string, unknown>[] })
+      }
       const e = await window.dangai.existemArquivos(lista.map((x) => x.path))
       if (e.ok) set({ existe: Object.fromEntries(lista.map((x, i) => [x.path, e.value[i] ?? false])) })
     },
@@ -105,13 +128,13 @@ export const useRecentes = create<EstadoDosRecentes>((set, get) => {
       // Le de novo antes de gravar: a lista do settings pode ter mudado noutra tela.
       const r = await window.dangai.getSettings()
       const atual = r.ok ? conferir(r.value.recentes) : get().lista
-      const lista = [novo, ...atual.filter((x) => x.path.toLowerCase() !== path.toLowerCase())].slice(0, MAXIMO)
-      set((s) => ({ existe: { ...s.existe, [path]: true } }))
+      const lista = [novo, ...atual.filter((x) => chaveDoCaminho(x.path) !== chaveDoCaminho(path))].slice(0, MAXIMO)
+      set((s) => ({ existe: { ...s.existe, [novo.path]: true } }))
       await gravar(lista)
     },
     atualizarSeMudou: async (path) => {
       const novo = cardDoAberto(path)
-      const atual = get().lista.find((x) => x.path.toLowerCase() === path.toLowerCase())
+      const atual = get().lista.find((x) => chaveDoCaminho(x.path) === chaveDoCaminho(path))
       const igual =
         atual !== undefined &&
         atual.capa === novo.capa &&
@@ -121,7 +144,7 @@ export const useRecentes = create<EstadoDosRecentes>((set, get) => {
       if (!igual) await get().lembrar(path)
     },
     esquecer: async (path) => {
-      await gravar(get().lista.filter((x) => x.path !== path))
+      await gravar(get().lista.filter((x) => chaveDoCaminho(x.path) !== chaveDoCaminho(path)))
     },
   }
 })
