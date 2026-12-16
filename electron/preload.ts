@@ -269,6 +269,18 @@ const bridge: DangaiBridge = {
   gravarRosto: (edicao, duracao, aspecto, anterior) => ipcRenderer.invoke(IPC.gravarRosto, edicao, duracao, aspecto, anterior),
   enquadrarRosto: (rosto, aspecto) => ipcRenderer.invoke(IPC.enquadrarRosto, rosto, aspecto),
   abrirRosto: (caminho, narracao) => ipcRenderer.invoke(IPC.abrirRosto, caminho, narracao),
+  prepararCenaDeAnime: (origem, instante, recortar) => ipcRenderer.invoke(IPC.prepararCenaDeAnime, origem, instante, recortar),
+  abrirCenaDeAnime: (imagem) => ipcRenderer.invoke(IPC.abrirCenaDeAnime, imagem),
+  letraJaponesa: () => ipcRenderer.invoke(IPC.letraJaponesa),
+  estadoDoRecorte: () => ipcRenderer.invoke(IPC.estadoDoRecorte),
+  baixarRecorte: () => ipcRenderer.invoke(IPC.baixarRecorte),
+  onProgressoDoRecorte: (listener) => {
+    const handler = (_event: unknown, fracao: number): void => listener(fracao)
+    ipcRenderer.on(IPC.progressoDoRecorte, handler)
+    return () => {
+      ipcRenderer.off(IPC.progressoDoRecorte, handler)
+    }
+  },
   onPluginAoVivo: (listener) => {
     const handler = (_event: unknown, mudanca: { caminho: string; parametros: Record<string, number> }): void => listener(mudanca)
     ipcRenderer.on(IPC.pluginAoVivo, handler)

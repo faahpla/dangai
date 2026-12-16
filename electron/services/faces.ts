@@ -139,7 +139,7 @@ export async function detectFocus(caminho: string): Promise<FaceFocus | null> {
  * dispara em perfil, nuca nem plano aberto, e errar aqui e pior que nao achar
  * -- um rosto inventado move o enquadramento sem o usuario perceber.
  */
-export async function detectFace(caminho: string): Promise<RostoNoQuadro | null> {
+export async function detectFace(caminho: string | Buffer, vizinhos = VIZINHOS): Promise<RostoNoQuadro | null> {
   const m = await motor()
   if (!m) return null
 
@@ -159,7 +159,7 @@ export async function detectFace(caminho: string): Promise<RostoNoQuadro | null>
       mat,
       achados,
       ESCALA,
-      VIZINHOS,
+      vizinhos,
       0,
       new m.cv.Size(MINIMO_PX, MINIMO_PX),
       new m.cv.Size(0, 0),

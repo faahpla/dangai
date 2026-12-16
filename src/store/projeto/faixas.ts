@@ -1,3 +1,4 @@
+import { reabrirImagens } from '../anime'
 import { classifyFile } from '@shared/channels'
 import {
   duracaoDoTrecho,
@@ -312,6 +313,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     const repostos = await Promise.all(
       atuais.map(async (o) => {
         // A camada de ajuste e o texto nao tem arquivo.
+        if (o.tipo === 'motion' && o.motion) return { ...o, motion: await reabrirImagens(o.motion) }
         if (o.tipo === 'ajuste' || o.tipo === 'texto' || o.tipo === 'motion') return o
         const r = await window.dangai.prepararSobreposicao(o.path)
         if (r.ok && r.value.tipo === 'som') soDeSom.push(o)

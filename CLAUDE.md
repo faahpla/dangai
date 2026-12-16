@@ -53,6 +53,19 @@ da narração, quadro N = quadro N do vídeo final. Quem muda a narração (Pron
 gravá-lo de novo, senão a boca sai da voz. O lugar mora no bloco (`scene.rosto`) e na frase
 (`ScriptBlock.rosto`); bloco só com ele usa a capa (`rosto.capa`) como imagem.
 
+## As cenas de anime (2.25)
+
+Motion que cobre a tela: `shared/anime.ts` (modelos, imagem, medidas), `shared/letra-do-anime.ts` (a letra do
+Dangai, romana e katakana, em polígonos: não é fonte do PC), `src/remotion/AnimePecas.tsx` + `Anime.tsx` (o desenho,
+em passos de 2 quadros). `electron/services/cena-de-anime.ts` tira o quadro do clipe (a placa) e recorta o personagem;
+o projeto guarda os caminhos e a origem, e `src/store/anime.ts` troca por URL na hora de desenhar. Arquivo que sumiu é
+refeito ao abrir. Sem o modelo de recorte tudo funciona com a placa inteira: toda cena nova tem de ficar boa nos dois casos.
+Os CARTAZES (`CARTAZES`, desenhados em `AnimeCartazes.tsx`) sao o lado calmo: sem impacto nem tremor, pagina clara ou escura
+(`pagina` troca papel e tinta). As letras deles moram em `shared/letras-do-cartaz.ts` (a alta, que estica sem engordar, e a de
+spray, em riscos) junto da lista de kanjis; o kanji sai da letra japonesa do Windows (`electron/services/letra-japonesa.ts`).
+Titulo comprido nunca perde palavra: `quebradas`, e nao `slice`.
+Nada de piscar a tela inteira mais de duas vezes seguidas (fotossensibilidade).
+
 ## Módulos (o Gerar recap do Levi)
 
 Dois donos no mesmo `main`, sem PR: `modulos/recap/` é do Levi (leviclementino1-creator);

@@ -165,6 +165,13 @@ export const IPC = {
   gravarRosto: 'rosto:gravar',
   enquadrarRosto: 'rosto:enquadrar',
   abrirRosto: 'rosto:abrir',
+  // (2.25) As cenas de anime (shared/anime.ts).
+  prepararCenaDeAnime: 'anime:preparar',
+  abrirCenaDeAnime: 'anime:abrir',
+  letraJaponesa: 'anime:letra-japonesa',
+  estadoDoRecorte: 'anime:estado-do-recorte',
+  baixarRecorte: 'anime:baixar-recorte',
+  progressoDoRecorte: 'anime:progresso-do-recorte',
   pluginAoVivo: 'audio-edicao:plugin-ao-vivo',
   listarPlugins: 'audio-edicao:plugins',
   descreverPlugin: 'audio-edicao:descrever-plugin',
@@ -559,6 +566,7 @@ export type { PerfilDoMeuJeito } from './meu-jeito'
 import type { PerfilDoMeuJeito } from './meu-jeito'
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios, VideoDaGravacao } from './edicao-de-audio'
 import type { LugarDoRosto, RostoDoProjeto } from './rosto'
+import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from './anime'
 import type { PedidoDoResumo, ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from './resumo-de-manga'
 
 // ------------------------------------------------- juntar projetos (16/11)
@@ -1176,6 +1184,15 @@ export interface DangaiBridge {
   enquadrarRosto(rosto: RostoDoProjeto, aspecto: number): Promise<IpcResult<RostoDoProjeto['enquadramento'] | null>>
   /** A URL do video do rosto nesta sessao. null = o arquivo sumiu. */
   abrirRosto(caminho: string, narracao: string | null): Promise<IpcResult<{ url: string; caminho: string } | null>>
+  /** (2.25) O quadro do clipe naquele instante, com o personagem sem o fundo quando o modelo esta no PC. */
+  prepararCenaDeAnime(origem: string, instante: number, recortar: boolean): Promise<IpcResult<CenaDeAnimePronta>>
+  /** As imagens de um projeto reaberto; refaz as que sumiram. */
+  abrirCenaDeAnime(imagem: ImagemDoAnime): Promise<IpcResult<CenaDeAnimePronta>>
+  /** A URL da letra com kanji, tirada do Windows. null = este PC nao tem. */
+  letraJaponesa(): Promise<IpcResult<string | null>>
+  estadoDoRecorte(): Promise<IpcResult<EstadoDoRecorte>>
+  baixarRecorte(): Promise<IpcResult<void>>
+  onProgressoDoRecorte(listener: (fracao: number) => void): () => void
   /** Os botoes do plugin mudaram com a janela dele aberta (o Fresh Air ao vivo). */
   onPluginAoVivo(listener: (mudanca: { caminho: string; parametros: Record<string, number> }) => void): () => void
   listarPlugins(): Promise<IpcResult<PluginInstalado[]>>

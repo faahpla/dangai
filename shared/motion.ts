@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { imagemDoAnimeSchema, MODELOS_DE_ANIME } from './anime'
 import { camposDoEstilo, temposDaFala, type PalavraDita } from './estilo-do-motion'
 
 /**
@@ -29,6 +30,8 @@ export const MODELOS_DE_MOTION = [
   'ranking',
   'lista',
   'capitulo',
+  // (2.25) A cena vira desenho junto com a letra (shared/anime.ts).
+  ...MODELOS_DE_ANIME,
 ] as const
 export type ModeloDeMotion = (typeof MODELOS_DE_MOTION)[number]
 
@@ -61,6 +64,16 @@ export const motionDoClipeSchema = z.object({
   sair: z.boolean().default(true),
   // O jeito dele (shared/estilo-do-motion.ts): composicao, entrada, acabamento...
   ...camposDoEstilo,
+  /** (2.25) So nas cenas de anime: o nome em katakana (vazio = o app escreve), a segunda cor, e as cenas congeladas. */
+  jp: z.string().max(40).default(''),
+  kanji: z.string().max(8).default(''),
+  /** O quanto chegar perto do rosto, nos cartazes com foto (1 = a conta do desenho). */
+  aproximar: z.number().min(0.5).max(2.5).default(1),
+  /** Pagina clara ou escura, nos cartazes. null = a de cada modelo. */
+  pagina: z.enum(['clara', 'escura']).nullable().catch(null).default(null),
+  cor2: corHex.default('#2348e0'),
+  imagemA: imagemDoAnimeSchema.nullable().default(null),
+  imagemB: imagemDoAnimeSchema.nullable().default(null),
 })
 export type MotionDoClipe = z.infer<typeof motionDoClipeSchema>
 
@@ -146,6 +159,110 @@ export const INFO_DO_MODELO: Record<ModeloDeMotion, InfoDoModelo> = {
     campos: { titulo: 'Título', apoio: 'Linha de cima (opcional)', extra: null },
     exemplo: { titulo: 'O *segundo* ato', apoio: 'Parte 2', escurecer: 0 },
     dur: 2.6,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  entrada: {
+    nome: 'Entrada do personagem',
+    dica: 'Ele salta do fundo, com o nome em japonês gigante atrás e o nome cortado na lâmina na frente',
+    campos: { titulo: 'Nome', apoio: 'Quem é (opcional)', extra: null },
+    exemplo: { titulo: 'Nome', apoio: 'Quem ele é' },
+    dur: 2.8,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  golpe: {
+    nome: 'Golpe',
+    dica: 'Uma lâmina parte a tela em duas, e o nome do golpe aparece no corte',
+    campos: { titulo: 'Nome do golpe', apoio: null, extra: null },
+    exemplo: { titulo: 'Nome do golpe', apoio: '' },
+    dur: 2.2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  manga: {
+    nome: 'Página de mangá',
+    dica: 'A cena vira quadrinhos com retícula, batendo um a um, e ele sai do último',
+    campos: { titulo: 'Caixa do narrador', apoio: null, extra: null },
+    exemplo: { titulo: 'O que aconteceu ali', apoio: '' },
+    dur: 3.2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  impacto: {
+    nome: 'Palavra gigante',
+    dica: 'As palavras enchem a tela e batem uma a uma, com a cena em mangá atrás',
+    campos: { titulo: 'O que aparece', apoio: null, extra: null },
+    exemplo: { titulo: 'Ele *perdeu* tudo', apoio: '' },
+    dur: 2.4,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  duelo: {
+    nome: 'Duelo',
+    dica: 'A tela rasgada por um raio, um personagem de cada lado',
+    campos: { titulo: 'Quem está em cima', apoio: 'Quem está embaixo', extra: null },
+    exemplo: { titulo: 'Lado A', apoio: 'Lado B' },
+    dur: 2.6,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  posto: {
+    nome: 'Número da lista',
+    dica: 'O número do tamanho da tela com a cena dentro, e o personagem saindo dele',
+    campos: { titulo: 'Item', apoio: 'Detalhe (opcional)', extra: 'Número' },
+    exemplo: { titulo: 'Nome do item', apoio: '', extra: '3' },
+    dur: 2.6,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  episodio: {
+    nome: 'Cartão de episódio',
+    dica: 'O sol chapado, o personagem dentro dele e o título, como no começo do episódio',
+    campos: { titulo: 'Título', apoio: 'Linha de cima (opcional)', extra: null },
+    exemplo: { titulo: 'O título da parte', apoio: 'Parte 1' },
+    dur: 2.8,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  fala: {
+    nome: 'Balão de fala',
+    dica: 'O balão de grito do mangá, com a ponta virada para o rosto de quem fala',
+    campos: { titulo: 'Fala', apoio: 'Quem disse (opcional)', extra: null },
+    exemplo: { titulo: 'Eu não vou desistir!', apoio: '' },
+    dur: 2.8,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  cartaz: {
+    nome: 'Pôster',
+    dica: 'O nome estica pela página inteira, com o personagem na frente dele, e tudo mergulha na cor',
+    campos: { titulo: 'Nome', apoio: 'Frase à mão (opcional)', extra: 'Palavra de lado (opcional)' },
+    exemplo: { titulo: 'Nome', apoio: '' },
+    dur: 3.4,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  perfil: {
+    nome: 'Perfil',
+    dica: 'Página escura, nome gigante, o personagem em preto e branco e três retratos embaixo',
+    campos: { titulo: 'Nome', apoio: 'Quem é (opcional)', extra: 'Linha do alto (opcional)' },
+    exemplo: { titulo: 'Nome', apoio: 'Quem ele é na história' },
+    dur: 3.8,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  muro: {
+    nome: 'Spray na cena',
+    dica: 'A cena continua a mesma, e o nome é pintado nela, atrás do personagem',
+    campos: { titulo: 'Nome', apoio: 'Escrito no chão (opcional)', extra: null },
+    exemplo: { titulo: 'Nome', apoio: '' },
+    dur: 3.2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  olhar: {
+    nome: 'Olhar',
+    dica: 'Minimalista: a página em branco, uma palavra, e uma fresta com os olhos que se abre',
+    campos: { titulo: 'Palavra ou nome', apoio: 'Linha de baixo (opcional)', extra: null },
+    exemplo: { titulo: 'Nome', apoio: '' },
+    dur: 3.2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  retrato: {
+    nome: 'Retrato',
+    dica: 'Minimalista: uma foto na página vazia, com a cabeça dele passando da moldura',
+    campos: { titulo: 'Nome', apoio: 'Linha de baixo (opcional)', extra: null },
+    exemplo: { titulo: 'Nome', apoio: 'Quem ele é' },
+    dur: 3.2,
     y: { vertical: 0, horizontal: 0 },
   },
 }

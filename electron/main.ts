@@ -33,6 +33,7 @@ import { cacheDir as cacheDoRender } from './services/assets'
 import { startUpdater } from './services/updater'
 import { configureWhisper, encerrarWhisper } from './services/whisper'
 import { configureFaces } from './services/faces'
+import { configureCenaDeAnime } from './services/cena-de-anime'
 import { ligarModulosNoInicio, prepararModulos, registrarIpcDosModulos, segurarSaida } from './modulos'
 import { MODULOS_DO_MAIN } from '../modulos/registro.main'
 
@@ -223,6 +224,7 @@ app.whenReady().then(async () => {
   configureNicknames(userData)
   configureFavorites(userData)
   configureTagger(userData)
+  configureCenaDeAnime(userData)
   configureAlinhador(userData)
   configureInverter(userData)
   configureSobreposicao(userData)

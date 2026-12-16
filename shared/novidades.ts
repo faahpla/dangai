@@ -20,6 +20,18 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.25.0',
+    itens: [
+      'Cartazes: no botão “Motion” (ou Shift+T), cinco páginas de pôster feitas com a cena da agulha. Pôster (o nome gigante atrás do personagem), Perfil (preto e branco, com três retratos), Spray na cena (o nome é pintado na parede, por trás dele), Olhar e Retrato (minimalistas, com a página quase vazia). A página pode ser clara ou escura.',
+      'Cenas de anime: oito desenhos com impacto de luta. A cena congela e vira desenho junto com a letra: Entrada do personagem, Golpe, Página de mangá, Palavra gigante, Duelo, Número da lista, Cartão de episódio e Balão de fala. As amostras já mostram a sua cena.',
+      'Três letras próprias do Dangai: a de anime, a alta de pôster (que estica sem engordar) e a de spray, pintada risco por risco.',
+      'Em japonês: o nome sai em katakana, e o kanji vem do que você fala ali (“o rei dos piratas” vira 海賊王). Há uma lista de palavras com o que cada uma quer dizer; dá para trocar ou tirar.',
+      'O personagem sai do fundo e passa na frente da letra. Para isso o Dangai baixa uma vez um recortador feito para anime (176 MB, pelo botão “Baixar” na lista de Motion). Sem ele, a cena entra inteira.',
+      'No painel: troque a cena pela da agulha, ande alguns quadros atrás da melhor pose, clique no rosto para a letra não tampar, aproxime a foto e escolha as cores (da cena ou prontas).',
+      'Os motions de antes continuam mais embaixo, em “Texto por cima da cena”.',
+    ],
+  },
+  {
     versao: '2.24.0',
     itens: [
       'O seu rosto no vídeo: na tela inicial, “Começar com o meu rosto” (ou solte na etapa de Áudio o vídeo em que você fala). Você corta a fala e a imagem corta junto, com a mesma velocidade e os mesmos efeitos na voz. Microfone separado da câmera também serve: o app acerta os dois pela voz.',

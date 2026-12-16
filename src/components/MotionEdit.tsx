@@ -15,6 +15,7 @@ import {
   outroEstilo,
 } from '@shared/estilo-do-motion'
 import { corDaCenaEm, falaEntre, lembrarJeito, lugarDoMotion, nomeDoMotion, rostoEm } from '@/store/motion'
+import { ehDeAnime } from '@shared/anime'
 import { useProject } from '@/store/project'
 import { resolverFonte } from '@/store/projeto/estilo'
 import { EscolherFonte } from './EscolherFonte'
@@ -179,7 +180,7 @@ export function MotionEdit({ o, alvos }: { o: SobreposicaoSalva; alvos: readonly
         </Grupo>
         <Grupo titulo="Trocar o modelo" dica="O que está escrito continua; só o desenho e o movimento mudam.">
           <div className="flex flex-wrap gap-1">
-            {MODELOS_DE_MOTION.map((x) => (
+            {MODELOS_DE_MOTION.filter((x) => !ehDeAnime(x)).map((x) => (
               <Botaozinho key={x} active={m.modelo === x} onClick={() => mudar({ modelo: x })} title={INFO_DO_MODELO[x].dica}>
                 {INFO_DO_MODELO[x].nome}
               </Botaozinho>

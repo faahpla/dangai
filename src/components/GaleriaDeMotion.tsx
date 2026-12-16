@@ -8,7 +8,10 @@ import { CLIMAS } from '@shared/acabamento'
 import { ESTILOS } from '@shared/estilo-do-motion'
 import { FundoDoMotion, MotionNoVideo } from '@/remotion/Motion'
 import { dicaDoAtalho } from '@/store/atalhos'
-import { abrirGaleria, adicionarClima, adicionarMotion, corDaCenaEm, escolhaDaGaleria, jeitoEscolhido, lembrarGaleria, rostoEm, useGaleria } from '@/store/motion'
+import { ehCartaz, ehDeAnime, MODELOS_DE_ANIME, type ImagemDoAnime } from '@shared/anime'
+import { cenasDe, coresDaCena, lerRecorte, motionComUrls, letraDoAnime, pedirLetraJaponesa, querDuas, useRecorte, useUrlsDoAnime } from '@/store/anime'
+import { RecorteDoPersonagem } from './AnimeEdit'
+import { abrirGaleria, adicionarAnime, adicionarClima, adicionarMotion, corDaCenaEm, escolhaDaGaleria, jeitoEscolhido, lembrarGaleria, rostoEm, useGaleria } from '@/store/motion'
 import { resolverFonte } from '@/store/projeto/estilo'
 import { fonteDaLegenda, temNegritoDeVerdade } from '@shared/contract'
 import { useProject } from '@/store/project'
@@ -72,12 +75,68 @@ function Galeria() {
     lembrarGaleria(nova)
   }
   const comRosto = (rostoEm(agulha) ?? 'nenhum') !== 'nenhum'
+
+  // (2.25) As amostras de anime usam a cena dele: e a que vai entrar.
+  const recortePronto = useRecorte((s) => s.pronto)
+  const urls = useUrlsDoAnime((s) => s.urls)
+  const [cenas, setCenas] = useState<{ a: ImagemDoAnime | null; b: ImagemDoAnime | null } | null>(null)
+  const [cores, setCores] = useState<Partial<MotionDoClipe>>({})
+  useEffect(() => {
+    let vivo = true
+    void pedirLetraJaponesa()
+    void coresDaCena(agulha, acaso).then((c) => vivo && setCores(c))
+    void (async () => {
+      const inteiras = await cenasDe(agulha, false)
+      if (vivo) setCenas(inteiras)
+      if (!(await lerRecorte())) return
+      const recortadas = await cenasDe(agulha, true)
+      if (vivo) setCenas(recortadas)
+    })()
+    return () => {
+      vivo = false
+    }
+    // Baixou o modelo com a galeria aberta: as amostras se refazem recortadas.
+  }, [agulha, acaso, recortePronto])
+  const deAnime = useMemo(
+    () =>
+      MODELOS_DE_ANIME.map((m) =>
+        motionComUrls({ ...novoMotion(m, cores), semente: 7, imagemA: cenas?.a ?? null, imagemB: querDuas(m) ? (cenas?.b ?? null) : null }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- motionComUrls le `urls`.
+    [cores, cenas, urls],
+  )
   return (
     <Janela titulo="Motion" aoFechar={fechar} largura={deitado ? 1040 : 860}>
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4" data-galeria-de-motion>
-        <section className="flex flex-col gap-2">
+        {[
+          { titulo: 'Cartazes', dica: 'a página de um pôster, com a cena da agulha. Calmos, claros ou escuros. Passe o mouse para ver.', quais: deAnime.filter((m) => ehCartaz(m.modelo)), colunas: 'grid-cols-5' },
+          { titulo: 'Cenas de anime', dica: 'a cena congela e vira desenho junto com a letra, com impacto de luta.', quais: deAnime.filter((m) => !ehCartaz(m.modelo)), colunas: 'grid-cols-4' },
+        ].map((g, i) => (
+          <section key={g.titulo} className={`flex flex-col gap-2 ${i ? 'border-t border-line pt-4' : ''}`} data-cenas-de-anime={g.titulo}>
+            <p className="text-[12px] text-ink-3">
+              <span className="font-medium text-ink">{g.titulo}</span> — {g.dica}
+            </p>
+            {i === 0 && <RecorteDoPersonagem />}
+            <div className={`grid gap-3 ${g.colunas}`}>
+              {g.quais.map((m) => (
+                <Modelo
+                  key={m.modelo}
+                  modelo={m.modelo}
+                  motion={m}
+                  formato={formato}
+                  onEscolher={() => {
+                    if (ehDeAnime(m.modelo)) void adicionarAnime(m.modelo, acaso)
+                    fechar()
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        <section className="flex flex-col gap-2 border-t border-line pt-4">
           <p className="text-[12px] text-ink-3">
-            Entra na agulha, por cima do vídeo{comRosto ? ', num lugar que não tampa o seu rosto' : ''}. Passe o mouse para ver a animação.
+            <span className="font-medium text-ink">Texto por cima da cena</span> — o vídeo continua tocando atrás. Entra na agulha, {comRosto ? ' num lugar que não tampa o seu rosto' : ' por cima de tudo'}.
           </p>
           <div className="flex flex-wrap items-center gap-1.5" data-estilos-do-motion>
             <span className="mr-1 text-[12px] font-medium text-ink">Estilo</span>
@@ -103,7 +162,7 @@ function Galeria() {
             </Botaozinho>
           </div>
           <div className="grid grid-cols-5 gap-3">
-            {MODELOS_DE_MOTION.map((m) => (
+            {MODELOS_DE_MOTION.filter((m) => !ehDeAnime(m)).map((m) => (
               <Modelo
                 key={m}
                 modelo={m}
@@ -175,11 +234,14 @@ function Modelo({
   const fontes = useProject((s) => s.fontes)
   const fontesDoPc = useProject((s) => s.fontesDoPc)
   // A mesma conta do video (store/textos.ts): a amostra sai com a letra que vai entrar.
+  const urlsDoAnime = useUrlsDoAnime((s) => s.urls)
   const letra = useMemo(() => {
+    if (ehDeAnime(modelo)) return { fonte: letraDoAnime(motion), negritoSintetico: false, italicoSintetico: false }
     const f = motion.fonte ? resolverFonte(motion.fonte, fontes, fontesDoPc) : null
     const r = fonteDaLegenda(f, { negrito: motion.negrito, italico: motion.italico, forcarNegrito: false })
     return { fonte: r.font, negritoSintetico: motion.negrito && !temNegritoDeVerdade(f), italicoSintetico: r.sintese.italico }
-  }, [motion.fonte, motion.negrito, motion.italico, fontes, fontesDoPc])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- letraDoAnime le `urlsDoAnime`.
+  }, [modelo, motion, fontes, fontesDoPc, urlsDoAnime])
   const comuns = {
     component: Amostra,
     inputProps: { motion, quadros, ...letra, y: formato === 'long' ? info.y.horizontal : info.y.vertical },
@@ -203,8 +265,8 @@ function Modelo({
     >
       <span
         className="pointer-events-none block w-full overflow-hidden rounded-md border border-line transition-colors group-hover:border-accent"
-        // No em pe, so o miolo do quadro: e onde o motion vive, e os climas cabem sem rolar.
-        style={{ aspectRatio: formato === 'long' ? '16 / 9' : '1 / 1.28' }}
+        // A cena de anime usa o quadro todo. Das outras, no em pe, so o miolo: e onde o motion vive, e os climas cabem sem rolar.
+        style={{ aspectRatio: formato === 'long' ? '16 / 9' : ehDeAnime(modelo) ? '9 / 16' : '1 / 1.28' }}
       >
         <span
           className="relative top-1/2 block w-full -translate-y-1/2"

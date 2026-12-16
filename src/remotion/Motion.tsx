@@ -1,6 +1,9 @@
 import { Fragment, useId, useMemo } from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import { VIDEO_FPS } from '@shared/contract'
+import { kanjiDoCartaz } from '@shared/letras-do-cartaz'
+import { ehDeAnime, PAGINA_DO_MODELO, type ModeloDeAnime } from '@shared/anime'
+import { CenaDeAnime } from './Anime'
 import {
   circuloAMao,
   corDeCima,
@@ -860,7 +863,7 @@ function Capitulo({ c }: { c: Contexto }) {
   )
 }
 
-const MODELO: Record<MotionDoClipe['modelo'], (p: { c: Contexto }) => React.ReactNode> = {
+const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime>, (p: { c: Contexto }) => React.ReactNode> = {
   ficha: Ficha,
   titulo: Titulo,
   numero: Numero,
@@ -888,6 +891,8 @@ export function FundoDoMotion({ motion: m, duracao, x = 0, y }: { motion: Motion
   const cx = W * (0.5 + x / 100)
   const cy = H * (0.5 + y / 100)
   const pontos = useMemo(() => (m.fundo === 'reticula' ? reticulaDeManga(W, H, cx, cy) : ''), [m.fundo, W, H, cx, cy])
+  // A cena de anime ja e a tela inteira.
+  if (ehDeAnime(m.modelo)) return null
   if (m.modelo === 'capitulo') {
     /*
      * DOIS PAINEIS: o da cor de destaque passa na frente, e o do fundo vem logo
@@ -959,15 +964,22 @@ function FiltroDaTinta({ id, k, semente }: { id: string; k: number; semente: num
   )
 }
 
-export function MotionNoVideo({
-  id,
-  motion,
-  fala = null,
-  duracao,
-  fonte,
-  negritoSintetico,
-  italicoSintetico,
-}: {
+/** O motion na tela: a cena de anime (que cobre o quadro todo) ou o texto por cima do video. */
+export function MotionNoVideo(p: PropsDoMotion) {
+  const m = p.motion
+  if (!ehDeAnime(m.modelo)) return <MotionDeTexto {...p} />
+  if (p.fonte) carregarFonte(p.fonte.family, p.fonte.url)
+  return (
+    <AbsoluteFill data-texto={p.id}>
+      <CenaDeAnime
+        duracao={p.duracao} modelo={m.modelo} titulo={m.titulo} apoio={m.apoio} extra={m.extra} jp={m.jp} kanji={kanjiDoCartaz(m)} aproximar={m.aproximar} fonteJp={p.fonte?.family ?? null} escura={(m.pagina ?? PAGINA_DO_MODELO[m.modelo]) === 'escura'} cor={m.corDeDestaque} cor2={m.cor2} tinta={m.corDoFundo} papel={m.cor}
+        semente={m.semente} sair={m.sair} a={m.imagemA} b={m.imagemB} fala={p.fala?.titulo ?? null}
+      />
+    </AbsoluteFill>
+  )
+}
+
+interface PropsDoMotion {
   id?: string
   motion: MotionDoClipe
   /** A hora de cada palavra na narracao (falaDoMotion), com "na fala" ligado. */
@@ -977,7 +989,17 @@ export function MotionNoVideo({
   fonte: { family: string; url: string } | null
   negritoSintetico: boolean
   italicoSintetico: boolean
-}) {
+}
+
+function MotionDeTexto({
+  id,
+  motion,
+  fala = null,
+  duracao,
+  fonte,
+  negritoSintetico,
+  italicoSintetico,
+}: PropsDoMotion) {
   const frame = useCurrentFrame()
   const { width: W, height: H } = useVideoConfig()
   const idDaTinta = `tinta-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
@@ -1007,7 +1029,7 @@ export function MotionNoVideo({
     peso: fonte ? (negritoSintetico ? 700 : 400) : m.negrito ? 820 : 600,
     pesoLeve: fonte ? 400 : 560,
   }
-  const Modelo = MODELO[m.modelo]
+  const Modelo = MODELO[m.modelo as keyof typeof MODELO]
   // O RESPIRO: depois de assentar, a caixa segue crescendo quase nada -- parado de todo, o texto morre.
   const respiro = 1 + 0.028 * assenta(t / 0.9) * Math.min(1, t / Math.max(total, 1))
   // Letra desenhada nao sai reta da mao: um grau ou dois para um lado, sempre o mesmo neste clipe.

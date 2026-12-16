@@ -186,6 +186,8 @@ import { descreverPlugin, fecharJanelasDosPlugins, janelaDoPlugin, listarPlugins
 import type { AudioEditado, DescricaoDoPlugin, FamiliaDeFonteDoPc, OndaDaGravacao, PluginInstalado } from '@shared/channels'
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios } from '@shared/edicao-de-audio'
 import type { RostoDoProjeto } from '@shared/rosto'
+import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from '@shared/anime'
+import { abrirCenaDeAnime, abrirLetraJaponesa, baixarRecorte, estadoDoRecorte, prepararCenaDeAnime } from './services/cena-de-anime'
 import { abrirRosto, copiaLeveDoRosto, enquadrarRostoSozinho, gravarRosto, videoDaGravacao } from './services/rosto'
 import { aprenderDoProjeto, perfilDoMeuJeito } from './services/meu-jeito'
 import type { ComponenteDoDangai, PerfilDoMeuJeito } from '@shared/channels'
@@ -1204,6 +1206,20 @@ export function registerIpc(): void {
   )
   handle<[RostoDoProjeto, number], RostoDoProjeto['enquadramento'] | null>(IPC.enquadrarRosto, (rosto, aspecto) => enquadrarRostoSozinho(rosto, aspecto))
   handle<[string, string | null], { url: string; caminho: string } | null>(IPC.abrirRosto, async (caminho, narracao) => abrirRosto(caminho, narracao))
+  // (2.25) As cenas de anime (services/cena-de-anime.ts).
+  handle<[string, number, boolean], CenaDeAnimePronta>(IPC.prepararCenaDeAnime, (origem, instante, recortar) => prepararCenaDeAnime(origem, instante, recortar))
+  handle<[ImagemDoAnime], CenaDeAnimePronta>(IPC.abrirCenaDeAnime, (imagem) => abrirCenaDeAnime(imagem))
+  handle<[], string | null>(IPC.letraJaponesa, () => abrirLetraJaponesa())
+  handle<[], EstadoDoRecorte>(IPC.estadoDoRecorte, async () => estadoDoRecorte())
+  handle<[], void>(IPC.baixarRecorte, () => {
+    let ultimo = -1
+    return baixarRecorte((f) => {
+      const pct = Math.floor(f * 100)
+      if (pct === ultimo) return
+      ultimo = pct
+      for (const janela of BrowserWindow.getAllWindows()) janela.webContents.send(IPC.progressoDoRecorte, f)
+    })
+  })
   handle<[], PluginInstalado[]>(IPC.listarPlugins, async () => {
     await prepararPlugins(progressoDaEdicao)
     return listarPlugins()

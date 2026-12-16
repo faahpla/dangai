@@ -14,6 +14,7 @@ import { BlocoNoPreview } from './BlocoNoPreview'
 import { RostoNoPreview } from './RostoNoPreview'
 import { AreaNoPreview } from './AreaNoPreview'
 import { textosComFonte } from '@/store/textos'
+import { useUrlsDoAnime } from '@/store/anime'
 import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
 import { andar } from '@/store/transporte'
 import { dicaDoAtalho } from '@/store/atalhos'
@@ -166,6 +167,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   // A fonte de cada TEXTO livre (2.21) sai destas listas, como a da legenda.
   const fontes = useProject((s) => s.fontes)
   const fontesDoPc = useProject((s) => s.fontesDoPc)
+  // (2.25) As cenas congeladas chegam depois do clipe: o preview se refaz com elas.
+  const urlsDoAnime = useUrlsDoAnime((s) => s.urls)
   /*
    * So a imagem que esta sendo ENQUADRADA AGORA toca o original, com o foco
    * recortando ao vivo; assim que o recorte novo fica pronto ela volta a copia
@@ -298,6 +301,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
       focoAoVivo,
       fontes,
       fontesDoPc,
+      urlsDoAnime,
     ],
   )
 

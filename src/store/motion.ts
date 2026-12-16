@@ -4,6 +4,9 @@ import { corVivaDa, estiloDe, ESTILOS, lugarLongeDoRosto, novaSemente, outroEsti
 import { lugarDoBloco, type LugarDoRosto } from '@shared/rosto'
 import { INFO_DO_MODELO, motionDoClipeSchema, novoMotion, semDestaque, type ModeloDeMotion, type MotionDoClipe } from '@shared/motion'
 import type { Clima } from '@shared/acabamento'
+import { ehCartaz, ehDeAnime, type ModeloDeAnime } from '@shared/anime'
+import { cenasDe, coresDaCena, lerRecorte, pedirLetraJaponesa, querDuas, recortarNoClipe } from './anime'
+import { kanjiDaFala } from '@shared/letras-do-cartaz'
 import { useProject } from './project'
 
 /**
@@ -120,6 +123,8 @@ export function rostoEm(t: number): LugarDoRosto | null {
 /** Onde este modelo fica neste instante, sem tampar o rosto dele. */
 export function lugarDoMotion(modelo: ModeloDeMotion, t: number): ReturnType<typeof lugarLongeDoRosto> {
   const { rosto, formato } = useProject.getState()
+  // A cena de anime e a tela inteira: nao ha de onde fugir.
+  if (ehDeAnime(modelo)) return { x: 0, y: 0, largura: 1 }
   const deitado = formato === 'long'
   const padrao = { x: 0, y: deitado ? INFO_DO_MODELO[modelo].y.horizontal : INFO_DO_MODELO[modelo].y.vertical }
   const lugar = rostoEm(t)
@@ -138,7 +143,7 @@ export function falaEntre(de: number, ate: number): string {
 
 /** O nome do clipe na faixa: o que esta escrito nele. */
 export function nomeDoMotion(m: MotionDoClipe): string {
-  const texto = m.modelo === 'versus' ? `${m.titulo} x ${m.apoio}` : m.modelo === 'ranking' ? `${m.extra} ${m.titulo}` : m.titulo
+  const texto = m.modelo === 'versus' || m.modelo === 'duelo' ? `${m.titulo} x ${m.apoio}` : m.modelo === 'ranking' || m.modelo === 'posto' ? `${m.extra} ${m.titulo}` : m.titulo
   return semDestaque(texto).slice(0, 40) || INFO_DO_MODELO[m.modelo].nome
 }
 
@@ -182,27 +187,9 @@ function por(nova: Clipe): void {
   }))
 }
 
-/** Um motion na agulha, por cima de tudo o que ja toca ali, e ja escolhido. */
-export async function adicionarMotion(modelo: ModeloDeMotion, escolha: EscolhaDaGaleria = escolhaDaGaleria(), acaso = Math.random()): Promise<string> {
-  const cor = escolha.corDaCena ? await corDaCenaEm(useProject.getState().playhead) : null
-  const { playhead, audio, sobreposicoes } = useProject.getState()
-  const info = INFO_DO_MODELO[modelo]
-  const fimDoVideo = audio?.durationSec ?? playhead + info.dur
-  const at = Math.max(0, Math.min(playhead, Math.max(0, fimDoVideo - 0.5)))
-  const dur = Math.max(0.5, Math.min(info.dur, fimDoVideo - at))
-  const cruzam = sobreposicoes.filter((o) => cruza(o, at, at + dur))
-  const onde = lugarDoMotion(modelo, at + 0.01)
-  const motion = {
-    ...novoMotion(modelo, { ...jeitoEscolhido(escolha, at, acaso), ...(cor ? { corDeDestaque: cor } : {}) }),
-    semente: novaSemente(),
-    largura: onde.largura,
-    ...(onde.composicao ? { composicao: onde.composicao } : {}),
-    ...(onde.tamanho ? { tamanho: onde.tamanho } : {}),
-  }
-  if (onde.rostoLimpo) {
-    motion.fundo = 'escuro'
-    motion.escurecer = Math.min(motion.escurecer, 0.3)
-  }
+/** Um clipe de motion em `at`, na faixa acima de tudo o que ja toca ali, e ja escolhido. */
+function porMotion(motion: MotionDoClipe, at: number, dur: number, onde: { x: number; y: number }): string {
+  const cruzam = useProject.getState().sobreposicoes.filter((o) => cruza(o, at, at + dur))
   const nova = clipeSemArquivo('motion', {
     fileName: nomeDoMotion(motion),
     tipo: 'motion',
@@ -216,6 +203,56 @@ export async function adicionarMotion(modelo: ModeloDeMotion, escolha: EscolhaDa
   })
   por(nova)
   return nova.id
+}
+
+/** Onde um motion novo comeca e quanto dura, sem passar do fim do video. */
+function vagaPara(modelo: ModeloDeMotion): { at: number; dur: number } {
+  const { playhead, audio } = useProject.getState()
+  const info = INFO_DO_MODELO[modelo]
+  const fimDoVideo = audio?.durationSec ?? playhead + info.dur
+  const at = Math.max(0, Math.min(playhead, Math.max(0, fimDoVideo - 0.5)))
+  return { at, dur: Math.max(0.5, Math.min(info.dur, fimDoVideo - at)) }
+}
+
+/**
+ * (2.25) Uma cena de anime na agulha: a cena que esta na tela congela e vira o
+ * desenho. O clipe entra na hora com a cena inteira; o personagem sem o fundo,
+ * que leva um instante, chega depois nele.
+ */
+export async function adicionarAnime(modelo: ModeloDeAnime, acaso = Math.random()): Promise<string> {
+  const { at, dur } = vagaPara(modelo)
+  const [cores, cenas, pronto] = await Promise.all([coresDaCena(at + 0.01, acaso), cenasDe(at + 0.01, false), lerRecorte()])
+  // No cartaz, o kanji vem do que ele fala ali: "o rei dos piratas" vira 海賊王.
+  if (ehCartaz(modelo)) await pedirLetraJaponesa()
+  const motion = {
+    ...novoMotion(modelo, cores),
+    ...(ehCartaz(modelo) ? { kanji: kanjiDaFala(falaEntre(at, at + dur)) } : {}),
+    semente: novaSemente(),
+    imagemA: cenas.a,
+    imagemB: querDuas(modelo) ? cenas.b : null,
+  }
+  const id = porMotion(motion, at, dur, { x: 0, y: 0 })
+  if (pronto) void recortarNoClipe(id)
+  return id
+}
+
+/** Um motion na agulha, por cima de tudo o que ja toca ali, e ja escolhido. */
+export async function adicionarMotion(modelo: ModeloDeMotion, escolha: EscolhaDaGaleria = escolhaDaGaleria(), acaso = Math.random()): Promise<string> {
+  const cor = escolha.corDaCena ? await corDaCenaEm(useProject.getState().playhead) : null
+  const { at, dur } = vagaPara(modelo)
+  const onde = lugarDoMotion(modelo, at + 0.01)
+  const motion = {
+    ...novoMotion(modelo, { ...jeitoEscolhido(escolha, at, acaso), ...(cor ? { corDeDestaque: cor } : {}) }),
+    semente: novaSemente(),
+    largura: onde.largura,
+    ...(onde.composicao ? { composicao: onde.composicao } : {}),
+    ...(onde.tamanho ? { tamanho: onde.tamanho } : {}),
+  }
+  if (onde.rostoLimpo) {
+    motion.fundo = 'escuro'
+    motion.escurecer = Math.min(motion.escurecer, 0.3)
+  }
+  return porMotion(motion, at, dur, onde)
 }
 
 /**

@@ -12,6 +12,8 @@ import { GrupoDaVelocidade } from './SceneEdit'
 import { tocaDaSobreposicao, velocidadeDa } from '@shared/contract'
 import { TextoEdit } from './TextoEdit'
 import { MotionEdit } from './MotionEdit'
+import { AnimeEdit } from './AnimeEdit'
+import { ehDeAnime } from '@shared/anime'
 import { CartaoEdit } from './CartaoEdit'
 
 /**
@@ -55,7 +57,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
     <Colunas>
       {/* (2.21) O texto livre: o que esta escrito e a letra vem antes do transform. */}
       {o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} />}
-      {o.tipo === 'motion' && <MotionEdit o={o} alvos={alvos} />}
+      {o.tipo === 'motion' && (o.motion && ehDeAnime(o.motion.modelo) ? <AnimeEdit key={o.id} o={o} motion={o.motion} /> : <MotionEdit o={o} alvos={alvos} />)}
       <Coluna>
         <Grupo
           titulo={ehTexto ? `Posição do texto · V${o.faixa + 1}` : `Clipe V${o.faixa + 1}`}
