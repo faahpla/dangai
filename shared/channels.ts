@@ -158,6 +158,13 @@ export const IPC = {
   silenciosDaGravacao: 'audio-edicao:silencios',
   concluirEdicao: 'audio-edicao:concluir',
   exportarEdicao: 'audio-edicao:exportar',
+  // (15/12) O rosto dele no video (shared/rosto.ts).
+  videoDaGravacao: 'rosto:video-da-gravacao',
+  copiaLeveDoRosto: 'rosto:copia-leve',
+  progressoDoRosto: 'rosto:progresso',
+  gravarRosto: 'rosto:gravar',
+  enquadrarRosto: 'rosto:enquadrar',
+  abrirRosto: 'rosto:abrir',
   pluginAoVivo: 'audio-edicao:plugin-ao-vivo',
   listarPlugins: 'audio-edicao:plugins',
   descreverPlugin: 'audio-edicao:descrever-plugin',
@@ -524,6 +531,8 @@ export interface ScriptBlock {
    * trocar a lista de blocos por uma arvore.
    */
   sentence: number
+  /** (15/12) Onde o rosto dele fica enquanto esta frase toca. Sem: com cena, so o anime; sem cena, so ele. */
+  rosto?: LugarDoRosto
 }
 
 /** Um dos downloads da primeira vez (electron/services/preparar.ts). */
@@ -548,7 +557,8 @@ export interface PreparoDoDangai {
 
 export type { PerfilDoMeuJeito } from './meu-jeito'
 import type { PerfilDoMeuJeito } from './meu-jeito'
-import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios } from './edicao-de-audio'
+import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios, VideoDaGravacao } from './edicao-de-audio'
+import type { LugarDoRosto, RostoDoProjeto } from './rosto'
 import type { PedidoDoResumo, ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from './resumo-de-manga'
 
 // ------------------------------------------------- juntar projetos (16/11)
@@ -1152,6 +1162,20 @@ export interface DangaiBridge {
   concluirEdicao(edicao: EdicaoDeAudio): Promise<IpcResult<string>>
   /** Pergunta onde (WAV ou MP3) e grava a narracao editada la. null = cancelou. */
   exportarEdicao(edicao: EdicaoDeAudio): Promise<IpcResult<string | null>>
+  /**
+   * O rosto de uma gravacao: o video dela, ou (com `som`) um video filmado junto
+   * com aquele audio, ja casado pela voz. `video` null = o arquivo so tem som.
+   */
+  videoDaGravacao(caminho: string, som: string | null): Promise<IpcResult<{ video: VideoDaGravacao | null; confianca: number; temAudio: boolean }>>
+  /** A copia leve da gravacao para a etapa de audio mostrar o rosto. Devolve a URL. */
+  copiaLeveDoRosto(caminho: string): Promise<IpcResult<string>>
+  onProgressoDoRosto(listener: (p: { caminho: string; fracao: number }) => void): () => void
+  /** Corta o video do rosto como a narracao, ao lado da gravacao. null = nenhum trecho tem video. */
+  gravarRosto(edicao: EdicaoDeAudio, duracao: number, aspecto: number, anterior: RostoDoProjeto | null): Promise<IpcResult<RostoDoProjeto | null>>
+  /** Procura o rosto no quadro de novo. null = nao achou. */
+  enquadrarRosto(rosto: RostoDoProjeto, aspecto: number): Promise<IpcResult<RostoDoProjeto['enquadramento'] | null>>
+  /** A URL do video do rosto nesta sessao. null = o arquivo sumiu. */
+  abrirRosto(caminho: string, narracao: string | null): Promise<IpcResult<{ url: string; caminho: string } | null>>
   /** Os botoes do plugin mudaram com a janela dele aberta (o Fresh Air ao vivo). */
   onPluginAoVivo(listener: (mudanca: { caminho: string; parametros: Record<string, number> }) => void): () => void
   listarPlugins(): Promise<IpcResult<PluginInstalado[]>>

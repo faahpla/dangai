@@ -42,6 +42,8 @@ export function EscolherFonte({
     mudarEstilo: (patch: Partial<EstiloDaFonte>) => void
     /** Sem o "Forcar negrito" (o texto livre engrossa pelo proprio negrito). */
     semForcar?: boolean
+    /** (2.24) A letra que vem no app para isto, quando nao e a Komika (o motion usa a Inter). */
+    padrao?: string
   }
 } = {}) {
   const fonteDaLegenda = useProject((s) => s.captionFont)
@@ -66,13 +68,15 @@ export function EscolherFonte({
     () =>
       (fontesDoPc ?? []).filter(
         // A Komika instalada e a mesma que vem no app: aparece uma vez so, no alto.
-        (f) => f.familia.toLowerCase() !== 'komika axis' && (!termo || f.familia.toLowerCase().includes(termo)),
+        (f) => (de?.padrao !== undefined || f.familia.toLowerCase() !== 'komika axis') && (!termo || f.familia.toLowerCase().includes(termo)),
       ),
-    [fontesDoPc, termo],
+    [fontesDoPc, termo, de?.padrao],
   )
-  const komikaAparece = !termo || 'komika axis'.includes(termo)
+  // A que vem no app: a Komika da legenda, ou a que quem chamou usa.
+  const doApp = de?.padrao ?? 'Komika Axis'
+  const komikaAparece = !termo || doApp.toLowerCase().includes(termo)
 
-  const nomeAtual = captionFont ? nomeDaFonteNaTela(captionFont.nome) : 'Komika Axis'
+  const nomeAtual = captionFont ? nomeDaFonteNaTela(captionFont.nome) : doApp
   const temNegrito = temNegritoDeVerdade(captionFont)
   const temItalico = temItalicoDeVerdade(captionFont)
 
@@ -136,7 +140,7 @@ export function EscolherFonte({
           <div role="listbox" aria-label="Fontes" className="max-h-[230px] overflow-y-auto py-1">
             {komikaAparece && (
               <ItemDaFonte
-                nome="Komika Axis"
+                nome={doApp}
                 detalhe="vem no app"
                 ativa={captionFont === null}
                 onClick={() => escolher(null)}

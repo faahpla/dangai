@@ -9,6 +9,7 @@ import {
 } from 'remotion'
 import type { RenderProps } from '@shared/contract'
 import { amostrarCamera, estiloDaCamera } from '@shared/camera'
+import { ehDividido } from '@shared/rosto'
 import { ClipeDeVideo } from './ClipeDeVideo'
 
 type SceneProps = RenderProps['scenes'][number]
@@ -42,7 +43,9 @@ export function Scene({
   espelhar,
   escalaOrigem,
   focoNaFonte,
-}: SceneProps) {
+  lugar,
+  parteDaTela,
+}: SceneProps & { parteDaTela: { w: number; h: number } }) {
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
 
@@ -175,10 +178,14 @@ export function Scene({
    * disputando o olho num quadro pela metade; somar movimento em cada uma
    * cansa mais do que ajuda, e ele pode dar ritmo com a duracao do bloco.
    */
-  if (abaixo) {
+  // (15/12) Dividindo a tela com o rosto dele: a cena enche a parte dela como uma metade.
+  const aspectoDaArea = (width * parteDaTela.w) / (height * parteDaTela.h)
+  const metades = abaixo ? 2 : 1
+  if (abaixo || ehDividido(lugar)) {
     return (
       <AbsoluteFill style={{ backgroundColor: '#000', display: 'flex', flexDirection: 'column' }}>
         <Metade
+          aspectoDaMetade={aspectoDaArea * metades}
           url={url}
           kind={kind}
           focusX={focusX}
@@ -197,7 +204,8 @@ export function Scene({
           camera={camera}
           aspecto={sourceAspect}
         />
-        <Metade
+        {abaixo && <Metade
+          aspectoDaMetade={aspectoDaArea * metades}
           url={abaixo.url}
           kind={abaixo.kind}
           focusX={abaixo.focusX}
@@ -216,7 +224,7 @@ export function Scene({
           aspecto={abaixo.aspecto}
           curve={curve}
           curvePoints={curvePoints}
-        />
+        />}
       </AbsoluteFill>
     )
   }
@@ -401,7 +409,10 @@ function Metade({
   escalaOrigem,
   camera,
   aspecto,
+  aspectoDaMetade,
 }: {
+  /** Largura/altura do pedaco de tela que esta metade ocupa. */
+  aspectoDaMetade: number
   url: string
   kind: 'image' | 'video'
   focusX: number
@@ -423,7 +434,6 @@ function Metade({
   aspecto: number | null
 }) {
   const frame = useCurrentFrame()
-  const { width, height } = useVideoConfig()
   const ultimoFrame = Math.max((sourceDurationInFrames ?? durationInFrames) - 1, 0)
   const congelando = sourceDurationInFrames !== null && frame > ultimoFrame
 
@@ -452,7 +462,6 @@ function Metade({
    * metade (1080x960) no lugar do quadro inteiro. "Opcao de camera livre na
    * tela dividida." Ela manda no lugar do foco e do efeito, como na tela cheia.
    */
-  const aspectoDaMetade = width / (height / 2)
   const estiloCamera = camera
     ? estiloDaCamera(amostrarCamera(camera, eased), aspecto ?? aspectoDaMetade, aspectoDaMetade)
     : null

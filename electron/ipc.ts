@@ -185,6 +185,8 @@ import { concluirEdicao, exportarEdicao, limparTrabalhoDaEdicao, ondaDaEdicao, r
 import { descreverPlugin, fecharJanelasDosPlugins, janelaDoPlugin, listarPlugins, prepararPlugins } from './services/vst'
 import type { AudioEditado, DescricaoDoPlugin, FamiliaDeFonteDoPc, OndaDaGravacao, PluginInstalado } from '@shared/channels'
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios } from '@shared/edicao-de-audio'
+import type { RostoDoProjeto } from '@shared/rosto'
+import { abrirRosto, copiaLeveDoRosto, enquadrarRostoSozinho, gravarRosto, videoDaGravacao } from './services/rosto'
 import { aprenderDoProjeto, perfilDoMeuJeito } from './services/meu-jeito'
 import type { ComponenteDoDangai, PerfilDoMeuJeito } from '@shared/channels'
 import type { FraseDeLigacaoPronta, PedidoDeJuntar, ResumoDeProjeto } from '@shared/channels'
@@ -1190,6 +1192,18 @@ export function registerIpc(): void {
     if (r.canceled || !r.filePath) return null
     return exportarEdicao(edicao, r.filePath, progressoDaEdicao)
   })
+  // (15/12) O rosto dele: o video anda com os cortes do som (services/rosto.ts).
+  handle(IPC.videoDaGravacao, (caminho: string, som: string | null) => videoDaGravacao(caminho, som))
+  handle<[string], string>(IPC.copiaLeveDoRosto, (caminho) =>
+    copiaLeveDoRosto(caminho, (fracao) => {
+      for (const janela of BrowserWindow.getAllWindows()) janela.webContents.send(IPC.progressoDoRosto, { caminho, fracao })
+    }),
+  )
+  handle<[EdicaoDeAudio, number, number, RostoDoProjeto | null], RostoDoProjeto | null>(IPC.gravarRosto, (edicao, duracao, aspecto, anterior) =>
+    gravarRosto(edicao, duracao, aspecto, anterior, progressoDaEdicao),
+  )
+  handle<[RostoDoProjeto, number], RostoDoProjeto['enquadramento'] | null>(IPC.enquadrarRosto, (rosto, aspecto) => enquadrarRostoSozinho(rosto, aspecto))
+  handle<[string, string | null], { url: string; caminho: string } | null>(IPC.abrirRosto, async (caminho, narracao) => abrirRosto(caminho, narracao))
   handle<[], PluginInstalado[]>(IPC.listarPlugins, async () => {
     await prepararPlugins(progressoDaEdicao)
     return listarPlugins()

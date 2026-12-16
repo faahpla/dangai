@@ -15,6 +15,7 @@ import {
   Puzzle,
   RectangleHorizontal,
   RectangleVertical,
+  ScanFace,
   Scissors,
   Sparkles,
   Tv,
@@ -383,6 +384,7 @@ function Acao({
 
 /** ANIME: curiosidades e recaps -- a narracao dele com as cenas da Biblioteca. */
 function NichoAnime(alvo: PropsDoAlvo) {
+  const comecarComRosto = useProject((s) => s.comecarComRosto);
   const openLibrary = useProject((s) => s.openLibrary);
   const ingest = useProject((s) => s.ingest);
   const escolher = useEscolherNarracao();
@@ -402,6 +404,13 @@ function NichoAnime(alvo: PropsDoAlvo) {
     >
       <Acao icone={FolderOpen} principal onClick={() => void escolher()} title="Escolher a narração (e, se quiser, o roteiro .txt). Também dá para soltar o arquivo em cima deste cartão.">
         Começar com a narração
+      </Acao>
+      <Acao
+        icone={ScanFace}
+        onClick={() => void comecarComRosto()}
+        title="Você se filmou falando o roteiro: os cortes do áudio cortam o vídeo junto, e depois você escolhe onde aparece você e onde aparece o anime"
+      >
+        Começar com o meu rosto
       </Acao>
       <Acao icone={LibraryIcon} onClick={() => void openLibrary(true)} title="Procurar cenas na biblioteca (Ctrl+B)">
         Biblioteca de cenas

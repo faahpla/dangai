@@ -3,6 +3,8 @@ import { episodiosQueFaltam, lerBroll, pareceBroll, resolverTemporadas, resumoDo
 import { buildScriptIndex } from '@shared/script-reader'
 import { classifyFile, type FamiliaDeFonteDoPc } from '@shared/channels'
 import { avisar } from './aviso'
+import { ehAGravacaoDele, fatiaDoRosto, type RostoAberto } from './projeto/rosto'
+import type { LugarDoRosto, RostoDoProjeto } from '@shared/rosto'
 import { useMarcas } from './marca-dagua'
 import { graoPadrao } from './grao'
 import type {
@@ -173,8 +175,27 @@ export interface ProjectState {
   irParaEtapa: (etapa: Etapa) => Promise<void>
   /** O erro da ultima leitura dos trechos (a sincronia do roteiro), so dela. */
   erroDaSincronia: string | null
-  /** Abre a etapa de audio. Com `bruto`, comeca a edicao dessa gravacao. */
-  abrirEtapaDoAudio: (bruto?: string) => Promise<void>
+  /**
+   * (15/12) O ROSTO DELE no video, ja cortado como a narracao, com a URL desta
+   * sessao (shared/rosto.ts e projeto/rosto.ts). null = projeto so de voz.
+   */
+  rosto: RostoAberto | null
+  /** Comeca um projeto pela gravacao do rosto. Sem caminho, abre o dialogo. */
+  comecarComRosto: (caminho?: string, roteiro?: string | null) => Promise<void>
+  /** Na etapa de audio: este video foi filmado junto com a gravacao. */
+  juntarVideoDaGravacao: (caminho: string) => Promise<void>
+  tirarVideoDaGravacao: () => void
+  /** Anda o video em relacao ao som (segundos; positivo = o video adianta). */
+  ajustarSincroniaDoRosto: (segundos: number) => void
+  mudarRosto: (mudanca: Partial<RostoDoProjeto>) => void
+  /** Onde ele fica nestes blocos (tela inteira, dividida, janelinha, fora). */
+  definirLugarDoRosto: (indices: readonly number[], lugar: LugarDoRosto) => void
+  /** O mesmo, por frase, na etapa das cenas. null = o de sempre. */
+  definirRostoDaFrase: (indices: readonly number[], lugar: LugarDoRosto | null) => void
+  enquadrarRostoSozinho: () => Promise<void>
+  refreshRosto: () => Promise<void>
+  /** Abre a etapa de audio. Com `bruto`, comeca a edicao dessa gravacao (com `video`, o rosto junto). */
+  abrirEtapaDoAudio: (bruto?: string, video?: string | null) => Promise<void>
   fecharEtapaDoAudio: () => void
   /** Muda a edicao (cortes ou efeitos) -- um passo de Ctrl+Z. */
   mudarEdicaoDeAudio: (mudar: (atual: EdicaoDeAudio) => EdicaoDeAudio) => void
@@ -556,7 +577,13 @@ export interface ProjectState {
    * Poe arquivos no projeto. `origem` diz que foi ele quem trouxe (soltou na
    * janela ou escolheu no dialogo): ai os modulos veem antes.
    */
-  ingest: (paths: readonly string[], parte?: string, origem?: OrigemDosArquivos) => Promise<void>
+  ingest: (
+    paths: readonly string[],
+    parte?: string,
+    origem?: OrigemDosArquivos,
+    /** Um destes videos e ele falando: `som` null = e a propria narracao; senao, foi filmado junto com ela. */
+    rosto?: { caminho: string; som: string | null },
+  ) => Promise<void>
   /** Troca efeito, transicao, intensidade ou curva de uma cena. */
   updateScene: (
     index: number,
@@ -594,6 +621,8 @@ export interface ProjectState {
         | 'efeitos'
         // (2.21) A velocidade do clipe no bloco.
         | 'velocidade'
+        // (15/12) Onde o rosto dele fica neste bloco.
+        | 'rosto'
       >
     >,
   ) => void
@@ -1059,6 +1088,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   broll: null,
   resumoDoManga: null,
   edicaoDeAudio: null,
+  rosto: null,
   etapaDoAudio: false,
   etapaDoRoteiro: false,
   erroDaSincronia: null,
@@ -1187,13 +1217,13 @@ export const useProject = create<ProjectState>((set, get) => ({
     return state.audio || state.images.length > 0 ? 'editing' : 'empty'
   },
 
-  ingest: async (entrada, parte, origem) => {
+  ingest: async (entrada, parte, origem, rostoPedido) => {
     /*
      * O que ele TROUXE (soltou ou escolheu no dialogo) passa antes pelos
      * modulos: um episodio inteiro, por exemplo, vira "Gerar recap" e nao
      * chega aqui. Sem modulo ligado, nada muda.
      */
-    const paths = origem ? await interceptarArquivos(entrada, origem) : entrada
+    const paths = origem && !rostoPedido ? await interceptarArquivos(entrada, origem) : entrada
     if (paths.length === 0) return
     const audioPaths: string[] = []
     const imagePaths: string[] = []
@@ -1308,6 +1338,27 @@ export const useProject = create<ProjectState>((set, get) => ({
     }
 
     set({ error: null })
+
+    /*
+     * (15/12) A GRAVACAO DO ROSTO. Um video so, num projeto que ainda nao tem
+     * narracao: pode ser ele falando. Sendo, vira a narracao (a etapa de Audio
+     * corta o som e a imagem juntos) em vez de uma cena.
+     */
+    let rostoDaGravacao = rostoPedido ?? null
+    if (!rostoDaGravacao && origem && imagePaths.length === 1 && classifyFile(imagePaths[0]!) === 'video' && audioPaths.length <= 1) {
+      const virgem = !get().audio && get().images.length === 0
+      if (virgem && (await ehAGravacaoDele(imagePaths[0]!, audioPaths.length === 1))) {
+        rostoDaGravacao = { caminho: imagePaths[0]!, som: audioPaths[0] ?? null }
+      }
+    }
+    if (rostoDaGravacao) {
+      const i = imagePaths.indexOf(rostoDaGravacao.caminho)
+      if (i >= 0) {
+        imagePaths.splice(i, 1)
+        imageSections.splice(i, 1)
+      }
+      if (rostoDaGravacao.som === null) audioPaths.splice(0, audioPaths.length, rostoDaGravacao.caminho)
+    }
 
     /*
      * Dois .txt na mesma leva: um e o roteiro, o outro o B-ROLL (de que episodio
@@ -1427,6 +1478,8 @@ export const useProject = create<ProjectState>((set, get) => ({
            * mesmo audio: o "Pronto" grava a narracao nova por cima da anterior.
            */
           transcript: null,
+          // O rosto era cortado pela narracao anterior; o "Pronto" poe o novo.
+          rosto: null,
           scriptBlocks: null,
           activeBlock: null,
           blockClips: {},
@@ -1464,7 +1517,7 @@ export const useProject = create<ProjectState>((set, get) => ({
      * nenhuma, e o proprio "Pronto" (que entra por aqui sem gesto) tambem nao.
      */
     if (audio && images.length === 0 && origem && narracaoNova) {
-      await get().abrirEtapaDoAudio(audio.path)
+      await get().abrirEtapaDoAudio(audio.path, rostoDaGravacao?.caminho ?? null)
       return
     }
     if (!audio || images.length === 0) return
@@ -1485,6 +1538,7 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   ...fatiaDosCortes(set, get),
   ...fatiaDaPausa(set, get),
+  ...fatiaDoRosto(set, get),
 
   ...fatiaDasLegendas(set, get),
 
@@ -1577,6 +1631,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     // video com as regras de short num quadro que nao e o delas.
     set(formato === 'long' ? { formato, captionsEnabled: false } : { formato })
     await window.dangai.setFormato(formato)
+    // O rosto era enquadrado para o outro formato.
+    if (get().rosto) await get().enquadrarRostoSozinho()
   },
 
   selectScene: (index) =>
@@ -1678,6 +1734,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       broll: null,
       resumoDoManga: null,
       edicaoDeAudio: null,
+      rosto: null,
       etapaDoAudio: false,
       etapaDoRoteiro: false,
       erroDaSincronia: null,

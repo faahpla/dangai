@@ -1,10 +1,13 @@
 import { useId, useMemo } from 'react'
-import { AbsoluteFill, useCurrentFrame } from 'remotion'
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import { rampaDoFade, VIDEO_FPS, type AjusteDeCor, type MotionCurve } from '@shared/contract'
 import { transformNoTempo, type ChaveDeTransform, type CurvaLivre, type Transform2D } from '@shared/transform'
 import { ajusteNeutro, tabelasDoAjuste } from '@shared/cor'
 import type { EfeitoDoClipe } from '@shared/efeitos'
+import { acabamentoCom, acabamentoNeutro, cameraNaMao, type Acabamento } from '@shared/acabamento'
 import { ComEfeitos } from './Efeitos'
+import { Rastro } from './Rastro'
+import { CamadasDoAcabamento, FiltroDoAcabamento, precisaDoFiltro } from './Acabamento'
 
 /**
  * A CAMADA DE AJUSTE: tudo o que vem como `children` (as cenas e as faixas de
@@ -26,6 +29,8 @@ export function CamadaDeAjuste({
   curvaDasChaves = 'ease-in-out',
   pontosDasChaves = null,
   efeitos,
+  acabamento,
+  rastro = 0,
   children,
 }: {
   from: number
@@ -41,9 +46,14 @@ export function CamadaDeAjuste({
   pontosDasChaves?: CurvaLivre | null
   /** Desfoque, mosaico e tarja em TUDO o que esta embaixo, dentro do trecho. */
   efeitos?: readonly EfeitoDoClipe[]
+  /** (2.24) Vinheta, brilho, franja, camera na mao, luz e barras. */
+  acabamento?: Acabamento | undefined
+  /** (2.24) Rastro de movimento entre as chaves, 0 a 1. */
+  rastro?: number
   children: React.ReactNode
 }) {
   const frame = useCurrentFrame()
+  const { width: W, height: H } = useVideoConfig()
   const id = `ajuste-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   // O fade da camada e a INTENSIDADE subindo e descendo: a correcao entra e
   // sai aos poucos, em vez de cortar seco.
@@ -59,24 +69,51 @@ export function CamadaDeAjuste({
    * poder animar o que eu quiser". Fora do trecho dela, nada. A arvore e a
    * mesma com ou sem transform: as cenas embaixo nunca sao remontadas.
    */
-  const v = dentro && transform ? transformNoTempo(transform, chaves, (frame - from) / VIDEO_FPS, curvaDasChaves, pontosDasChaves) : null
+  const noTempo = (q: number): Transform2D | null =>
+    dentro && transform ? transformNoTempo(transform, chaves, (q - from) / VIDEO_FPS, curvaDasChaves, pontosDasChaves) : null
+  const v = noTempo(frame)
   const mexe = v !== null && (v.x !== 0 || v.y !== 0 || v.escala !== 1 || v.rotacao !== 0)
+  // O rastro: quanto a camada anda neste quadro (so com chaves; parada, nada borra).
+  const anda = rastro > 0 && chaves != null && chaves.length > 1
+  const antes = anda ? noTempo(frame - 0.5) : null
+  const depois = anda ? noTempo(frame + 0.5) : null
+  const vx = antes && depois ? ((depois.x - antes.x) / 100) * W * rastro : 0
+  const vy = antes && depois ? ((depois.y - antes.y) / 100) * H * rastro : 0
+  // O acabamento tem a forca da camada: o fade o traz e o leva aos poucos.
+  const a = dentro && acabamento && !acabamentoNeutro(acabamento) ? acabamentoCom(acabamento, fade) : null
+  const segundos = (frame - from) / VIDEO_FPS
+  const mao = cameraNaMao(segundos, a?.tremor ?? 0)
+  const comFiltro = a !== null && precisaDoFiltro(a)
+  const filtros = [ativo ? `url(#${id})` : '', comFiltro ? `url(#${id}-acab)` : ''].filter(Boolean).join(' ')
   return (
     <AbsoluteFill>
       {ativo && <FiltroDeCor id={id} cor={cor} />}
-      <AbsoluteFill style={{ filter: ativo ? `url(#${id})` : undefined, backgroundColor: '#000' }}>
+      {comFiltro && <FiltroDoAcabamento id={`${id}-acab`} a={a} />}
+      <AbsoluteFill style={{ filter: filtros || undefined, backgroundColor: '#000' }}>
         {/* Os efeitos ficam PARADOS no quadro: a area censura o mesmo lugar da tela, mova a camada ou nao. */}
-        <ComEfeitos efeitos={efeitos} opaco ligado={dentro}>
+        <ComEfeitos efeitos={efeitos} opaco ligado={dentro} desde={from}>
           <AbsoluteFill
             style={{
-              transform: mexe ? `translate(${v.x}%, ${v.y}%) rotate(${v.rotacao}deg) scale(${v.escala})` : undefined,
-              transformOrigin: 'center center',
+              transform:
+                mao.escala !== 1
+                  ? `translate(${mao.x.toFixed(3)}%, ${mao.y.toFixed(3)}%) rotate(${mao.giro.toFixed(4)}deg) scale(${mao.escala.toFixed(5)})`
+                  : undefined,
             }}
           >
-            {children}
+            <Rastro vx={vx} vy={vy}>
+              <AbsoluteFill
+                style={{
+                  transform: mexe ? `translate(${v.x}%, ${v.y}%) rotate(${v.rotacao}deg) scale(${v.escala})` : undefined,
+                  transformOrigin: 'center center',
+                }}
+              >
+                {children}
+              </AbsoluteFill>
+            </Rastro>
           </AbsoluteFill>
         </ComEfeitos>
       </AbsoluteFill>
+      {a && <CamadasDoAcabamento a={a} t={segundos} />}
     </AbsoluteFill>
   )
 }

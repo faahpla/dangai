@@ -56,9 +56,14 @@ export function pixelHdrParaSdr(R: number, G: number, B: number): [number, numbe
   const g2 = Y - 0.16455 * Cb - 0.57135 * Cr
   const b2 = Y + 1.8814 * Cb
   // PQ -> nits -> relativo ao branco de referencia.
-  let r = pq(r2) / NPL
-  let g = pq(g2) / NPL
-  let b = pq(b2) / NPL
+  return nitsParaSdr(pq(r2), pq(g2), pq(b2))
+}
+
+/** Luz em nits nas cores do BT.2020 -> pixel de video comum. */
+function nitsParaSdr(rn: number, gn: number, bn: number): [number, number, number] {
+  let r = rn / NPL
+  let g = gn / NPL
+  let b = bn / NPL
   // Cores do BT.2020 para as do BT.709, em luz linear.
   const r7 = 1.6605 * r - 0.5876 * g - 0.0728 * b
   const g7 = -0.1246 * r + 1.1329 * g - 0.0083 * b
@@ -75,6 +80,23 @@ export function pixelHdrParaSdr(R: number, G: number, B: number): [number, numbe
     b *= k
   }
   return [corta(oetf(Math.min(r, 1))), corta(oetf(Math.min(g, 1))), corta(oetf(Math.min(b, 1)))]
+}
+
+/*
+ * (15/12) O HDR DO IPHONE (HLG): outra curva, a mesma tela. Um pixel (0..1) ja
+ * em RGB do BT.2020 -> luz da cena -> nits -> video comum.
+ * So a gravacao do rosto usa: anime e filme em HDR vem em PQ.
+ */
+export function pixelHlgParaSdr(r: number, g: number, b: number): [number, number, number] {
+  const cena = (v: number): number => (v <= 0.5 ? (v * v) / 3 : (Math.exp((v - 0.55991073) / 0.17883277) + 0.28466892) / 12)
+  const R = cena(corta(r))
+  const G = cena(corta(g))
+  const B = cena(corta(b))
+  const y = 0.2627 * R + 0.678 * G + 0.0593 * B
+  // Expoente de uma tela comum (perto de 100 nits), e nao o 0,2 de uma de 1000: com
+  // o 0,2 a sombra fechava. Medido contra o original: 30 dB, e a media bate.
+  const k = 1000 * Math.pow(Math.max(y, 1e-6), -0.1)
+  return nitsParaSdr(R * k, G * k, B * k)
 }
 
 /** Converte um buffer RGB de 8 bits (3 canais) no lugar. */
@@ -107,21 +129,23 @@ export function ehHdrPeloFfmpeg(saidaDoFfmpeg: string): boolean {
  * versao, para uma mudanca na conta nao reaproveitar a tabela velha.
  */
 const VERSAO_DA_TABELA = 1
-let tabela: string | null = null
+const tabelas = new Map<string, string>()
 
-function caminhoDaTabela(): string {
-  if (tabela && existsSync(tabela)) return tabela
+function caminhoDaTabela(curva: 'pq' | 'hlg'): string {
+  const pronta = tabelas.get(curva)
+  if (pronta && existsSync(pronta)) return pronta
+  const pixel = curva === 'pq' ? pixelHdrParaSdr : pixelHlgParaSdr
   const dir = join(tmpdir(), 'dangai-cor')
   mkdirSync(dir, { recursive: true })
-  const alvo = join(dir, `hdr-para-sdr-v${VERSAO_DA_TABELA}.cube`)
+  const alvo = join(dir, `${curva === 'pq' ? 'hdr' : 'hlg'}-para-sdr-v${VERSAO_DA_TABELA}.cube`)
   if (!existsSync(alvo)) {
     const N = 65
-    const linhas: string[] = ['TITLE "Dangai HDR PQ -> SDR (como o Chrome)"', `LUT_3D_SIZE ${N}`]
+    const linhas: string[] = [`TITLE "Dangai HDR ${curva.toUpperCase()} -> SDR (como o Chrome)"`, `LUT_3D_SIZE ${N}`]
     // Ordem do .cube: o R varia mais rapido, depois o G, depois o B.
     for (let bi = 0; bi < N; bi++) {
       for (let gi = 0; gi < N; gi++) {
         for (let ri = 0; ri < N; ri++) {
-          const [r, g, b] = pixelHdrParaSdr(ri / (N - 1), gi / (N - 1), bi / (N - 1))
+          const [r, g, b] = pixel(ri / (N - 1), gi / (N - 1), bi / (N - 1))
           linhas.push(`${r.toFixed(6)} ${g.toFixed(6)} ${b.toFixed(6)}`)
         }
       }
@@ -130,16 +154,22 @@ function caminhoDaTabela(): string {
     writeFileSync(parcial, linhas.join('\n') + '\n')
     renameSync(parcial, alvo)
   }
-  tabela = alvo
+  tabelas.set(curva, alvo)
   return alvo
+}
+
+// Barras normais e o ":" do drive escapado: e o jeito que o parser de filtros
+// do ffmpeg aceita um caminho do Windows.
+const noFiltro = (caminho: string): string => caminho.replace(/\\/g, '/').replace(/:/g, '\\:')
+
+/** O mesmo para o HLG do celular. A matriz vai dita: o arquivo e BT.2020, e a tabela conta com isso. */
+export function filtroHlg(): string {
+  return `scale=in_color_matrix=bt2020:in_range=tv:out_range=pc,format=rgb48le,lut3d=file='${noFiltro(caminhoDaTabela('hlg'))}':interp=tetrahedral`
 }
 
 /** O trecho de filtro do ffmpeg que converte o quadro (termina em RGB). */
 export function filtroHdr(): string {
-  // Barras normais e o ":" do drive escapado: e o jeito que o parser de filtros
-  // do ffmpeg aceita um caminho do Windows.
-  const caminho = caminhoDaTabela().replace(/\\/g, '/').replace(/:/g, '\\:')
-  return `format=rgb24,lut3d=file='${caminho}':interp=tetrahedral`
+  return `format=rgb24,lut3d=file='${noFiltro(caminhoDaTabela('pq'))}':interp=tetrahedral`
 }
 
 /** O filtro de video, com a conversao na frente quando o clipe e HDR. */

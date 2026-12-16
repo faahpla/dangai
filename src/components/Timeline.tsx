@@ -1,9 +1,12 @@
 import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
 import { TrechoDoMeme } from './TrechoDoMeme'
+import { BotaoDeMotion } from './GaleriaDeMotion'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Columns2, Laugh, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
+import { lugarDoBloco, NOMES_DOS_LUGARES } from '@shared/rosto'
+import { DesenhoDoLugar } from './LugaresDoRosto'
 import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, tocaDaSobreposicao, velocidadeDa, type CaptionBlock } from '@shared/contract'
 import { clipesEscolhidos, idsEscolhidos, useProject } from '@/store/project'
 import { alturaDaFaixa, useAlturas, useFerramenta, useIma, usePresetsDeVolume } from '@/store/layout'
@@ -118,6 +121,8 @@ export function Timeline() {
   const sobreposicoes = useProject((s) => s.sobreposicoes)
   const marcadores = useProject((s) => s.marcadores)
   const cenasTrancadas = useProject((s) => s.cenasTrancadas)
+  const rosto = useProject((s) => s.rosto)
+  const formatoDeitado = useProject((s) => s.formato) === 'long'
   // As ondas finas (100 por segundo) da narracao e de cada arquivo das faixas.
   const ondas = useOndas((s) => s.ondas)
   useEffect(() => {
@@ -743,6 +748,16 @@ export function Timeline() {
                     {String(scene.velocidade).replace('.', ',')}x
                   </span>
                 )}
+                {/* (15/12) Onde ele aparece, quando o video tem o rosto dele. */}
+                {rosto &&
+                  (() => {
+                    const l = lugarDoBloco(scene, image.path, rosto)
+                    return l === 'nenhum' ? null : (
+                      <span title={NOMES_DOS_LUGARES[l].dica} className="grid h-[17px] place-items-center rounded-[3px] bg-black/70 px-0.5 text-white">
+                        <DesenhoDoLugar lugar={l} deitado={formatoDeitado} className="h-[14px] w-auto" />
+                      </span>
+                    )
+                  })()}
                 {scene.imageIndexB !== null && (
                   <span title="Tela dividida" className="grid size-[13px] place-items-center rounded-[3px] bg-black/55 text-white/85">
                     <Columns2 size={8} strokeWidth={2.25} className="rotate-90" />
@@ -789,6 +804,8 @@ export function Timeline() {
       alternarSelecao,
       removeScene,
       cenasTrancadas,
+      rosto,
+      formatoDeitado,
     ],
   )
 
@@ -848,6 +865,7 @@ export function Timeline() {
 
           {duration > 0 && !isRendering && <BotaoDaFerramenta />}
           {duration > 0 && !isRendering && <BotaoDeTexto />}
+          {duration > 0 && !isRendering && <BotaoDeMotion />}
           {duration > 0 && !isRendering && <BotaoDeAjuste />}
           {duration > 0 && !isRendering && <BotaoDaPausa />}
           {duration > 0 && !isRendering && (
@@ -1018,6 +1036,7 @@ export function Timeline() {
                 imagem: o.tipo === 'image' ? o.url : undefined,
                 ajuste: o.tipo === 'ajuste',
                 texto: o.tipo === 'texto',
+                motion: o.tipo === 'motion',
                 fadeInSec: o.fadeInSec ?? 0,
                 fadeOutSec: o.fadeOutSec ?? 0,
                 transEntrada: o.transicaoEntrada?.tipo,

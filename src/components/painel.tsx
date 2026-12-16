@@ -194,6 +194,26 @@ export function Botaozinho({
   )
 }
 
+/**
+ * (2.24) O RASTRO da animacao por quadros-chave: o que corre borra na direcao
+ * em que corre, como numa camera. O mesmo controle no clipe e na camada.
+ */
+export function RastroDaAnimacao({ valor, onChange }: { valor: number; onChange: (v: number) => void }) {
+  return (
+    <Linha label="Rastro" title="O borrão de movimento entre os quadros-chave: quanto mais rápido anda, mais borra">
+      <Deslizante
+        valor={valor}
+        min={0}
+        max={1}
+        step={0.01}
+        padrao={0}
+        texto={valor > 0 ? `${Math.round(valor * 100)}%` : 'sem'}
+        onChange={onChange}
+      />
+    </Linha>
+  )
+}
+
 /** Slider com o valor ao lado, numa linha so. */
 export function Deslizante({
   valor,

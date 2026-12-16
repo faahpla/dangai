@@ -45,6 +45,14 @@ falha sem ela, e o GitHub não publica com teste falhando.
 
 Ambiente: Node 24, ffmpeg 9 no PATH. Ver `E:\Projetos\COMO-RODAR.md`.
 
+## O rosto dele (2.24)
+
+`shared/rosto.ts` tem toda a conta (lugares, trocas, cortes, zoom, legenda) e `electron/services/rosto.ts`
+grava, no "Pronto" da etapa de Áudio, `<gravação> (rosto).mp4`: o vídeo dele com os cortes e a velocidade
+da narração, quadro N = quadro N do vídeo final. Quem muda a narração (Pronto, pausa para meme) tem de
+gravá-lo de novo, senão a boca sai da voz. O lugar mora no bloco (`scene.rosto`) e na frase
+(`ScriptBlock.rosto`); bloco só com ele usa a capa (`rosto.capa`) como imagem.
+
 ## Módulos (o Gerar recap do Levi)
 
 Dois donos no mesmo `main`, sem PR: `modulos/recap/` é do Levi (leviclementino1-creator);

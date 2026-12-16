@@ -257,6 +257,18 @@ const bridge: DangaiBridge = {
     ipcRenderer.invoke(IPC.silenciosDaGravacao, edicao, opcoes) as Promise<IpcResult<{ de: number; ate: number; fonte: string }[]>>,
   concluirEdicao: (edicao) => ipcRenderer.invoke(IPC.concluirEdicao, edicao) as Promise<IpcResult<string>>,
   exportarEdicao: (edicao) => ipcRenderer.invoke(IPC.exportarEdicao, edicao) as Promise<IpcResult<string | null>>,
+  videoDaGravacao: (caminho, som) => ipcRenderer.invoke(IPC.videoDaGravacao, caminho, som),
+  copiaLeveDoRosto: (caminho) => ipcRenderer.invoke(IPC.copiaLeveDoRosto, caminho),
+  onProgressoDoRosto: (listener) => {
+    const handler = (_event: unknown, p: { caminho: string; fracao: number }): void => listener(p)
+    ipcRenderer.on(IPC.progressoDoRosto, handler)
+    return () => {
+      ipcRenderer.off(IPC.progressoDoRosto, handler)
+    }
+  },
+  gravarRosto: (edicao, duracao, aspecto, anterior) => ipcRenderer.invoke(IPC.gravarRosto, edicao, duracao, aspecto, anterior),
+  enquadrarRosto: (rosto, aspecto) => ipcRenderer.invoke(IPC.enquadrarRosto, rosto, aspecto),
+  abrirRosto: (caminho, narracao) => ipcRenderer.invoke(IPC.abrirRosto, caminho, narracao),
   onPluginAoVivo: (listener) => {
     const handler = (_event: unknown, mudanca: { caminho: string; parametros: Record<string, number> }): void => listener(mudanca)
     ipcRenderer.on(IPC.pluginAoVivo, handler)

@@ -177,6 +177,10 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
           get().fontes,
           get().fontesDoPc,
         ),
+        undefined,
+        // Sem o arquivo do rosto, o video sairia com fotos no lugar dele.
+        get().rosto?.url ? get().rosto : null,
+        get().transcript?.words ?? [],
       ), marcaDagua: marcaNoVideo(get().marcaDagua, useMarcas.getState().lista), grao: get().grao },
       audioPath: audio.path,
       durationInFrames: totalFrames(audio.durationSec),

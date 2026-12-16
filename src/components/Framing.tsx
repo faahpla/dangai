@@ -44,6 +44,7 @@ export function Framing({
   trecho,
   alturaMax = 150,
   zoom,
+  parte = 1,
 }: {
   image: ImageAsset
   trecho?: TrechoNaTimeline
@@ -59,13 +60,18 @@ export function Framing({
    * mirar um retangulo.
    */
   alturaMax?: number
+  /**
+   * A proporcao do pedaco da tela em que a imagem cai, dividida pela da tela
+   * (2 = a metade de cima ou de baixo). O recorte desenhado e o que aparece.
+   */
+  parte?: number
 }) {
   const setImageFocus = useProject((s) => s.setImageFocus)
   const commitImageFocus = useProject((s) => s.commitImageFocus)
   const formato = useProject((s) => s.formato)
   const boxRef = useRef<HTMLDivElement | null>(null)
 
-  const TARGET_RATIO = proporcaoDoQuadro(formato)
+  const TARGET_RATIO = proporcaoDoQuadro(formato) * parte
 
   const ratio = image.width / image.height
   // Fracao da imagem que sobra dentro do quadro vertical. Um dos dois eixos e

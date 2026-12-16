@@ -1,5 +1,18 @@
+import { falaDoMotion } from './motion'
+import type { PalavraDita } from './estilo-do-motion'
 import { boundariesFrom, pickCuts } from './rhythm'
 import { fonteDaCamera } from './camera'
+import {
+  cortesComZoom,
+  ehDividido,
+  legendaComRosto,
+  lugarDoBloco,
+  presencaDoRosto,
+  quadrosDaTroca,
+  trechosDoRosto,
+  type LugarDoRosto,
+  type RostoDoProjeto,
+} from './rosto'
 import {
   SEM_SINTESE,
   type SinteseDaFonte,
@@ -15,6 +28,7 @@ import {
   CAPTION_COLOR_DEFAULT,
   CAPTION_Y_DEFAULT,
   CAPTION_SCALE_DEFAULT,
+  CAPTION_FONT_SIZE,
   FORMATO_PADRAO,
   medidasDo,
   KEN_BURNS_EFFECTS,
@@ -453,13 +467,17 @@ export function toRenderProps(
    * quadro (cover + object-position e a mesma conta do recorte).
    */
   focoAoVivo: ReadonlySet<string> = new Set(),
+  /** (15/12) O video do rosto dele, com a URL desta sessao. null = projeto sem rosto. */
+  rosto: (RostoDoProjeto & { url: string }) | null = null,
+  /** (15/12) As palavras da narracao, para o motion "na fala" entrar na hora delas. */
+  palavras: readonly PalavraDita[] = [],
 ): RenderProps {
   /*
    * As sobreposicoes em quadros. Sem URL (projeto recem-aberto, arquivo ainda
    * sendo preparado) fica de fora em vez de quebrar o video.
    */
   const sobreposicoes = sobreposicoesDoProjeto
-    .filter((o) => o.url || o.tipo === 'ajuste' || (o.tipo === 'texto' && o.texto))
+    .filter((o) => o.url || o.tipo === 'ajuste' || (o.tipo === 'texto' && o.texto) || (o.tipo === 'motion' && o.motion))
     .map((o) => {
       const toca = Math.max(tocaDaSobreposicao(o), 0.05)
       const from = Math.max(0, Math.round(o.at * VIDEO_FPS))
@@ -487,9 +505,15 @@ export function toRenderProps(
         tipo: o.tipo,
         id: o.id,
         texto: o.tipo === 'texto' ? (o.texto ?? null) : null,
-        fonteDoTexto: o.tipo === 'texto' ? (o.fonteDoTexto ?? null) : null,
-        negritoSintetico: o.tipo === 'texto' ? (o.negritoSintetico ?? false) : false,
-        italicoSintetico: o.tipo === 'texto' ? (o.italicoSintetico ?? false) : false,
+        fonteDoTexto: o.tipo === 'texto' || o.tipo === 'motion' ? (o.fonteDoTexto ?? null) : null,
+        negritoSintetico: o.tipo === 'texto' || o.tipo === 'motion' ? (o.negritoSintetico ?? false) : false,
+        italicoSintetico: o.tipo === 'texto' || o.tipo === 'motion' ? (o.italicoSintetico ?? false) : false,
+        motion: o.tipo === 'motion' ? (o.motion ?? null) : null,
+        fala: o.tipo === 'motion' && o.motion ? falaDoMotion(o.motion, o.at, toca, palavras) : null,
+        cartao: o.tipo === 'video' || o.tipo === 'image' ? (o.cartao ?? null) : null,
+        rastro: o.rastro ?? 0,
+        ...(o.tipo === 'ajuste' && o.acabamento ? { acabamento: o.acabamento } : {}),
+        ...(o.semLegenda ? { semLegenda: true } : {}),
         from,
         durationInFrames: Math.max(1, ate - from),
         inicioFrames: Math.max(0, Math.round(o.inicioSec * VIDEO_FPS)),
@@ -575,8 +599,17 @@ export function toRenderProps(
    * encontram, por mais longa que ele peca cada uma.
    */
   const bases = usable.map((_, index) => bounds[index + 1]! - bounds[index]!)
+  /*
+   * O LUGAR DO ROSTO em cada bloco. Entre "so eu" e uma tela com os dois quem
+   * faz a passagem e o proprio movimento dos quadros (shared/rosto.ts): ali a
+   * transicao da emenda nao entra, senao seriam duas passagens ao mesmo tempo.
+   */
+  const lugares: LugarDoRosto[] = usable.map((scene) => lugarDoBloco(scene, images[scene.imageIndex]?.path, rosto))
+  const inteiro = (l: LugarDoRosto): boolean => l === 'nenhum' || l === 'cheio'
+  const passaSozinho = (a: LugarDoRosto, b: LugarDoRosto): boolean => (a === 'cheio' && !inteiro(b)) || (b === 'cheio' && !inteiro(a))
   const transitionFrames = usable.map((scene, index) => {
     if (index === 0) return 0
+    if (passaSozinho(lugares[index - 1]!, lugares[index]!)) return 0
     const pedido = framesDaTransicao(scene.transitionIn, scene.transicao)
     return Math.max(0, Math.min(pedido, Math.floor(Math.min(bases[index - 1]!, bases[index]!) / 2)))
   })
@@ -595,6 +628,13 @@ export function toRenderProps(
   const saidaDoVideo = ultima.transitionOut
     ? Math.min(framesDaTransicao(ultima.transitionOut, ultima.transicaoSaida), Math.floor(bases.at(-1)! / 2))
     : 0
+
+  const trechosDeRosto = trechosDoRosto(usable.map((_, i) => ({ de: bounds[i]!, ate: bounds[i + 1]!, lugar: lugares[i]! })))
+  /** Quantos quadros o quadro do anime ainda leva para sair quando o bloco `i` comeca. */
+  const trocaAoComecar = (i: number): number => {
+    const k = trechosDeRosto.findIndex((t) => t.de === bounds[i])
+    return rosto && k > 0 ? quadrosDaTroca(trechosDeRosto[k - 1], trechosDeRosto[k]!, rosto.troca) : 0
+  }
 
   /**
    * Compensacao da sobreposicao.
@@ -620,6 +660,19 @@ export function toRenderProps(
     const padding = Math.floor(incoming / 2) + Math.ceil(outgoing / 2)
 
     const durationInFrames = Math.max(base + padding, 1)
+
+    const lugar = lugares[index]!
+    const dividido = ehDividido(lugar)
+    /*
+     * A CAUDA: o rosto vai crescer por cima desta cena ate cobrir a tela, e
+     * enquanto cresce ela ainda aparece. So quando o proximo bloco e "so eu" --
+     * nos outros casos quem preenche o espaco e a cena que entra.
+     */
+    const cauda = lugar !== 'cheio' && lugares[index + 1] === 'cheio' ? trocaAoComecar(index + 1) : 0
+    const naTela = durationInFrames + cauda
+    const comTransicao =
+      incoming > 0 || outgoing > 0 || (index === 0 && entradaDoVideo > 0) || (index === usable.length - 1 && saidaDoVideo > 0)
+    const soRosto = lugar !== 'cheio' ? null : comTransicao ? ('aqui' as const) : ('camada' as const)
 
     /*
      * So informa a duracao do clipe quando ela e MENOR que o bloco.
@@ -707,7 +760,7 @@ export function toRenderProps(
               focusX: parceira.focusX,
               focusY: parceira.focusY,
               sourceDurationInFrames:
-                sobra !== null && sobra < durationInFrames ? Math.max(sobra, 1) : null,
+                sobra !== null && sobra < naTela ? Math.max(sobra, 1) : null,
               sourceStartFrames: inicio,
               /*
                * `null` na cena quer dizer "segue a de cima", e a conta e feita
@@ -747,7 +800,7 @@ export function toRenderProps(
      * duas regras disputando o mesmo eixo.
      */
     const cameraNaFonte =
-      abaixo === null && !quarto && scene.camera != null
+      abaixo === null && !dividido && !quarto && scene.camera != null
         ? fonteDaCamera(image, scene.camera, aspectoDoQuadro)
         : null
 
@@ -757,16 +810,16 @@ export function toRenderProps(
       url:
         cameraNaFonte !== null
           ? cameraNaFonte.url
-          : abaixo === null && !quarto && !(focoAoVivo.has(image.id) && image.urlSource)
+          : abaixo === null && !dividido && !quarto && !(focoAoVivo.has(image.id) && image.urlSource)
             ? image.url
             : (image.urlSource ?? image.url),
       focoNaFonte:
-        focoAoVivo.has(image.id) && cameraNaFonte === null && abaixo === null && !quarto && Boolean(image.urlSource),
+        focoAoVivo.has(image.id) && cameraNaFonte === null && abaixo === null && !dividido && !quarto && Boolean(image.urlSource),
       sourceAspect:
         cameraNaFonte?.aspecto ??
         // Na tela dividida a metade de cima tambem parte do original: a camera
         // dela precisa do aspecto dele.
-        (abaixo !== null && scene.camera != null && image.height > 0 ? image.width / image.height : null),
+        ((abaixo !== null || dividido) && scene.camera != null && image.height > 0 ? image.width / image.height : null),
       urlSource: image.urlSource ?? null,
       focusX: image.focusX,
       focusY: image.focusY,
@@ -782,7 +835,7 @@ export function toRenderProps(
       // So o preview usa: e a cama que evita o preto na troca de bloco.
       thumbnail: image.thumbnail ?? null,
       sourceDurationInFrames:
-        sourceFrames !== null && sourceFrames < durationInFrames ? Math.max(sourceFrames, 1) : null,
+        sourceFrames !== null && sourceFrames < naTela ? Math.max(sourceFrames, 1) : null,
       sourceStartFrames: inicioFonte,
       velocidade: vel,
       rotation: scene.rotation ?? 0,
@@ -790,6 +843,9 @@ export function toRenderProps(
       espelhar: scene.espelhar ?? false,
       efeitos: scene.efeitos ?? [],
       escalaOrigem: scene.escalaOrigem ?? { x: 0.5, y: 0.5 },
+      lugar,
+      soRosto,
+      cauda,
       transitionIn: scene.transitionIn,
       transitionInFrames: index === 0 ? entradaDoVideo : incoming,
       entrada:
@@ -803,10 +859,53 @@ export function toRenderProps(
     }
   })
 
+  /*
+   * Os blocos "so eu" desenhados no lugar da cena (os que tem transicao) ficam
+   * de fora da camada: os dois juntos dariam o rosto em dobro.
+   */
+  const doRosto = rosto
+    ? {
+        url: rosto.url,
+        largura: rosto.largura,
+        altura: rosto.altura,
+        enquadramento: rosto.enquadramento,
+        divisao: rosto.divisao,
+        janela: rosto.janela,
+        troca: rosto.troca,
+        zoomNosCortes: rosto.zoomNosCortes,
+        linha: rosto.linha,
+        corDaLinha: rosto.corDaLinha,
+        espelhar: rosto.espelhar,
+        trechos: trechosDeRosto,
+        presenca: semOsDaCena(
+          presencaDoRosto(trechosDeRosto, rosto.troca),
+          scenes.flatMap((c, i) => (c.soRosto === 'aqui' ? [{ de: bounds[i]!, ate: bounds[i + 1]! }] : [])),
+        ),
+        cortes: cortesComZoom(rosto.cortes).map((c) => Math.round(c * VIDEO_FPS)),
+        total: bounds.at(-1)!,
+      }
+    : null
+
+  /*
+   * A LEGENDA SAI DE CIMA DO ROSTO: a dele mora no meio da tela, que num video
+   * de gente falando e a boca. Cada bloco de legenda decide a altura pelo lugar
+   * em que COMECA -- mudar no meio da frase seria a legenda pulando.
+   */
+  const legendas = untieWordStarts(captions)
+  const meiaLinha = (CAPTION_FONT_SIZE * captionScale * 1.15) / 2 / quadro.height
+  const legendasNoLugar = rosto
+    ? legendas.map((b) => {
+        const t = trechosDeRosto.find((x) => b.from < x.ate)
+        const meio = t ? legendaComRosto(t.lugar, rosto, aspectoDoQuadro) : null
+        return meio === null ? b : { ...b, y: 1 - meio - meiaLinha }
+      })
+    : legendas
+
   return {
     formato,
     scenes,
-    captions: untieWordStarts(captions),
+    ...(doRosto && doRosto.trechos.some((t) => t.lugar !== 'nenhum') ? { rosto: doRosto } : {}),
+    captions: legendasNoLugar,
     cards: buildCards(cardText, bounds.at(-1)!),
     captionColor,
     captionY,
@@ -822,6 +921,22 @@ export function toRenderProps(
     captionStroke,
     captionScale,
   }
+}
+
+/** Tira destes pedacos [de, ate) os que a propria cena desenha. */
+function semOsDaCena(pedacos: readonly { de: number; ate: number }[], fora: readonly { de: number; ate: number }[]): { de: number; ate: number }[] {
+  let saida = pedacos.map((p) => ({ ...p }))
+  for (const f of fora) {
+    saida = saida.flatMap((p) =>
+      f.ate <= p.de || f.de >= p.ate
+        ? [p]
+        : [
+            { de: p.de, ate: f.de },
+            { de: f.ate, ate: p.ate },
+          ].filter((x) => x.ate > x.de),
+    )
+  }
+  return saida
 }
 
 /**

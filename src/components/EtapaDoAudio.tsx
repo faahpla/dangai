@@ -56,7 +56,9 @@ import {
   type OpcoesDosSilencios,
   type TrechoDaGravacao,
 } from '@shared/edicao-de-audio'
+import { perguntar } from '@/store/pergunta'
 import { useProject } from '@/store/project'
+import { RostoNaEtapa, TrazerVideoDoRosto } from './RostoNaEtapa'
 import { desfazer, refazer } from '@/store/undo'
 import { avisar, useAviso } from '@/store/aviso'
 import { BarraDeEtapas } from './BarraDeEtapas'
@@ -134,6 +136,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
   const concluir = useProject((s) => s.concluirEtapaDoAudio)
   const pular = useProject((s) => s.pularEtapaDoAudio)
   const busy = useProject((s) => s.busy)
+  const juntarVideo = useProject((s) => s.juntarVideoDaGravacao)
 
   const [comEfeitos, setComEfeitos] = useState(true)
   const [ondas, setOndas] = useState<Record<string, OndaDaGravacao> | null>(null)
@@ -489,9 +492,26 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
    */
   const importarCorrecoes = useCallback(
     async (caminhos: readonly string[], onde?: { t: number; faixa: number } | null): Promise<void> => {
-      const audios = caminhos.filter((c) => classifyFile(c) === 'audio')
+      const audios = caminhos.filter((c) => classifyFile(c) === 'audio' || classifyFile(c) === 'video')
       if (audios.length === 0) return
       setErro(null)
+      /*
+       * Um VIDEO na etapa: ou foi filmado junto com esta gravacao (e entra como o
+       * rosto dela inteira), ou e um pedaco regravado. Com o rosto ja no lugar, so
+       * pode ser a segunda coisa.
+       */
+      if (!edicao.video && audios.length === 1 && classifyFile(audios[0]!) === 'video') {
+        const junto = await perguntar({
+          titulo: 'O que é esse vídeo?',
+          texto: `"${audios[0]!.split(/[\\/]/).pop()}" é você falando esta gravação inteira, ou só um pedaço que você regravou?`,
+          sim: 'A gravação inteira',
+          nao: 'Um pedaço regravado',
+        })
+        if (junto) {
+          await juntarVideo(audios[0]!)
+          return
+        }
+      }
       const novas: Correcao[] = []
       for (const [i, caminho] of audios.entries()) {
         const r = await window.dangai.analyzeAudio(caminho)
@@ -499,7 +519,10 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
           setErro(r.error)
           return
         }
-        novas.push({ id: `correcao-${Date.now()}-${i}`, caminho, nome: r.value.fileName, duracao: r.value.durationSec })
+        // Regravou filmando: o rosto da correcao entra junto.
+        const filmada = classifyFile(caminho) === 'video' ? await window.dangai.videoDaGravacao(caminho, null) : null
+        const video = filmada?.ok ? filmada.value.video : null
+        novas.push({ id: `correcao-${Date.now()}-${i}`, caminho, nome: r.value.fileName, duracao: r.value.durationSec, ...(video ? { video } : {}) })
       }
       const blocos = novas.map(trechoDaCorrecao)
       const sel = !onde && selecao && Math.abs(selecao.b - selecao.a) > 0.01 ? selecao : null
@@ -521,7 +544,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
         6000,
       )
     },
-    [selecao, agulha, faixaAlvo, edicao, mudar, irPara],
+    [selecao, agulha, faixaAlvo, edicao, mudar, irPara, juntarVideo],
   )
 
   const escolherCorrecao = async (): Promise<void> => {
@@ -562,6 +585,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
 
   const primeiroEscolhido = trechos.find((x) => escolhidos.has(x.id))
   const temSelecao = selecao !== null && Math.abs(selecao.b - selecao.a) > 0.01
+  const comRosto = edicao.video != null
 
   return (
     <div
@@ -570,7 +594,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
       onDrop={(e) => {
         // Audio solto aqui e CORRECAO, nao uma gravacao nova: a etapa trata e nao deixa subir.
         const caminhos = Array.from(e.dataTransfer.files).map((f) => window.dangai.pathForFile(f))
-        if (!caminhos.some((c) => classifyFile(c) === 'audio')) return
+        if (!caminhos.some((c) => classifyFile(c) === 'audio' || classifyFile(c) === 'video')) return
         e.preventDefault()
         e.stopPropagation()
         void importarCorrecoes(caminhos, localizar.current?.(e.clientX, e.clientY) ?? null)
@@ -625,6 +649,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
 
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
+          {comRosto && <RostoNaEtapa edicao={edicao} agulha={agulha} tocando={tocando} fator={fator} />}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -657,6 +682,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
             >
               <FileAudio size={12} strokeWidth={1.5} /> Importar correção
             </Botaozinho>
+            {!edicao.video && <TrazerVideoDoRosto />}
             <Botaozinho active={ima} onClick={() => setIma((v) => !v)} title="Ímã: arrastar gruda nas pontas dos outros trechos e na agulha (N)">
               <Magnet size={12} strokeWidth={1.5} /> Ímã
             </Botaozinho>

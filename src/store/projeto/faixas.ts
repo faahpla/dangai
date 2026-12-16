@@ -312,7 +312,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     const repostos = await Promise.all(
       atuais.map(async (o) => {
         // A camada de ajuste e o texto nao tem arquivo.
-        if (o.tipo === 'ajuste' || o.tipo === 'texto') return o
+        if (o.tipo === 'ajuste' || o.tipo === 'texto' || o.tipo === 'motion') return o
         const r = await window.dangai.prepararSobreposicao(o.path)
         if (r.ok && r.value.tipo === 'som') soDeSom.push(o)
         return r.ok ? { ...o, url: r.value.url } : o

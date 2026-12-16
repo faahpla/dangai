@@ -68,8 +68,13 @@ function dir(...partes: string[]): string {
   return d
 }
 
+/** Uma subpasta do trabalho da etapa (o video do rosto usa a dele: ver rosto.ts). */
+export function pastaDaEdicao(sub: string): string {
+  return dir(sub)
+}
+
 /** O que identifica uma gravacao: caminho, tamanho e data. Trocar o arquivo invalida tudo. */
-function identidade(caminho: string): string {
+export function identidade(caminho: string): string {
   const st = statSync(caminho)
   return createHash('sha1').update(`${caminho}|${st.size}|${Math.round(st.mtimeMs)}`).digest('hex').slice(0, 16)
 }
@@ -734,7 +739,8 @@ export async function exportarEdicao(edicao: EdicaoDeAudio, destino: string, onP
 export function limparTrabalhoDaEdicao(edicao: EdicaoDeAudio): number {
   if (!pasta || !existsSync(pasta)) return 0
   const ids: string[] = []
-  for (const caminho of [edicao.bruto, ...edicao.correcoes.map((c) => c.caminho)]) {
+  for (const caminho of [edicao.bruto, edicao.video?.caminho, ...edicao.correcoes.flatMap((c) => [c.caminho, c.video?.caminho])]) {
+    if (!caminho) continue
     try {
       ids.push(identidade(caminho))
     } catch {
@@ -743,7 +749,7 @@ export function limparTrabalhoDaEdicao(edicao: EdicaoDeAudio): number {
   }
   if (ids.length === 0) return 0
   let liberado = 0
-  for (const sub of ['base', 'limpa', 'processado', 'render']) {
+  for (const sub of ['base', 'limpa', 'processado', 'render', 'rosto', 'rosto-leve']) {
     const d = join(pasta, sub)
     if (!existsSync(d)) continue
     for (const nome of readdirSync(d)) {
@@ -767,7 +773,7 @@ export function limparTrabalhoDaEdicao(edicao: EdicaoDeAudio): number {
 function limparCacheVelho(): void {
   if (!pasta || !existsSync(pasta)) return
   const agora = Date.now()
-  for (const [sub, dias] of [['render', 2], ['processado', 3], ['base', 14], ['limpa', 14]] as const) {
+  for (const [sub, dias] of [['render', 2], ['processado', 3], ['base', 14], ['limpa', 14], ['rosto', 3], ['rosto-leve', 14]] as const) {
     const d = join(pasta, sub)
     if (!existsSync(d)) continue
     for (const nome of readdirSync(d)) {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { edicaoDeAudioSchema } from './edicao-de-audio'
+import { lugarDoRostoSchema, rostoDoProjetoSchema } from './rosto'
 import { resumoNoProjetoSchema } from './resumo-de-manga'
 import { graoSchema } from './grao'
 import {
@@ -158,6 +159,7 @@ const bibliotecaSchema = z
           start: z.number(),
           end: z.number(),
           sentence: z.number().int().nonnegative(),
+          rosto: lugarDoRostoSchema.optional(),
           /*
            * Os pedacos de um trecho JUNTADO. Precisa estar aqui por escrito:
            * o zod descarta campo que o schema nao conhece, e sem esta linha
@@ -240,6 +242,8 @@ export const projectFileSchema = z.object({
   resumoDoManga: resumoNoProjetoSchema.nullable().default(null),
   /** A etapa de audio: a gravacao crua e o que foi feito nela. Projeto antigo abre sem. */
   edicaoDeAudio: edicaoDeAudioSchema.nullable().default(null),
+  /** (15/12) O rosto dele, ja cortado como a narracao (shared/rosto.ts). Projeto antigo abre sem. */
+  rosto: rostoDoProjetoSchema.nullable().optional(),
   subtitle: referenceSchema.nullable(),
   plan: scenePlanSchema.nullable(),
   planOrigin: z.enum(PLAN_ORIGINS).nullable(),

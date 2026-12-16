@@ -54,6 +54,8 @@ export const fatiaDoArquivo = (set: SetProjeto, get: GetProjeto): FatiaDoArquivo
       broll: state.broll,
       resumoDoManga: state.resumoDoManga,
       edicaoDeAudio: state.edicaoDeAudio,
+      // So quando existe: projeto sem rosto grava como sempre gravou.
+      ...(state.rosto ? { rosto: (({ url: _fora, ...resto }) => resto)(state.rosto) } : {}),
       subtitle: state.subtitlePath
         ? {
             path: state.subtitlePath,
@@ -204,6 +206,7 @@ export const fatiaDoArquivo = (set: SetProjeto, get: GetProjeto): FatiaDoArquivo
       await get().refreshSfxManual()
       await get().refreshTrilhas()
       await get().refreshSobreposicoes()
+      await get().refreshRosto()
     })
     /*
      * As legendas que ele NAO editou sao refeitas pelas regras de agora -- e
@@ -245,6 +248,7 @@ export const fatiaDoArquivo = (set: SetProjeto, get: GetProjeto): FatiaDoArquivo
       await get().refreshSfxManual()
       await get().refreshTrilhas()
       await get().refreshSobreposicoes()
+      await get().refreshRosto()
     })
     /*
      * As legendas que ele NAO editou sao refeitas pelas regras de agora -- e
@@ -363,6 +367,7 @@ async function applyProjectFile(
       broll: file.broll,
       resumoDoManga: file.resumoDoManga,
       edicaoDeAudio: file.edicaoDeAudio,
+      rosto: file.rosto ? { ...file.rosto, url: '' } : null,
       subtitlePath: file.subtitle?.path ?? null,
       formato: file.formato,
       // Conserta a metade de baixo que versoes anteriores desalinharam --

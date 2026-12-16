@@ -6,11 +6,14 @@ import {
   CURVA_DE_COR_RETA,
   type AjusteDeCor,
   type PontoDeCurvaDeCor,
+  tocaDaSobreposicao,
 } from '@shared/contract'
 import { curvaInterpolada } from '@shared/cor'
 import { idsEscolhidos, useProject } from '@/store/project'
 import { usePresetsDeCor } from '@/store/presets-de-cor'
-import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos } from './painel'
+import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, RastroDaAnimacao, Segmentos } from './painel'
+import { ACABAMENTO_NEUTRO, acabamentoNeutro, CAMPOS_DO_ACABAMENTO, CLIMAS, type Acabamento } from '@shared/acabamento'
+import { ajusteNeutro } from '@shared/cor'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
 import { TransformDoClipe } from './TransformDoClipe'
 
@@ -59,6 +62,13 @@ export function AjusteEdit({ id }: { id: string }) {
   const mudar = (patch: Partial<AjusteDeCor>): void => paraCada((atual) => ({ ...atual, ...patch }))
   const mudarCurva = (pontos: PontoDeCurvaDeCor[]): void =>
     paraCada((atual) => ({ ...atual, curvas: { ...atual.curvas, [canal]: pontos } }))
+  const acabamento = o.acabamento ?? ACABAMENTO_NEUTRO
+  const mudarAcabamento = (patch: Partial<Acabamento>): void => {
+    for (const alvo of alvos.length > 0 ? alvos : [id]) {
+      const atual = sobreposicoes.find((y) => y.id === alvo)?.acabamento ?? ACABAMENTO_NEUTRO
+      ajustar(alvo, { acabamento: { ...atual, ...patch } })
+    }
+  }
   const mudarClipe = (patch: { fadeInSec?: number; fadeOutSec?: number }): void => {
     for (const alvo of alvos.length > 0 ? alvos : [id]) ajustar(alvo, patch)
   }
@@ -323,6 +333,51 @@ export function AjusteEdit({ id }: { id: string }) {
 
       <Coluna>
         {/*
+          (2.24) O ACABAMENTO DE CINEMA. O clima pronto mexe na cor so quando a
+          camada ainda nao foi corrigida: a correcao dele nunca e jogada fora.
+        */}
+        <Grupo
+          titulo="Acabamento de cinema"
+          dica="Vale para tudo o que está embaixo da camada. A Intensidade e os fades da camada também valem aqui."
+          acao={
+            !acabamentoNeutro(o.acabamento) ? (
+              <Botaozinho onClick={() => mudarAcabamento(ACABAMENTO_NEUTRO)} title="Tira o acabamento (a cor continua)">
+                <RotateCcw size={11} strokeWidth={1.5} />
+                Zerar
+              </Botaozinho>
+            ) : undefined
+          }
+        >
+          <div className="flex flex-wrap gap-1">
+            {CLIMAS.map((c) => (
+              <Botaozinho
+                key={c.nome}
+                active={JSON.stringify(c.acabamento) === JSON.stringify(acabamento)}
+                title={c.dica}
+                onClick={() => {
+                  mudarAcabamento(c.acabamento)
+                  paraCada((atual) => (ajusteNeutro(atual) ? { ...atual, ...c.cor } : atual))
+                }}
+              >
+                {c.nome}
+              </Botaozinho>
+            ))}
+          </div>
+          {CAMPOS_DO_ACABAMENTO.map((c) => (
+            <Linha key={c.id} label={c.nome} title={c.dica}>
+              <Deslizante
+                valor={acabamento[c.id]}
+                min={0}
+                max={1}
+                step={0.01}
+                padrao={0}
+                texto={acabamento[c.id] > 0 ? `${Math.round(acabamento[c.id] * 100)}%` : 'sem'}
+                onChange={(v) => mudarAcabamento({ [c.id]: v })}
+              />
+            </Linha>
+          ))}
+        </Grupo>
+        {/*
           O TRANSFORM DA CAMADA: move, escala e gira tudo o que esta embaixo,
           fixo ou animado por quadros-chave. Tambem pela caixa no preview.
         */}
@@ -344,12 +399,22 @@ export function AjusteEdit({ id }: { id: string }) {
           }
         >
           <TransformDoClipe o={o} alvos={alvos} />
+          {o.chaves && o.chaves.length > 1 && (
+            <RastroDaAnimacao
+              valor={o.rastro ?? 0}
+              onChange={(rastro) => {
+                for (const alvo of alvos.length > 0 ? alvos : [id]) ajustar(alvo, { rastro })
+              }}
+            />
+          )}
         </Grupo>
       </Coluna>
       <Coluna>
         <EfeitosDoClipe
           efeitos={o.efeitos}
           onChange={(efeitos) => ajustar(id, { efeitos })}
+          inicioSec={o.at}
+          duracaoSec={tocaDaSobreposicao(o)}
           dica="Desfoque, mosaico ou tarja em tudo o que está embaixo da camada, no trecho dela: na tela toda ou só numa área (que fica parada na tela)."
         />
       </Coluna>

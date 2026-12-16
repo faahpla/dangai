@@ -1,3 +1,5 @@
+import { GaleriaDeMotion } from '@/components/GaleriaDeMotion'
+import { abrirGaleria } from '@/store/motion'
 import { useEffect, useRef } from 'react'
 import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
@@ -408,7 +410,7 @@ export function App() {
        */
       const mexeNoProjeto: readonly string[] = [
         'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim',
-        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'marcador',
+        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'motion', 'marcador',
         'marcadorAnterior', 'marcadorSeguinte',
       ]
       if (rendering && mexeNoProjeto.includes(acao)) return
@@ -466,6 +468,9 @@ export function App() {
         }
         case 'texto':
           if (store.audio) store.addTexto()
+          break
+        case 'motion':
+          abrirGaleria()
           break
         case 'marcador':
           // No editor de legendas o M e o "mesclar" dele.
@@ -680,6 +685,7 @@ export function App() {
       <EtapaDoAudio />
       <EtapaDoRoteiro />
       <ResumoDeManga />
+      <GaleriaDeMotion />
       <CommandPalette />
       <ConsoleFx />
     </div>

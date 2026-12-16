@@ -1,3 +1,4 @@
+import { useAreaAberta } from '@/store/motion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { travaDeEixo } from './eixo'
 import { compensarPivo, type Transform2D } from '@shared/transform'
@@ -40,7 +41,13 @@ const CURSOR_GIRAR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#000" stroke-width="4"><path d="M5 12a7 7 0 1 0 2.05-4.95"/><path d="M4 4v4.5h4.5"/></g><g stroke="#fff" stroke-width="2"><path d="M5 12a7 7 0 1 0 2.05-4.95"/><path d="M4 4v4.5h4.5"/></g></svg>',
 )}") 12 12, crosshair`
 
+/** Enquanto a area de um efeito esta aberta, a caixa do clipe sai: duas caixas no mesmo lugar e pegar a errada. */
 export function TransformNoPreview({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement | null> }) {
+  const ajustandoArea = useAreaAberta((s) => s.efeito !== null)
+  return ajustandoArea ? null : <CaixaDoClipe quadroRef={quadroRef} />
+}
+
+function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement | null> }) {
   const escolhido = useProject((s) => (s.clipeSelecionado?.tipo === 'video' ? s.clipeSelecionado.id : null))
   const o = useProject((s) => (escolhido ? s.sobreposicoes.find((x) => x.id === escolhido) : undefined))
   const playhead = useProject((s) => s.playhead)
@@ -100,7 +107,7 @@ export function TransformNoPreview({ quadroRef }: { quadroRef: React.RefObject<H
      * offsetWidth/Height sao do layout, em px do video, antes do transform.
      * Sem a caixa na tela (fora do trecho), o quadro inteiro.
      */
-    if (o.tipo === 'texto') {
+    if (o.tipo === 'texto' || o.tipo === 'motion') {
       const el = quadroRef.current?.querySelector<HTMLElement>(`[data-texto="${CSS.escape(o.id)}"]`)
       const vw = formato === 'long' ? 1920 : 1080
       const vh = formato === 'long' ? 1080 : 1920

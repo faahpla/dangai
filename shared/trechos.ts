@@ -28,6 +28,7 @@ export interface CenasParaTrechos {
     transitionInFrames: number
     abaixo?: { url: string; kind: 'image' | 'video' } | null
   }[]
+  rosto?: { url: string; presenca: readonly { de: number; ate: number }[] } | null | undefined
   sobreposicoes?: readonly { url: string; tipo: string; from: number; durationInFrames: number }[]
 }
 
@@ -46,6 +47,8 @@ export function usosDeClipe(props: CenasParaTrechos): UsoDeClipe[] {
   for (const o of props.sobreposicoes ?? []) {
     if (o.tipo === 'video') usos.push({ url: o.url, de: o.from, ate: o.from + o.durationInFrames - 1 })
   }
+  // O video do rosto e um arquivo so: conta como um clipe enquanto esta na tela.
+  for (const p of props.rosto?.presenca ?? []) usos.push({ url: props.rosto!.url, de: p.de, ate: p.ate - 1 })
   return usos.sort((a, b) => a.de - b.de)
 }
 

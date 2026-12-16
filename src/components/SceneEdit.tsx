@@ -36,10 +36,11 @@ import {
   VELOCIDADE_MIN,
 } from '@shared/contract'
 import { useProject } from '@/store/project'
+import { RostoEdit, useLugarDoBloco, useParteDoAnime } from './RostoEdit'
 import { exportarPreset, importarPreset, nomeLivre } from '@/store/arquivo-de-preset'
 import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos, type Segmento } from './painel'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
-import { Framing } from './Framing'
+import { Framing, proporcaoDoQuadro } from './Framing'
 import { Camera } from './Camera'
 import { GraficoDeCurva } from './GraficoDeCurva'
 
@@ -92,6 +93,12 @@ export function SceneEdit() {
    */
   const [espalharArmado, setEspalharArmado] = useState<number | null>(null)
 
+  /** Onde o rosto dele fica neste bloco. null = projeto sem rosto. */
+  const formato = useProject((s) => s.formato)
+  const lugarDele = useLugarDoBloco(index)
+  /** Com a tela dividida com ele, a cena so ocupa um pedaco: o recorte tem a forma desse pedaco. */
+  const parteDoAnime = useParteDoAnime(index)
+
   const scene = index === null ? undefined : plan?.scenes[index]
   const image = scene ? images[scene.imageIndex] : undefined
 
@@ -142,6 +149,15 @@ export function SceneEdit() {
    * espalhando para um bloco que ele nao marcou.
    */
   const alvos = selecionados.length > 0 ? selecionados : [index]
+
+  // So ele na tela: o anime deste bloco nao aparece, e os controles dele nao fariam nada.
+  if (lugarDele === 'cheio') {
+    return (
+      <Colunas>
+        <RostoEdit indice={index} alvos={alvos} />
+      </Colunas>
+    )
+  }
 
   /*
    * O recado do rastreador diz ATE ONDE ele chegou, e nao so se rodou.
@@ -303,6 +319,7 @@ export function SceneEdit() {
      * viraram icones) e as explicacoes moram no tooltip.
      */
     <Colunas>
+      {lugarDele !== null && <RostoEdit indice={index} alvos={alvos} />}
       <Coluna>
         <Grupo titulo="Enquadramento">
           {imageB ? (
@@ -317,6 +334,7 @@ export function SceneEdit() {
                   <Framing
                     image={image}
                     alturaMax={130}
+                    parte={2 * parteDoAnime}
                     trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
                   />
                 </div>
@@ -325,6 +343,7 @@ export function SceneEdit() {
                   <Framing
                     image={imageB}
                     alturaMax={130}
+                    parte={2 * parteDoAnime}
                     trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStartB ?? 0, vel: velocidadeDa(scene) }}
                   />
                 </div>
@@ -388,6 +407,7 @@ export function SceneEdit() {
               ) : (
                 <Framing
                   image={image}
+                  parte={parteDoAnime}
                   trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
                   zoom={{
                     escala: scene.escala ?? 1,
@@ -565,6 +585,7 @@ export function SceneEdit() {
                 <Camera
                   image={image}
                   camera={scene.camera}
+                  aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
                   instante={instanteComeca}
                   label="Começa em"
                   aoMexer={() => setPlayhead(scene.start)}
@@ -574,6 +595,7 @@ export function SceneEdit() {
                 <Camera
                   image={image}
                   camera={scene.camera}
+                  aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
                   instante={instanteTermina}
                   label="Termina em"
                   aoMexer={() => setPlayhead(Math.max(scene.end - 1 / VIDEO_FPS, scene.start))}
@@ -681,7 +703,9 @@ export function SceneEdit() {
         <EfeitosDoClipe
           efeitos={scene.efeitos}
           onChange={(efeitos) => updateScene(index, { efeitos })}
-          dica="Desfoque, mosaico ou tarja no bloco: na tela toda ou só numa área. O que estiver por cima (inserts, legenda) continua nítido."
+          inicioSec={scene.start}
+          duracaoSec={scene.end - scene.start}
+          dica="Para apontar (marca-texto, círculo, sublinhado, holofote) ou para censurar (desfoque, mosaico, tarja) no bloco: na tela toda ou só numa área. O que estiver por cima (inserts, legenda) continua nítido."
         />
       </Coluna>
     </Colunas>

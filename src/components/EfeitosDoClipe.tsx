@@ -1,17 +1,24 @@
 import { useRef } from 'react'
-import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { Crosshair, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { medidasDo } from '@shared/contract'
 import {
   AREA_PADRAO,
   areaNoQuadro,
+  DUR_PADRAO,
+  EFEITOS_DE_CENSURA,
+  EFEITOS_DE_DESTAQUE,
+  ehDestaque,
+  EM_PADRAO,
   NOME_DO_EFEITO,
   novoEfeito,
-  TIPOS_DE_EFEITO,
   type AreaDoEfeito,
   type EfeitoDoClipe,
+  type TipoDeEfeito,
 } from '@shared/efeitos'
+import { useAreaAberta } from '@/store/motion'
 import { useProject } from '@/store/project'
 import { Botaozinho, Deslizante, Grupo, Linha, Segmentos } from './painel'
+import { SeletorDeCor } from './SeletorDeCor'
 
 /**
  * EFEITOS DO CLIPE (27/11): "tem situacoes que preciso censurar alguma coisa e
@@ -26,33 +33,53 @@ export function EfeitosDoClipe({
   efeitos,
   onChange,
   dica,
+  inicioSec,
+  duracaoSec,
 }: {
   efeitos: readonly EfeitoDoClipe[] | undefined
   onChange: (efeitos: EfeitoDoClipe[]) => void
   dica?: string
+  /** Onde o clipe comeca no video: o destaque novo entra na agulha, se ela estiver dentro dele. */
+  inicioSec: number
+  /** Quanto o clipe fica na tela: o destaque nunca nasce depois do fim. */
+  duracaoSec: number
 }) {
   const lista = efeitos ?? []
   const mudar = (id: string, patch: Partial<EfeitoDoClipe>): void =>
     onChange(lista.map((e) => (e.id === id ? { ...e, ...patch } : e)))
+
+  const novo = (tipo: TipoDeEfeito): void => {
+    // Com a agulha ja dentro do clipe, o destaque entra nela; no comeco dele, um respiro depois.
+    const naAgulha = useProject.getState().playhead - inicioSec
+    const e = novoEfeito(tipo, naAgulha > EM_PADRAO && naAgulha < duracaoSec - 0.1 ? Math.round(naAgulha * 100) / 100 : EM_PADRAO)
+    onChange([...lista, e])
+    if (ehDestaque(tipo)) useAreaAberta.setState({ efeito: e.id })
+  }
+  const botao = (tipo: TipoDeEfeito): React.ReactNode => (
+    <Botaozinho key={tipo} onClick={() => novo(tipo)} title={`Pôr ${NOME_DO_EFEITO[tipo].toLowerCase()}`}>
+      <Plus size={11} strokeWidth={1.75} />
+      {NOME_DO_EFEITO[tipo]}
+    </Botaozinho>
+  )
 
   return (
     <Grupo
       titulo="Efeitos"
       dica={dica ?? 'Desfoque, mosaico ou tarja para censurar: na tela toda ou só numa área.'}
     >
-      <div className="flex flex-wrap gap-1">
-        {TIPOS_DE_EFEITO.map((tipo) => (
-          <Botaozinho key={tipo} onClick={() => onChange([...lista, novoEfeito(tipo)])} title={`Pôr ${NOME_DO_EFEITO[tipo].toLowerCase()}`}>
-            <Plus size={11} strokeWidth={1.75} />
-            {NOME_DO_EFEITO[tipo]}
-          </Botaozinho>
-        ))}
-      </div>
+      <Linha label="Apontar" title="Aparece desenhado, na hora que você escolher">
+        <div className="flex flex-wrap gap-1">{EFEITOS_DE_DESTAQUE.map(botao)}</div>
+      </Linha>
+      <Linha label="Censurar">
+        <div className="flex flex-wrap gap-1">{EFEITOS_DE_CENSURA.map(botao)}</div>
+      </Linha>
       {lista.length === 0 && <p className="text-[11px] leading-snug text-ink-3">Nenhum efeito neste clipe.</p>}
       {lista.map((e) => (
         <UmEfeito
           key={e.id}
           efeito={e}
+          inicioSec={inicioSec}
+          duracaoSec={duracaoSec}
           onChange={(patch) => mudar(e.id, patch)}
           onApagar={() => onChange(lista.filter((x) => x.id !== e.id))}
         />
@@ -63,15 +90,21 @@ export function EfeitosDoClipe({
 
 function UmEfeito({
   efeito: e,
+  inicioSec,
+  duracaoSec,
   onChange,
   onApagar,
 }: {
   efeito: EfeitoDoClipe
+  inicioSec: number
+  duracaoSec: number
   onChange: (patch: Partial<EfeitoDoClipe>) => void
   onApagar: () => void
 }) {
   const ligado = e.ligado !== false
   const area = e.area
+  const destaque = ehDestaque(e.tipo)
+  const ajustando = useAreaAberta((s) => s.efeito === e.id)
   return (
     <div data-efeito={e.tipo} className={['flex flex-col gap-2 rounded-md border border-line p-2', ligado ? '' : 'opacity-50'].join(' ')}>
       <div className="flex items-center gap-1.5">
@@ -108,7 +141,26 @@ function UmEfeito({
           <span className="text-[11px] text-ink-3">{(e.cor ?? '#000000').toUpperCase()}</span>
         </Linha>
       ) : (
-        <Linha label={e.tipo === 'mosaico' ? 'Quadrados' : 'Força'}>
+        <Linha
+          label={
+            e.tipo === 'mosaico'
+              ? 'Quadrados'
+              : e.tipo === 'circulo' || e.tipo === 'sublinhado'
+                ? 'Espessura'
+                : e.tipo === 'holofote'
+                  ? 'Escurecer'
+                  : 'Força'
+          }
+        >
+          {destaque && e.tipo !== 'holofote' && (
+            <SeletorDeCor
+              cor={e.cor ?? '#ffe14d'}
+              onChange={(cor) => onChange({ cor })}
+              titulo="Cor do traço"
+              className="size-6 shrink-0 rounded-full border border-line-strong"
+              style={{ background: e.cor ?? '#ffe14d' }}
+            />
+          )}
           <Deslizante
             valor={e.forca}
             min={0}
@@ -121,7 +173,61 @@ function UmEfeito({
         </Linha>
       )}
 
-      <Linha label="Onde">
+      {destaque && (
+        <>
+          <Linha label="Aparece" title="Quantos segundos depois do começo do clipe">
+            <Deslizante
+              valor={e.em ?? EM_PADRAO}
+              min={0}
+              max={Math.max(duracaoSec, 0.5)}
+              step={0.05}
+              padrao={EM_PADRAO}
+              texto={`${(e.em ?? EM_PADRAO).toFixed(2).replace('.', ',')}s`}
+              onChange={(em) => onChange({ em })}
+            />
+            <Botaozinho
+              onClick={() => onChange({ em: Math.round(Math.min(Math.max(0, useProject.getState().playhead - inicioSec), Math.max(0, duracaoSec - 0.1)) * 100) / 100 })}
+              title="Começa a desenhar onde a agulha está"
+            >
+              Na agulha
+            </Botaozinho>
+          </Linha>
+          <Linha label="Leva" title="Quanto tempo o traço demora para se desenhar">
+            <Deslizante
+              valor={e.dur ?? DUR_PADRAO}
+              min={0.1}
+              max={4}
+              step={0.05}
+              padrao={DUR_PADRAO}
+              texto={`${(e.dur ?? DUR_PADRAO).toFixed(2).replace('.', ',')}s`}
+              onChange={(dur) => onChange({ dur })}
+            />
+          </Linha>
+        </>
+      )}
+      {e.tipo === 'marca-texto' && (
+        <>
+          <Linha label="Linhas" title="Quantas linhas de texto a área cobre: a caneta corre uma de cada vez">
+            <Segmentos
+              opcoes={[1, 2, 3, 4, 5, 6].map((n) => ({ valor: n, rotulo: String(n) }))}
+              ativo={(n) => (e.linhas ?? 1) === n}
+              onChange={(linhas) => onChange({ linhas })}
+            />
+          </Linha>
+          <Linha label="Print" title="Num print de tema escuro a tinta precisa clarear em vez de tingir">
+            <Segmentos
+              opcoes={[
+                { valor: false, rotulo: 'Fundo claro' },
+                { valor: true, rotulo: 'Fundo escuro' },
+              ]}
+              ativo={(v) => (e.escuro ?? false) === v}
+              onChange={(escuro) => onChange({ escuro })}
+            />
+          </Linha>
+        </>
+      )}
+
+      {!destaque && <Linha label="Onde">
         <Segmentos
           opcoes={[
             { valor: 'tudo' as const, rotulo: 'Tela toda' },
@@ -130,10 +236,20 @@ function UmEfeito({
           ativo={(v) => (v === 'area') === (area !== null)}
           onChange={(v) => onChange({ area: v === 'area' ? (area ?? AREA_PADRAO) : null })}
         />
-      </Linha>
+      </Linha>}
 
       {area && (
         <>
+          <Linha label="Área">
+            <Botaozinho
+              active={ajustando}
+              onClick={() => useAreaAberta.setState({ efeito: ajustando ? null : e.id })}
+              title="Mostra a área em cima do vídeo: arraste para mover, puxe os cantos para mudar o tamanho"
+            >
+              <Crosshair size={11} strokeWidth={1.75} />
+              {ajustando ? 'Ajustando no vídeo' : 'Ajustar no vídeo'}
+            </Botaozinho>
+          </Linha>
           <AreaArrastavel area={area} onChange={(a) => onChange({ area: a })} tipo={e.tipo} />
           {(
             [

@@ -59,6 +59,7 @@ export const CAMPOS = [
   'resumoDoManga',
   // A receita da narracao (cortes e efeitos): cortar errado tem Ctrl+Z.
   'edicaoDeAudio',
+  'rosto',
   'subtitlePath',
   /*
    * AS ESCOLHAS DA BIBLIOTECA tambem sao o documento. Fora daqui, marcar cenas

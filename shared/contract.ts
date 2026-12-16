@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { efeitosSchema } from './efeitos'
 import { marcaNoVideoSchema } from './marca-dagua'
 import { graoSchema } from './grao'
+import { motionDoClipeSchema } from './motion'
+import { cartaoSchema } from './cartao'
+import { acabamentoSchema } from './acabamento'
+import { enquadramentoDoRostoSchema, lugarDoRostoSchema, rostoDoProjetoSchema } from './rosto'
 
 /**
  * Schemas do dominio. Fonte unica de verdade: os tipos saem de z.infer, entao
@@ -1048,6 +1052,12 @@ export const sceneSchema = z.object({
    * sabe que o clipe chegou deitado.
    */
   rotation: rotationSchema.default(0),
+  /**
+   * (15/12) ONDE O ROSTO DELE FICA neste bloco: so o anime, so ele, um em cima
+   * do outro, lado a lado, ou a janelinha (shared/rosto.ts). Sem o campo, so o
+   * anime. Nao faz nada em projeto sem gravacao de rosto.
+   */
+  rosto: lugarDoRostoSchema.optional(),
   transitionIn: z.enum(TRANSITIONS),
   /** O ajuste da emenda de ENTRADA (duracao, intensidade, borrao, cor). */
   transicao: ajusteDaTransicaoSchema.optional(),
@@ -1178,6 +1188,8 @@ export const captionBlockSchema = z.object({
       durationInFrames: z.number().int().positive(),
     }),
   ),
+  /** So nas props do video: a altura desta legenda, quando ela desvia do rosto (captionY para as outras). */
+  y: z.number().optional(),
 })
 export type CaptionBlock = z.infer<typeof captionBlockSchema>
 
@@ -1667,9 +1679,19 @@ export const sobreposicaoSchema = z.object({
   path: z.string(),
   fileName: z.string(),
   /** 'ajuste' = camada de ajuste: sem arquivo, so o `cor`. 'texto' (2.21): sem arquivo, so o `texto`. */
-  tipo: z.enum(['video', 'image', 'ajuste', 'texto']),
+  tipo: z.enum(['video', 'image', 'ajuste', 'texto', 'motion']),
   /** O texto de um clipe 'texto'. */
   texto: textoDoClipeSchema.optional(),
+  /** (2.24) A cena de motion de um clipe 'motion' (shared/motion.ts): sem arquivo, como o texto. */
+  motion: motionDoClipeSchema.optional(),
+  /** (2.24) O clipe como um cartao: cantos, sombra, perspectiva e balanco. Ausente = colado, como sempre. */
+  cartao: cartaoSchema.optional(),
+  /** (2.24) Rastro de movimento entre os quadros-chave, 0 a 1. Ausente = sem. */
+  rastro: z.number().min(0).max(1).optional(),
+  /** (2.24) So na camada de ajuste: vinheta, brilho, franja, camera na mao... */
+  acabamento: acabamentoSchema.optional(),
+  /** (2.24) A legenda some enquanto este clipe esta na tela (motion e cartao nascem assim). Ausente = fica. */
+  semLegenda: z.boolean().optional(),
   faixa: z.number().int().nonnegative(),
   at: z.number().nonnegative(),
   /** Duracao do arquivo. Imagem nao tem: vale `usarSec`. */
@@ -1912,8 +1934,33 @@ export const renderPropsSchema = z.object({
       entrada: transicaoResolvidaSchema.nullable().default(null),
       /** So no ULTIMO bloco: a saida do video. */
       saida: transicaoResolvidaSchema.nullable().default(null),
+      /** (15/12) Onde o rosto fica neste bloco: o anime ocupa o resto da tela. */
+      lugar: lugarDoRostoSchema.default('nenhum'),
+      /**
+       * Bloco "so eu": a cena nao e desenhada. 'camada' = quem aparece e a
+       * camada do rosto; 'aqui' = o rosto e desenhado no lugar da cena, porque
+       * ha uma transicao (zoom, luz...) entre ele e o vizinho.
+       */
+      soRosto: z.enum(['camada', 'aqui']).nullable().default(null),
+      /** Quadros a mais no fim: a cena que ainda esta saindo da tela quando o rosto cresce. */
+      cauda: z.number().int().nonnegative().default(0),
     }),
   ),
+  /** (15/12) O video do rosto e os lugares dele, ja em quadros. Ausente = video sem rosto. */
+  rosto: rostoDoProjetoSchema
+    .pick({ divisao: true, janela: true, troca: true, zoomNosCortes: true, linha: true, corDaLinha: true, espelhar: true, largura: true, altura: true })
+    .extend({
+      url: z.string(),
+      enquadramento: z.object({ cheio: enquadramentoDoRostoSchema, dividido: enquadramentoDoRostoSchema, janela: enquadramentoDoRostoSchema }),
+      trechos: z.array(z.object({ de: z.number().int(), ate: z.number().int(), lugar: lugarDoRostoSchema })),
+      /** Quando a camada do rosto existe, [de, ate). */
+      presenca: z.array(z.object({ de: z.number().int(), ate: z.number().int() })),
+      /** As emendas da decupagem que viram mudanca de plano, em quadros. */
+      cortes: z.array(z.number().int()),
+      total: z.number().int(),
+    })
+    .nullable()
+    .optional(),
   /** Vazio quando as legendas estao desligadas ou nao ha transcricao. */
   captions: z.array(captionBlockSchema).default([]),
   /** Cor do marcador de palavra. Com default para props antigas continuarem validas. */
@@ -1968,11 +2015,18 @@ export const renderPropsSchema = z.object({
     .array(
       z.object({
         url: z.string(),
-        tipo: z.enum(['video', 'image', 'ajuste', 'texto']),
+        tipo: z.enum(['video', 'image', 'ajuste', 'texto', 'motion']),
         /** O id do clipe (o preview acha a caixa do texto por ele). */
         id: z.string().default(''),
         /** (2.21) O texto e a fonte dele ja resolvida (null = a Komika que vem no app). */
         texto: textoDoClipeSchema.nullable().default(null),
+        motion: motionDoClipeSchema.nullable().default(null),
+        /** (15/12) A hora de cada palavra do motion "na fala" (falaDoMotion), ja resolvida. */
+        fala: z.object({ titulo: z.array(z.number()).nullable(), itens: z.array(z.number()).nullable() }).nullable().default(null),
+        cartao: cartaoSchema.nullable().default(null),
+        rastro: z.number().min(0).max(1).default(0),
+        acabamento: acabamentoSchema.optional(),
+        semLegenda: z.boolean().optional(),
         fonteDoTexto: z.object({ family: z.string(), url: z.string() }).nullable().default(null),
         /** A fonte nao tem negrito proprio: o navegador engrossa. */
         negritoSintetico: z.boolean().default(false),

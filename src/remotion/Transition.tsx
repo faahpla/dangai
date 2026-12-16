@@ -419,6 +419,7 @@ export function Transicionada({
   saida,
   duracao,
   semEspelho = false,
+  area = null,
   children,
 }: {
   entrada: Ponta | null
@@ -430,10 +431,14 @@ export function Transicionada({
    * volta e a cena de baixo, que e o certo.
    */
   semEspelho?: boolean
+  /** (15/12) Que fracao da tela isto ocupa, quando o rosto divide com a cena. null = toda. */
+  area?: { w: number; h: number } | null
   children: React.ReactNode
 }) {
   const frame = useCurrentFrame()
-  const { width, height } = useVideoConfig()
+  const tela = useVideoConfig()
+  const width = Math.round(tela.width * (area?.w ?? 1))
+  const height = Math.round(tela.height * (area?.h ?? 1))
   const id = `trans-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
 
   let ponta: Ponta | null = null

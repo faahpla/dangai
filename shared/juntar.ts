@@ -76,6 +76,8 @@ export function juntarComOProximo(
     end: b.end,
     sentence: a.sentence,
     partes: [...pedacosDe(a), ...pedacosDe(b)],
+    // O jeito do rosto: o de quem ja tinha escolhido.
+    ...((a.rosto ?? b.rosto) ? { rosto: a.rosto ?? b.rosto } : {}),
   }
   const blocos = [...m.blocos.slice(0, i), junto, ...m.blocos.slice(i + 2)]
 
@@ -110,7 +112,7 @@ export function separarTrecho(m: MarcacoesDosTrechos, i: number): MarcacoesDosTr
   const alvo = m.blocos[i]
   if (!alvo?.partes || alvo.partes.length < 2) return null
 
-  const novos: ScriptBlock[] = alvo.partes.map((p) => ({ ...p }))
+  const novos: ScriptBlock[] = alvo.partes.map((p) => ({ ...p, ...(alvo.rosto ? { rosto: alvo.rosto } : {}) }))
   const n = novos.length
   const blocos = [...m.blocos.slice(0, i), ...novos, ...m.blocos.slice(i + 1)]
 

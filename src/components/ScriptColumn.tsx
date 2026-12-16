@@ -16,6 +16,8 @@ import {
 } from 'lucide-react'
 import { useBrollDosTrechos, useItensDoBroll } from '@/hooks/useBroll'
 import { useProject } from '@/store/project'
+import { DesenhoDoLugar, EscolhaDoLugar } from './LugaresDoRosto'
+import { NOMES_DOS_LUGARES } from '@shared/rosto'
 import { rotuloDoItem } from '@shared/broll'
 import type { LibraryClip } from '@shared/channels'
 import type { Word } from '@shared/contract'
@@ -71,6 +73,10 @@ export function ScriptColumn() {
   const juntar = useProject((s) => s.juntarTrechos)
   const separar = useProject((s) => s.separarTrecho)
   const definirBroll = useProject((s) => s.definirBroll)
+  /** (15/12) Ele gravou o rosto: frase sem cena nao e buraco, e ele na tela. */
+  const comRosto = useProject((s) => s.rosto !== null)
+  const deitado = useProject((s) => s.formato) === 'long'
+  const definirRosto = useProject((s) => s.definirRostoDaFrase)
   const nomeDoBroll = useProject((s) => s.broll?.nome ?? null)
   // Antes das saidas antecipadas la embaixo: hook depois delas derruba o React.
   const itensDoBroll = useItensDoBroll()
@@ -185,7 +191,10 @@ export function ScriptColumn() {
         <span className="tnum text-[11px] text-ink-3">
           {blocos.length} trechos
           {marcadas > 0 && ` · ${marcadas} cenas`}
-          {vazios > 0 && (
+          {vazios > 0 && comRosto && (
+            <span title="Trecho sem cena: aparece você na tela inteira."> · {vazios} só com você</span>
+          )}
+          {vazios > 0 && !comRosto && (
             <span
               className="text-accent"
               title={`${vazios} ${vazios === 1 ? 'trecho ainda sem cena. O tempo dele vai para o trecho anterior.' : 'trechos ainda sem cena. O tempo deles vai para o trecho anterior.'} Tab pula para o próximo.`}
@@ -329,7 +338,19 @@ export function ScriptColumn() {
                   silencio. Um ponto basta: a lista tem 39 linhas e um aviso
                   por linha viraria ruido.
                 */}
-                {cenas.length === 0 && !aberto && (
+                {comRosto && (
+                  <span
+                    className="text-ink-3"
+                    title={
+                      cenas.length === 0
+                        ? 'Sem cena: você na tela inteira.'
+                        : `${NOMES_DOS_LUGARES[bloco.rosto ?? 'nenhum'].nome}: ${NOMES_DOS_LUGARES[bloco.rosto ?? 'nenhum'].dica}`
+                    }
+                  >
+                    <DesenhoDoLugar lugar={cenas.length === 0 ? 'cheio' : (bloco.rosto ?? 'nenhum')} deitado={deitado} className="h-4 w-auto" />
+                  </span>
+                )}
+                {cenas.length === 0 && !aberto && !comRosto && (
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-3/50"
                     title="Sem cena. O tempo deste trecho vai para o anterior."
@@ -406,6 +427,44 @@ export function ScriptColumn() {
                   unidas={unioes[i] ?? []}
                   onDividir={(posicao) => toggleBlockSplit(i, posicao)}
                 />
+              )}
+
+              {/*
+                ONDE ELE APARECE nesta frase. Sem cena marcada so ha um jeito
+                (ele na tela inteira), e a escolha fica guardada para quando a
+                cena chegar.
+              */}
+              {aberto && comRosto && (
+                <div className="mt-2 flex flex-col gap-1.5" data-rosto-da-frase>
+                  <EscolhaDoLugar
+                    compacta
+                    valor={bloco.rosto ?? (cenas.length === 0 ? 'cheio' : 'nenhum')}
+                    onEscolher={(l) => definirRosto([i], l)}
+                  />
+                  <span className="flex items-center gap-2 text-[11px] text-ink-3">
+                    {cenas.length === 0
+                      ? bloco.rosto && bloco.rosto !== 'cheio'
+                        ? 'Marque uma cena do anime para valer. Sem cena, aparece só você.'
+                        : 'Sem cena: aparece você na tela inteira.'
+                      : NOMES_DOS_LUGARES[bloco.rosto ?? 'nenhum'].dica}
+                  </span>
+                  {cenas.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        definirRosto(
+                          blocos.flatMap((_, k) => ((porBloco[k] ?? []).length > 0 ? [k] : [])),
+                          bloco.rosto ?? 'nenhum',
+                        )
+                      }}
+                      className="self-start text-[11px] text-ink-3 underline-offset-2 hover:text-ink hover:underline"
+                      title="Todas as frases que já têm cena ficam com este jeito (Ctrl+Z desfaz)"
+                    >
+                      Usar em todas as frases com cena
+                    </button>
+                  )}
+                </div>
               )}
 
               {/*

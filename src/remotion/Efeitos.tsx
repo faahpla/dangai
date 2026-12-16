@@ -1,12 +1,15 @@
 import { useId } from 'react'
-import { AbsoluteFill, useVideoConfig } from 'remotion'
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
+import { VIDEO_FPS } from '@shared/contract'
 import {
   areaNoQuadro,
   desvioDoDesfoque,
+  ehDestaque,
   efeitosAtivos,
   ladoDoMosaico,
   type EfeitoDoClipe,
 } from '@shared/efeitos'
+import { Destaques } from './Destaques'
 
 /**
  * OS EFEITOS DE UM CLIPE (desfoque, mosaico, tarja), por um filtro SVG -- o
@@ -28,23 +31,35 @@ export function ComEfeitos({
   efeitos,
   opaco,
   ligado = true,
+  desde = 0,
   children,
 }: {
   efeitos: readonly EfeitoDoClipe[] | undefined
   opaco: boolean
   /** A camada de ajuste so filtra dentro do trecho dela. */
   ligado?: boolean
+  /** Em que quadro o clipe comeca (a camada de ajuste conta o tempo do video inteiro). */
+  desde?: number
   children: React.ReactNode
 }) {
   const id = `efeitos-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const { width: W, height: H } = useVideoConfig()
-  const ativos = ligado ? efeitosAtivos(efeitos) : []
+  const todos = ligado ? efeitosAtivos(efeitos) : []
+  // Os destaques (2.24) sao desenhados por cima, e nao pelo filtro.
+  const ativos = todos.filter((e) => !ehDestaque(e.tipo))
   return (
     <AbsoluteFill>
       {ativos.length > 0 && <FiltroDosEfeitos id={id} efeitos={ativos} W={W} H={H} opaco={opaco} />}
       <AbsoluteFill style={{ filter: ativos.length > 0 ? `url(#${id})` : undefined }}>{children}</AbsoluteFill>
+      {ativos.length < todos.length && <DestaquesNoTempo efeitos={todos} desde={desde} />}
     </AbsoluteFill>
   )
+}
+
+/** So quem tem destaque olha o relogio: os outros clipes nao redesenham por causa disto. */
+function DestaquesNoTempo({ efeitos, desde }: { efeitos: readonly EfeitoDoClipe[]; desde: number }) {
+  const frame = useCurrentFrame()
+  return <Destaques efeitos={efeitos} segundos={(frame - desde) / VIDEO_FPS} />
 }
 
 function FiltroDosEfeitos({

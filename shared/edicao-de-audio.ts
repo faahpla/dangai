@@ -102,11 +102,28 @@ export function posicionar(
  * em que eu preciso regravar uma parte especifica, porque so identifiquei o
  * problema na hora da edicao." Entra na mesma linha, no lugar do pedaco ruim.
  */
+/**
+ * (15/12) O VIDEO DE UMA GRAVACAO, quando ele grava o rosto junto: o proprio
+ * arquivo do som, ou um filmado ao mesmo tempo por outro aparelho (o celular
+ * filma, o microfone grava). Os cortes valem para os dois -- ver shared/rosto.ts.
+ */
+export const videoDaGravacaoSchema = z.object({
+  caminho: z.string(),
+  /** Quanto o video comecou antes do som: instante no video = instante no som + isto. */
+  desloc: z.number().default(0),
+  largura: z.number().positive(),
+  altura: z.number().positive(),
+  duracao: z.number().nonnegative(),
+})
+export type VideoDaGravacao = z.infer<typeof videoDaGravacaoSchema>
+
 export const correcaoSchema = z.object({
   id: z.string(),
   caminho: z.string(),
   nome: z.string(),
   duracao: z.number().nonnegative(),
+  /** A correcao filmada: o rosto dela entra junto. Sem: so o som. */
+  video: videoDaGravacaoSchema.nullable().optional(),
 })
 export type Correcao = z.infer<typeof correcaoSchema>
 
@@ -200,6 +217,8 @@ const edicaoLidaSchema = z.object({
   /** A gravacao crua, como ele soltou. Nunca e alterada. */
   bruto: z.string(),
   duracaoBruta: z.number().nonnegative(),
+  /** O rosto dele falando esta gravacao. Sem: so audio, como sempre. */
+  video: videoDaGravacaoSchema.nullable().optional(),
   /** As regravacoes importadas. Projeto de antes delas abre sem nenhuma. */
   correcoes: z.array(correcaoSchema).default([]),
   trechos: z.array(trechoDaGravacaoSchema),
@@ -246,10 +265,11 @@ export function fatorDaVelocidade(cadeia: Pick<CadeiaDeAudio, 'velocidade'>): nu
 /** Menor pedaco que um corte deixa: menos que isto e um clique, nao um som. */
 export const MENOR_TRECHO_SEC = 0.02
 
-export function novaEdicao(bruto: string, duracaoBruta: number, cadeia: CadeiaDeAudio = CADEIA_PADRAO): EdicaoDeAudio {
+export function novaEdicao(bruto: string, duracaoBruta: number, cadeia: CadeiaDeAudio = CADEIA_PADRAO, video: VideoDaGravacao | null = null): EdicaoDeAudio {
   return {
     bruto,
     duracaoBruta,
+    ...(video ? { video } : {}),
     correcoes: [],
     trechos: [{ de: 0, ate: duracaoBruta, ganhoDb: 0, fonte: FONTE_PRINCIPAL, em: 0, faixa: 0, id: novoId() }],
     cadeia,

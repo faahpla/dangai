@@ -15,6 +15,7 @@ import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { avisar } from '../aviso'
 import { fecharPassoAgora } from '../undo'
 import { ondaDoTrecho } from './apoio'
+import { assarRosto } from './rosto'
 import { cortarBlocoEm } from './cortes'
 import { projetoNosTemposNovos } from './escolha-de-cenas'
 
@@ -79,6 +80,24 @@ export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => 
     }
     // O som do meme (video sem audio: so a imagem).
     const som = imagem ? null : await window.dangai.analyzeAudio(meme)
+
+    /*
+     * O rosto dele tambem espera o meme: o video e cortado de novo com a pausa.
+     * A edicao de audio e quem sabe os cortes; narracao que nao e a dela nao tem
+     * como, e ai a pausa nao entra (a boca ficaria atrasada ate o fim).
+     */
+    const daEdicao = inicio.edicaoDeAudio?.saida && mesmoCaminho(inicio.edicaoDeAudio.saida, inicio.audio.path) ? inicio.edicaoDeAudio : null
+    let rosto = inicio.rosto
+    if (rosto) {
+      const doRosto = daEdicao
+        ? await assarRosto(get, edicaoComPausa(daEdicao, em, duracao, nova.value), analise.value.durationSec)
+        : { rosto: null, erro: 'a narração não é a da etapa de Áudio' }
+      if (!doRosto.rosto) {
+        set({ busy: null, error: `A pausa não entrou: não deu para cortar o vídeo do seu rosto (${doRosto.erro ?? 'sem vídeo'}).` })
+        return
+      }
+      rosto = doRosto.rosto
+    }
 
     // Daqui em diante, um passo so de Ctrl+Z: tudo num set.
     fecharPassoAgora()
@@ -187,6 +206,7 @@ export const fatiaDaPausa = (set: SetProjeto, get: GetProjeto): FatiaDaPausa => 
       ...levado,
       audio: analise.value,
       edicaoDeAudio: edicao,
+      rosto,
       sobreposicoes: [...sobreposicoes, clipe],
       trilhas: somDoMeme ? [...trilhas, somDoMeme] : trilhas,
       planEdited: true,

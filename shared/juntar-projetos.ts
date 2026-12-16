@@ -293,6 +293,8 @@ export function juntarProjetos(
     broll: null,
     resumoDoManga: null,
     edicaoDeAudio: null,
+    // O rosto e um video so, cortado para a narracao de UM dos dois (ver projetosComRosto).
+    rosto: null,
     subtitle: null,
     plan: scenes.length > 0 ? { scenes } : null,
     planEdited: true,

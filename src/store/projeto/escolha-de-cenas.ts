@@ -1,3 +1,4 @@
+import type { LugarDoRosto } from '@shared/rosto'
 import { VIDEO_FPS, tocaDaSobreposicao, tocaMaximaDaSobreposicao, type ImageAsset, type Scene, type Transcript } from '@shared/contract'
 import { juntarComOProximo, separarTrecho as separarPedacos, tirarDaFita } from '@shared/juntar'
 import { buildCaptions, imagemDaMetade } from '@shared/plan'
@@ -677,9 +678,11 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
   },
 
   applyBlockClips: async () => {
-    const { scriptBlocks, blockClips, blockWeights, blockSplits, blockCuts, transcript, audio } =
+    const { scriptBlocks, blockClips, blockWeights, blockSplits, blockCuts, transcript, audio, rosto } =
       get()
     if (!scriptBlocks || !audio) return
+    /** O lugar do rosto em cada bloco que vai nascer (undefined = o que o bloco ja tinha). */
+    const lugares: (LugarDoRosto | undefined)[] = []
 
     /*
      * Cada frase se divide igualmente entre as cenas que ELE marcou nela.
@@ -695,7 +698,12 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
     const pares: number[][] = []
     const spans: { start: number; end: number }[] = []
     for (const [i, frase] of scriptBlocks.entries()) {
-      const cenas = blockClips[i] ?? []
+      /*
+       * COM O ROSTO GRAVADO, frase sem cena e ELE na tela inteira -- a "cena" e a
+       * capa do video dele. Antes (e sem rosto) ela sumia na cena anterior.
+       */
+      const soEle = rosto !== null && (blockClips[i] ?? []).length === 0
+      const cenas = soEle ? [rosto.capa] : (blockClips[i] ?? [])
       if (cenas.length === 0) continue
 
       /*
@@ -719,6 +727,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
           }),
         )
         spans.push(doTrecho[k]!)
+        lugares.push(soEle ? undefined : frase.rosto)
       }
     }
 
@@ -816,10 +825,11 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
       planoVelho,
       imagensVelhas,
     )
+    const scenes = plan.scenes.map((c, i) => (lugares[i] ? { ...c, rosto: lugares[i] } : c))
 
     set({
       images: imagens,
-      plan,
+      plan: { ...plan, scenes },
       planOrigin: 'auto',
       // O plano saiu das frases dele; reanalisar o trocaria por distribuicao.
       planEdited: true,

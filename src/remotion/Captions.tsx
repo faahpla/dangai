@@ -119,7 +119,7 @@ export function Captions({
           <Block
             block={block}
             color={color}
-            y={y}
+            y={block.y ?? y}
             stack={stack}
             sintese={sintese}
             animation={animation}

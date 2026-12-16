@@ -26,7 +26,7 @@ export function AbasDoPainel({ ativa }: { ativa: AbaDoPainel }) {
     if (c?.tipo !== 'video') return null
     const o = s.sobreposicoes.find((x) => x.id === c.id)
     if (!o) return null
-    const nome = o.tipo === 'texto' ? 'Texto' : o.tipo === 'ajuste' ? 'Ajuste' : 'Clipe'
+    const nome = o.tipo === 'texto' ? 'Texto' : o.tipo === 'motion' ? 'Motion' : o.tipo === 'ajuste' ? 'Ajuste' : 'Clipe'
     return `${nome} · V${o.faixa + 1}`
   })
   const temLegendas = useProject((s) => s.captions.length > 0)

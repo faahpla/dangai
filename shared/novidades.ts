@@ -20,6 +20,22 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.24.0',
+    itens: [
+      'O seu rosto no vídeo: na tela inicial, “Começar com o meu rosto” (ou solte na etapa de Áudio o vídeo em que você fala). Você corta a fala e a imagem corta junto, com a mesma velocidade e os mesmos efeitos na voz. Microfone separado da câmera também serve: o app acerta os dois pela voz.',
+      'Você e o anime na mesma tela: nas Cenas, cada frase tem o seu jeito — só você, só o anime, você em cima, embaixo, à esquerda, à direita ou numa janelinha. Frase sem cena mostra você na tela inteira. No editor, dá para mudar bloco por bloco e arrastar na prévia para enquadrar você ou o anime.',
+      'Ao lado do rosto: os cortes da fala ganham uma leve aproximação para disfarçar o pulo, a legenda sai de cima de você, e o motion novo já nasce num lugar que não tampa o seu rosto.',
+      'Motion com estilos: Limpo, Mangá, Recorte, Impresso, Revista, Anotado e Dossiê, cada um com a sua letra, a sua entrada e o seu desenho. Em “Variar”, cada motion sai diferente dos últimos. Dá para misturar tudo no painel.',
+      'Motion junto com a voz: “Escrever o que eu falo aqui” põe a sua fala no motion, e cada palavra aparece na hora em que você diz. A cor de destaque pode sair da cena que está atrás.',
+      'Cenas de motion: botão “Motion” na linha do tempo (ou Shift+T). São nove, já animadas: ficha do personagem, título, número que roda, citação, versus, lugar e data, posição da lista, lista e capítulo. Passe o mouse para ver cada uma, clique e digite. As cores, a letra e o ritmo que você escolher viram os do próximo.',
+      'Print como cartão: escolha um print na V1/V2 e clique em “Transformar em cartão”. Ele ganha cantos redondos, sombra, perspectiva e um balanço lento, com o vídeo desfocado atrás.',
+      'Apontar, nos Efeitos: marca-texto que corre linha por linha, círculo, sublinhado e holofote, na hora que você marcar. “Ajustar no vídeo” mostra a área em cima da prévia: arraste e puxe os cantos. Serve também para o desfoque, o mosaico e a tarja.',
+      'Climas de cinema: Cinema, Memória, Tensão, Sonho e Impacto, no vídeo todo ou só numa cena. É uma camada de ajuste com vinheta, glow, franja, câmera na mão, luz e barras, cada um com o seu controle.',
+      'A legenda sai enquanto um motion ou um cartão está na tela e volta depois. Dá para desligar no painel do clipe.',
+      'Rastro de movimento: num clipe animado com quadros-chave, o que anda rápido borra na direção em que anda.',
+    ],
+  },
+  {
     versao: '2.23.0',
     itens: [
       'Tela inicial: o corte de cenas ganhou um cartão próprio, “Corte de Cenas” — episódios, filmes e séries, baixar B-roll por link e o Acervo. Soltar os vídeos em cima dele já põe na fila para cortar. O Mangá virou uma linha discreta embaixo dos cartões.',

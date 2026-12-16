@@ -18,10 +18,16 @@ import { ClipeDeVideo } from './ClipeDeVideo'
 import { CamadaDeAjuste } from './Ajuste'
 import { ComEfeitos } from './Efeitos'
 import { Captions } from './Captions'
+import { legendaNaTela } from '@shared/motion'
 import { Cards } from './Card'
 import { Transicionada, type Ponta } from './Transition'
 import { TextoNoVideo } from './Texto'
+import { FundoDoMotion, MotionNoVideo } from './Motion'
+import { AtrasDoCartao, EmCartao } from './Cartao'
+import { Rastro } from './Rastro'
 import { GraoDeFilme } from './Grao'
+import { AreaDoAnime, CamadaDoRosto, RostoNaCena } from './Rosto'
+import { ehDividido } from '@shared/rosto'
 
 /**
  * A composicao inteira, no formato do projeto: 1080x1920 no vertical,
@@ -83,6 +89,7 @@ export function Video({
   captionShadow,
   captionStroke,
   captionScale,
+  rosto,
 }: RenderProps) {
   // Gancho e legenda usam a mesma fonte, entao qualquer um dos dois obriga a
   // esperar por ela -- senao o card sai no fallback e so aparece no MP4.
@@ -147,7 +154,10 @@ export function Video({
       <CamaDoPreview scenes={scenes} />
 
       {scenes.map((scene, index) => {
-        if (!perto(inicios[index]!, scene.durationInFrames)) return null
+        const dura = scene.durationInFrames + (scene.cauda ?? 0)
+        if (!perto(inicios[index]!, dura)) return null
+        // (15/12) "So eu", sem transicao: quem aparece e a camada do rosto, la embaixo.
+        if (rosto && scene.soRosto === 'camada') return null
         const proxima = scenes[index + 1]
         const entrada = pontaDe(scene, index === 0)
         const saida = proxima ? pontaDe(proxima, false) : scene.saida ? { ...scene.saida, borda: true } : null
@@ -178,19 +188,27 @@ export function Video({
             */}
             <Sequence
               from={inicios[index]!}
-              durationInFrames={scene.durationInFrames}
+              durationInFrames={dura}
               {...(premount > 0 ? { premountFor: premount } : {})}
             >
-              <Transicionada entrada={entrada} saida={saida} duracao={scene.durationInFrames}>
-                {/* Desfoque, mosaico e tarja do bloco, no quadro que sai (shared/efeitos.ts). */}
-                <ComEfeitos efeitos={scene.efeitos} opaco>
-                  <Scene {...scene} />
-                </ComEfeitos>
-              </Transicionada>
+              <NaArea rosto={rosto ?? null} scene={scene} from={inicios[index]!}>
+                <Transicionada entrada={entrada} saida={saida} duracao={scene.durationInFrames} area={areaDaTransicao(scene, rosto ?? null)}>
+                  {rosto && scene.soRosto === 'aqui' ? (
+                    <RostoNaCena rosto={rosto} from={inicios[index]!} duracao={scene.durationInFrames} />
+                  ) : (
+                    // Desfoque, mosaico e tarja do bloco, no quadro que sai (shared/efeitos.ts).
+                    <ComEfeitos efeitos={scene.efeitos} opaco>
+                      <Scene {...scene} parteDaTela={areaDaTransicao(scene, rosto ?? null)} />
+                    </ComEfeitos>
+                  )}
+                </Transicionada>
+              </NaArea>
             </Sequence>
           </Fragment>
         )
       })}
+      {/* O rosto por cima das cenas e por baixo dos textos, dos climas e da legenda. */}
+      {rosto && <CamadaDoRosto rosto={rosto} />}
         </>
       </Pilha>
 
@@ -201,6 +219,8 @@ export function Video({
       {grao && grao.intensidade > 0 && <GraoDeFilme grao={grao} />}
 
       {fontsReady && captions.length > 0 && (
+        // Sai de cena enquanto um motion ou um cartao esta no ar (2.24).
+        <AbsoluteFill style={{ opacity: legendaNaTela(frame, sobreposicoes) }}>
         <Captions
           blocks={captions}
           color={captionColor}
@@ -216,6 +236,7 @@ export function Video({
           stroke={captionStroke}
           scale={captionScale}
         />
+        </AbsoluteFill>
       )}
       {fontsReady && cards.length > 0 && <Cards cards={cards} />}
       {/*
@@ -231,6 +252,24 @@ export function Video({
     </AbsoluteFill>
   )
 }
+
+/** A cena na parte da tela que e dela. Sem rosto no projeto, a tela toda, como sempre. */
+function NaArea({ rosto, scene, from, children }: { rosto: NonNullable<RenderProps['rosto']> | null; scene: RenderProps['scenes'][number]; from: number; children: React.ReactNode }) {
+  if (!rosto || scene.soRosto === 'aqui') return <>{children}</>
+  return (
+    <AreaDoAnime rosto={rosto} from={from} lugar={scene.lugar}>
+      {children}
+    </AreaDoAnime>
+  )
+}
+
+/** Que fracao da tela a cena ocupa quando o rosto divide com ela: o borrao da transicao e a camera contam por ai. */
+function areaDaTransicao(scene: RenderProps['scenes'][number], rosto: NonNullable<RenderProps['rosto']> | null): { w: number; h: number } {
+  if (!rosto || !ehDividido(scene.lugar)) return TELA_TODA
+  const p = 1 - rosto.divisao
+  return scene.lugar === 'cima' || scene.lugar === 'baixo' ? { w: 1, h: p } : { w: p, h: 1 }
+}
+const TELA_TODA = { w: 1, h: 1 }
 
 /**
  * A transicao de ENTRADA de uma cena, pronta para desenhar. Props sem o campo
@@ -331,12 +370,20 @@ function Pilha({ itens, children }: { itens: RenderProps['sobreposicoes']; child
           curvaDasChaves={o.curvaDasChaves}
           pontosDasChaves={o.pontosDasChaves}
           efeitos={o.efeitos}
+          acabamento={o.acabamento}
+          rastro={o.rastro}
         >
           {pilha}
         </CamadaDeAjuste>
       ) : (
         <Fragment key={`camada-${i}`}>
-          {pilha}
+          {o.cartao ? (
+            <AtrasDoCartao cartao={o.cartao} from={o.from} duracao={o.durationInFrames}>
+              {pilha}
+            </AtrasDoCartao>
+          ) : (
+            pilha
+          )}
           <Sequence from={o.from} durationInFrames={o.durationInFrames} layout="none">
             {/* O clipe entra e sai com a transicao dele, por cima do que houver embaixo. */}
             <Transicionada
@@ -378,40 +425,59 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
    */
   const { width: W, height: H } = useVideoConfig()
   const quadro = W / H
-  const cobrir = o.preencher ? (o.aspecto > quadro ? o.aspecto / quadro : quadro / o.aspecto) : 1
+  const cobrir = o.preencher && !o.cartao ? (o.aspecto > quadro ? o.aspecto / quadro : quadro / o.aspecto) : 1
   const cobre = { width: '100%', height: '100%', objectFit: 'contain' as const }
   const fade = rampaDoFade(frame, o.durationInFrames, o.fadeInFrames, o.fadeOutFrames)
   // Fixo, ou animado pelos quadros-chave (o tempo da chave e desde o inicio do clipe).
-  const v = transformNoTempo(o, o.chaves, frame / VIDEO_FPS, o.curvaDasChaves, o.pontosDasChaves)
+  const noTempo = (q: number) => transformNoTempo(o, o.chaves, q / VIDEO_FPS, o.curvaDasChaves, o.pontosDasChaves)
+  const v = noTempo(frame)
+  // (2.24) O rastro: quanto o clipe anda neste quadro, pela animacao das chaves.
+  const anda = o.rastro > 0 && o.chaves !== null && o.chaves.length > 1
+  const antes = anda ? noTempo(frame - 0.5) : v
+  const depois = anda ? noTempo(frame + 0.5) : v
   return (
-    <AbsoluteFill
-      style={{
-        transform: `translate(${v.x}%, ${v.y}%) rotate(${v.rotacao}deg) scale(${v.escala})${o.espelhar ? ' scaleX(-1)' : ''}`,
-        transformOrigin: o.pivo ? `${o.pivo.x * 100}% ${o.pivo.y * 100}%` : 'center center',
-        opacity: o.opacidade * fade,
-      }}
-    >
-      {/* Os efeitos andam com o clipe: a area e do quadro dele, antes de mover e escalar. */}
-      <ComEfeitos efeitos={o.efeitos} opaco={false}>
-      <AbsoluteFill
-        style={{ transform: `translate(${m.x}%, ${m.y}%) scale(${m.scale * cobrir})`, transformOrigin: 'center center' }}
-      >
-        {o.tipo === 'texto' && o.texto ? (
-          <TextoNoVideo id={o.id} texto={o.texto} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
-        ) : o.tipo === 'video' ? (
-          <ClipeDeVideo
-            src={o.url}
-            transparent
-            esperarNoPlayer={false}
-            trimBefore={o.inicioFrames > 0 ? o.inicioFrames : undefined}
-            velocidade={o.velocidade ?? 1}
-            style={cobre}
-          />
-        ) : (
-          <Img src={o.url} style={cobre} />
-        )}
-      </AbsoluteFill>
-      </ComEfeitos>
-    </AbsoluteFill>
+    <>
+      {/* (2.24) O que fica atras do motion: do tamanho do quadro, parado. */}
+      {o.tipo === 'motion' && o.motion && (
+        <AbsoluteFill style={{ opacity: o.opacidade * fade }}>
+          <FundoDoMotion motion={o.motion} duracao={o.durationInFrames} x={v.x} y={v.y} />
+        </AbsoluteFill>
+      )}
+      <Rastro vx={((depois.x - antes.x) / 100) * W * o.rastro} vy={((depois.y - antes.y) / 100) * H * o.rastro}>
+        <AbsoluteFill
+          style={{
+            transform: `translate(${v.x}%, ${v.y}%) rotate(${v.rotacao}deg) scale(${v.escala})${o.espelhar ? ' scaleX(-1)' : ''}`,
+            transformOrigin: o.pivo ? `${o.pivo.x * 100}% ${o.pivo.y * 100}%` : 'center center',
+            opacity: o.opacidade * fade,
+          }}
+        >
+          <EmCartao cartao={o.cartao} duracao={o.durationInFrames} aspecto={o.aspecto}>
+            {/* Os efeitos andam com o clipe: a area e do quadro dele, antes de mover e escalar. */}
+            <ComEfeitos efeitos={o.efeitos} opaco={false}>
+              <AbsoluteFill
+                style={{ transform: `translate(${m.x}%, ${m.y}%) scale(${m.scale * cobrir})`, transformOrigin: 'center center' }}
+              >
+                {o.tipo === 'motion' && o.motion ? (
+                  <MotionNoVideo id={o.id} motion={o.motion} fala={o.fala} duracao={o.durationInFrames} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
+                ) : o.tipo === 'texto' && o.texto ? (
+                  <TextoNoVideo id={o.id} texto={o.texto} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
+                ) : o.tipo === 'video' ? (
+                  <ClipeDeVideo
+                    src={o.url}
+                    transparent
+                    esperarNoPlayer={false}
+                    trimBefore={o.inicioFrames > 0 ? o.inicioFrames : undefined}
+                    velocidade={o.velocidade ?? 1}
+                    style={cobre}
+                  />
+                ) : (
+                  <Img src={o.url} style={cobre} />
+                )}
+              </AbsoluteFill>
+            </ComEfeitos>
+          </EmCartao>
+        </AbsoluteFill>
+      </Rastro>
+    </>
   )
 }

@@ -31,6 +31,7 @@ export const ACOES = [
   { id: 'ima', nome: 'Ligar / desligar o ímã', grupo: 'Edição', padrao: ['N'] },
   { id: 'caberTudo', nome: 'Caber tudo na linha do tempo (largura e faixas)', grupo: 'Reprodução', padrao: ['Shift+Z'] },
   { id: 'texto', nome: 'Texto novo na agulha', grupo: 'Edição', padrao: ['T'] },
+  { id: 'motion', nome: 'Motion e climas (a galeria)', grupo: 'Edição', padrao: ['Shift+T'] },
   { id: 'marcador', nome: 'Marcador na agulha (de novo tira)', grupo: 'Edição', padrao: ['M'] },
   { id: 'ferramentaSelecao', nome: 'Ferramenta de seleção (laco nas faixas)', grupo: 'Edição', padrao: ['V'] },
   { id: 'copiar', nome: 'Copiar o clipe escolhido (faixa)', grupo: 'Edição', padrao: ['Ctrl+C'] },

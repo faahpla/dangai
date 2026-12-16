@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { caixaDoAnime, ehDividido } from '@shared/rosto'
 import { proporcaoDoQuadro } from './Framing'
+import { useLugarDoBloco } from './RostoEdit'
 import { useProject } from '@/store/project'
 import { travaDeEixo } from './eixo'
 
@@ -29,6 +31,9 @@ export function BlocoNoPreview({ quadroRef }: { quadroRef: React.RefObject<HTMLD
     (s) => scene !== undefined && s.playhead >= scene.start - 1e-3 && s.playhead < scene.end,
   )
   const formato = useProject((s) => s.formato)
+  const lugar = useLugarDoBloco(index)
+  const divisao = useProject((s) => s.rosto?.divisao ?? 0.5)
+  const parte = caixaDoAnime(lugar !== null && ehDividido(lugar) ? lugar : 'nenhum', 'nenhum', { divisao })
   const ancora = useRef<HTMLDivElement | null>(null)
   const [arrastando, setArrastando] = useState(false)
 
@@ -60,7 +65,8 @@ export function BlocoNoPreview({ quadroRef }: { quadroRef: React.RefObject<HTMLD
   const deitado = rotacao === 90 || rotacao === 270
   // A camera livre manda no quadro: o enquadramento nao muda nada no video.
   const cameraManda = scene.camera != null && !deitado
-  const alvo = proporcaoDoQuadro(formato)
+  // Dividindo a tela com o rosto dele, a cena so ocupa um pedaco (o resto e do RostoNoPreview).
+  const alvo = proporcaoDoQuadro(formato) * (parte.w / parte.h)
   const ratio = image.width / image.height
   const cropWidth = ratio > alvo ? alvo / ratio : 1
   const cropHeight = ratio > alvo ? 1 : ratio / alvo
@@ -92,8 +98,8 @@ export function BlocoNoPreview({ quadroRef }: { quadroRef: React.RefObject<HTMLD
     const mover = (ev: PointerEvent): void => {
       const d = trava(ev.clientX - x0, ev.clientY - y0, ev.shiftKey)
       // Quanto a mao andou, em fracao do quadro (ja desfeito o espelho).
-      const fx = ((d.dx / r.width) * flip) / escala
-      const fy = (d.dy / r.height) / escala
+      const fx = ((d.dx / (r.width * parte.w)) * flip) / escala
+      const fy = d.dy / (r.height * parte.h) / escala
       let focoX = fx0
       let focoY = fy0
       const origem = { ...o0 }

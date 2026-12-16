@@ -2,15 +2,17 @@ import { useState } from 'react'
 import { Expand, FlipHorizontal2, RotateCcw, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { idsEscolhidos, useProject } from '@/store/project'
-import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos } from './painel'
+import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, RastroDaAnimacao, Segmentos } from './painel'
 import { ControleDeRitmo, opcoesDeEfeito } from './SceneEdit'
 import { AjusteEdit } from './AjusteEdit'
 import { AjusteDaTransicaoCampos, PaletaDeTransicoes } from './EditorDeTransicao'
 import { TransformDoClipe } from './TransformDoClipe'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
 import { GrupoDaVelocidade } from './SceneEdit'
-import { velocidadeDa } from '@shared/contract'
+import { tocaDaSobreposicao, velocidadeDa } from '@shared/contract'
 import { TextoEdit } from './TextoEdit'
+import { MotionEdit } from './MotionEdit'
+import { CartaoEdit } from './CartaoEdit'
 
 /**
  * O INSPETOR do clipe escolhido na faixa de video -- seta, imagem, .mov.
@@ -46,12 +48,14 @@ export function SobreposicaoEdit({ id }: { id: string }) {
 
   const toca = o.usarSec ?? o.durationSec - o.inicioSec
 
-  const ehTexto = o.tipo === 'texto'
+  // O texto livre e a cena de motion nao tem arquivo: nada de preencher nem espelhar.
+  const ehTexto = o.tipo === 'texto' || o.tipo === 'motion'
 
   return (
     <Colunas>
       {/* (2.21) O texto livre: o que esta escrito e a letra vem antes do transform. */}
-      {ehTexto && <TextoEdit o={o} alvos={alvos} />}
+      {o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} />}
+      {o.tipo === 'motion' && <MotionEdit o={o} alvos={alvos} />}
       <Coluna>
         <Grupo
           titulo={ehTexto ? `Posição do texto · V${o.faixa + 1}` : `Clipe V${o.faixa + 1}`}
@@ -83,6 +87,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
             {alvos.length <= 1 && <span className="tnum ml-2 text-ink-3">{toca.toFixed(2)}s</span>}
           </p>
           <TransformDoClipe o={o} alvos={alvos} comPresetsDeGiro />
+          {o.chaves && o.chaves.length > 1 && <RastroDaAnimacao valor={o.rastro ?? 0} onChange={(rastro) => ajustar(id, { rastro })} />}
           {!ehTexto && (
           <>
           <Linha label="Preencher" title="Cobrir a tela inteira (corta o que sobra), ou o arquivo inteiro com bordas">
@@ -115,6 +120,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
       </Coluna>
 
       <Coluna>
+        {!ehTexto && <CartaoEdit o={o} alvos={alvos} />}
         <Grupo titulo="Movimento">
           <Linha label="Efeito">
             <Segmentos
@@ -207,7 +213,9 @@ export function SobreposicaoEdit({ id }: { id: string }) {
         <EfeitosDoClipe
           efeitos={o.efeitos}
           onChange={(efeitos) => ajustarUm(id, { efeitos })}
-          dica="Desfoque, mosaico ou tarja neste clipe: na tela toda ou só numa área, que anda junto com ele. Para censurar o que está EMBAIXO do clipe, use os efeitos do bloco ou uma camada de ajuste."
+          inicioSec={o.at}
+          duracaoSec={tocaDaSobreposicao(o)}
+          dica="Para apontar (marca-texto, círculo, sublinhado, holofote) ou para censurar (desfoque, mosaico, tarja) neste clipe: na tela toda ou só numa área, que anda junto com ele. Para censurar o que está EMBAIXO do clipe, use os efeitos do bloco ou uma camada de ajuste."
         />
       </Coluna>
     </Colunas>

@@ -11,6 +11,8 @@ import { useAjusteDasFaixas, useDucking } from './som-do-preview'
 import { Video } from '@/remotion/Video'
 import { TransformNoPreview } from './TransformNoPreview'
 import { BlocoNoPreview } from './BlocoNoPreview'
+import { RostoNoPreview } from './RostoNoPreview'
+import { AreaNoPreview } from './AreaNoPreview'
 import { textosComFonte } from '@/store/textos'
 import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
 import { andar } from '@/store/transporte'
@@ -182,6 +184,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
    * procura o quadro, sem remontar.
    */
   const trechoAoVivo = useProject((s) => s.trechoAoVivo)
+  const rosto = useProject((s) => s.rosto)
+  const palavras = useProject((s) => s.transcript?.words)
   const planDoPreview = useMemo(() => {
     if (!plan || !trechoAoVivo) return plan
     return {
@@ -229,6 +233,9 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
             ),
             // O enquadramento do bloco escolhido muda o preview AO VIVO.
             focoAoVivo,
+            // O rosto dele, quando a gravacao foi filmada (shared/rosto.ts).
+            rosto?.url ? rosto : null,
+            palavras,
           )
         : {
             formato,
@@ -252,6 +259,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
     }),
     [
       planDoPreview,
+      rosto,
+      palavras,
       images,
       audio,
       captions,
@@ -376,6 +385,9 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
           {!cheio && <TransformNoPreview quadroRef={quadroRef} />}
           {/* (2.22) O bloco escolhido: arrastar enquadra, a roda da o zoom dele. */}
           {!cheio && <BlocoNoPreview quadroRef={quadroRef} />}
+          {!cheio && <RostoNoPreview quadroRef={quadroRef} />}
+          {/* (2.24) A area de um efeito, acertada em cima do video. */}
+          {!cheio && <AreaNoPreview quadroRef={quadroRef} />}
           {velocidade !== 1 && (
             <div
               className="pointer-events-none absolute left-2 top-2 z-20 rounded-sm bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white"

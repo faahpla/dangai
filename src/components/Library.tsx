@@ -117,6 +117,7 @@ export function Library() {
   const activeBlock = useProject((s) => s.activeBlock)
   const setActiveBlock = useProject((s) => s.setActiveBlock)
   const blockClips = useProject((s) => s.blockClips)
+  const rostoAberto = useProject((s) => s.rosto)
   const toggleBlockClip = useProject((s) => s.toggleBlockClip)
   const favorites = useProject((s) => s.favorites)
   const toggleFavorite = useProject((s) => s.toggleFavorite)
@@ -597,7 +598,8 @@ export function Library() {
   const blocosSaem =
     porRoteiro && blocos && planoAtual
       ? blocosQueSaem(
-          blocos.flatMap((_, i) => blockClips[i] ?? []),
+          // A capa do rosto volta sozinha nas frases sem cena.
+          [...blocos.flatMap((_, i) => blockClips[i] ?? []), ...(rostoAberto ? [rostoAberto.capa] : [])],
           images,
           planoAtual,
         )
@@ -706,6 +708,8 @@ export function Library() {
       .filter((id): id is string => id !== undefined)
   }
 
+  /** Com o rosto gravado, frase sem cena e ele na tela: nada a avisar, e da para montar sem cena nenhuma. */
+  const comRosto = rostoAberto !== null
   const totalMarcado = Object.values(blockClips).reduce((n, c) => n + c.length, 0)
 
 
@@ -1186,7 +1190,7 @@ export function Library() {
                 {blocosSaem} {blocosSaem === 1 ? 'bloco da timeline não está' : 'blocos da timeline não estão'} na
                 seleção e {blocosSaem === 1 ? 'vai sair' : 'vão sair'}. Os outros mantém os ajustes.
               </span>
-            ) : trechosVazios > 0 && avisouVazios ? (
+            ) : trechosVazios > 0 && avisouVazios && !comRosto ? (
               <span className="text-accent">
                 {trechosVazios} {trechosVazios === 1 ? 'trecho está' : 'trechos estão'} sem cena — o tempo{' '}
                 {trechosVazios === 1 ? 'dele vai' : 'deles vai'} para a cena anterior. Tab pula para{' '}
@@ -1201,9 +1205,9 @@ export function Library() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={totalMarcado === 0}
+              disabled={totalMarcado === 0 && !comRosto}
               onClick={() => {
-                if (trechosVazios > 0 && !avisouVazios) {
+                if (trechosVazios > 0 && !avisouVazios && !comRosto) {
                   setAvisouVazios(true)
                   return
                 }
@@ -1220,7 +1224,7 @@ export function Library() {
               }
               className="lift rounded-sm border border-accent bg-accent-dim px-3.5 py-1.5 text-[13px] font-medium text-ink disabled:opacity-40"
             >
-              {(trechosVazios > 0 && avisouVazios) || (blocosSaem > 0 && avisouSaida)
+              {(trechosVazios > 0 && avisouVazios && !comRosto) || (blocosSaem > 0 && avisouSaida)
                 ? `${remontando ? 'Remontar' : 'Montar'} assim mesmo`
                 : `${remontando ? 'Remontar' : 'Montar'} com essas cenas`}
             </button>

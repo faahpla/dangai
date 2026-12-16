@@ -1,5 +1,6 @@
 import { cadeiaDeAudioSchema, CADEIA_PADRAO, novaEdicao, temposDa, FONTE_PRINCIPAL, type CadeiaDeAudio, type EdicaoDeAudio } from '@shared/edicao-de-audio'
 import { avisar } from '../aviso'
+import { assarRosto } from './rosto'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 
 /** Do store do editor (ver ../project.ts): a etapa de audio, antes da Biblioteca. */
@@ -21,7 +22,7 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
    * edicao do audio". Com `bruto`, uma gravacao nova (com a cadeia que ele
    * salvou como padrao); sem, volta a edicao que o projeto ja tem.
    */
-  abrirEtapaDoAudio: async (bruto) => {
+  abrirEtapaDoAudio: async (bruto, video) => {
     if (bruto) {
       const atual = get().edicaoDeAudio
       // Soltar de novo a MESMA gravacao continua a edicao dela, nao comeca outra.
@@ -39,6 +40,8 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
         set({ edicaoDeAudio: novaEdicao(bruto, duracao, await cadeiaDele()) })
       }
     }
+    // Ele filmou falando: o rosto entra junto, casado com o som.
+    if (video) await get().juntarVideoDaGravacao(video)
     if (!get().edicaoDeAudio) return
     set({ etapaDoAudio: true, etapaDoRoteiro: false, libraryOpen: false })
   },
@@ -59,12 +62,29 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
   concluirEtapaDoAudio: async () => {
     const edicao = get().edicaoDeAudio
     if (!edicao) return
-    set({ busy: 'Gerando o áudio final...', error: null })
+    /*
+     * O ROSTO PRIMEIRO: se algo falhar nele (o video mudou de pasta), nada no
+     * projeto mudou ainda, e ele continua aqui com o motivo na tela.
+     */
+    set({ busy: edicao.video ? 'Cortando o vídeo do rosto...' : 'Gerando o áudio final...', error: null })
+    const doRosto = await assarRosto(get, edicao)
+    if (doRosto.erro) {
+      set({ busy: null, error: `Não deu para cortar o vídeo do rosto: ${doRosto.erro}` })
+      return
+    }
+    set({ busy: 'Gerando o áudio final...' })
     const r = await window.dangai.concluirEdicao(edicao)
     if (!r.ok) {
       set({ busy: null, error: r.error })
       return
     }
+    const comRosto = { rosto: doRosto.rosto, ...(doRosto.imagens ? { images: doRosto.imagens } : {}) }
+    const pararam = (doRosto.rosto?.parado ?? []).filter(([de, ate]) => ate - de > 0.15).length
+    if (pararam > 0)
+      avisar(
+        `${pararam === 1 ? 'Um pedaço da sua fala foi regravado' : `${pararam} pedaços da sua fala foram regravados`} só com áudio: ali o seu rosto fica parado. Cubra com uma cena do anime.`,
+        12000,
+      )
     const tempos = temposDa(edicao)
     /*
      * O VIDEO JA ESTA MONTADO (ele voltou ao Audio para tirar o Fresh Air, cortar
@@ -84,7 +104,7 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
           : atual === edicao.bruto
             ? { trechos: [{ de: 0, ate: edicao.duracaoBruta, em: 0, fonte: FONTE_PRINCIPAL }], velocidade: 100 }
             : null
-      set({ busy: null, etapaDoAudio: false, edicaoDeAudio: { ...edicao, saida: r.value, tempos } })
+      set({ busy: null, etapaDoAudio: false, edicaoDeAudio: { ...edicao, saida: r.value, tempos }, ...comRosto })
       await get().narracaoNovaNoMesmoVideo(r.value, velhos, tempos)
       // Sem video montado ainda, ele estava escolhendo as cenas: volta para elas.
       if (!montado) await get().irParaEtapa('cenas')
@@ -92,12 +112,35 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
     }
     set({ busy: null, edicaoDeAudio: { ...edicao, saida: r.value, tempos }, etapaDoAudio: false })
     await get().ingest([r.value])
+    set(comRosto)
     // A proxima etapa: o roteiro e a sincronia das legendas (depois, as cenas).
     await get().irParaEtapa('roteiro')
   },
 
   /** Usar a gravacao como esta: fecha a etapa e segue para o roteiro. */
   pularEtapaDoAudio: async () => {
+    /*
+     * Com o rosto, "usar como esta" ainda precisa tirar o som e a imagem do
+     * arquivo dele: e o Pronto sem efeito nenhum.
+     */
+    const comVideo = get().edicaoDeAudio
+    if (comVideo?.video) {
+      const c = comVideo.cadeia
+      get().mudarEdicaoDeAudio((e) => ({
+        ...e,
+        cadeia: {
+          ...c,
+          isolarVoz: { ...c.isolarVoz, ligado: false },
+          nivelar: { ...c.nivelar, ligado: false },
+          eq: { ...c.eq, ligado: false },
+          compressor: { ...c.compressor, ligado: false },
+          plugins: c.plugins.map((p) => ({ ...p, ligado: false })),
+          normalizar: { ...c.normalizar, ligado: false },
+        },
+      }))
+      await get().concluirEtapaDoAudio()
+      return
+    }
     set({ etapaDoAudio: false })
     if (get().audio) await get().irParaEtapa('roteiro')
   },

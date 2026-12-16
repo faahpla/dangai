@@ -16,8 +16,9 @@ export function textosComFonte<T extends SobreposicaoSalva>(
   fontesDoPc: readonly FamiliaDeFonteDoPc[] | null,
 ): (T & { fonteDoTexto?: { family: string; url: string } | null; negritoSintetico?: boolean; italicoSintetico?: boolean })[] {
   return sobreposicoes.map((o) => {
-    if (o.tipo !== 'texto' || !o.texto) return o
-    const t = o.texto
+    // O texto livre e a cena de motion (2.24) escolhem a letra do mesmo jeito.
+    const t = o.tipo === 'texto' ? o.texto : o.tipo === 'motion' ? o.motion : undefined
+    if (!t) return o
     const f = t.fonte ? resolverFonte(t.fonte, fontes, fontesDoPc) : null
     const r = fonteDaLegenda(f, { negrito: t.negrito, italico: t.italico, forcarNegrito: false })
     return {
