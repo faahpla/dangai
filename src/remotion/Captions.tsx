@@ -77,6 +77,7 @@ export function Captions({
   shadow,
   stroke,
   scale,
+  desce,
 }: {
   blocks: readonly CaptionBlock[]
   color: CaptionColor
@@ -95,6 +96,8 @@ export function Captions({
   shadow: CaptionShadow
   stroke: number
   scale: number
+  /** (2.26) Quanto a legenda que comeca neste quadro desce agora, em fracao da tela: ela anda com a emenda. */
+  desce?: (from: number) => number
 }) {
   // Pedir a fonte aqui, e nao dentro do bloco: sao dezenas de blocos por video,
   // e cada um pediria o mesmo arquivo.
@@ -119,7 +122,7 @@ export function Captions({
           <Block
             block={block}
             color={color}
-            y={block.y ?? y}
+            y={(block.y ?? y) - (block.y === undefined ? 0 : (desce?.(block.from) ?? 0))}
             stack={stack}
             sintese={sintese}
             animation={animation}
@@ -251,6 +254,7 @@ function Block({
       }}
     >
       <div
+        data-legenda
         style={{
           position: 'relative',
           transform: `scale(${escala})`,

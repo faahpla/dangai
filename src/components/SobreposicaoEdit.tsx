@@ -14,6 +14,8 @@ import { TextoEdit } from './TextoEdit'
 import { MotionEdit } from './MotionEdit'
 import { AnimeEdit } from './AnimeEdit'
 import { ehDeAnime } from '@shared/anime'
+import { ehClean } from '@shared/clean'
+import { CleanEdit } from './CleanEdit'
 import { CartaoEdit } from './CartaoEdit'
 
 /**
@@ -52,6 +54,15 @@ export function SobreposicaoEdit({ id }: { id: string }) {
 
   // O texto livre e a cena de motion nao tem arquivo: nada de preencher nem espelhar.
   const ehTexto = o.tipo === 'texto' || o.tipo === 'motion'
+
+  // (2.26) O clean mexe na cena inteira: giro, fade e transicao do clipe nao tem em que pegar.
+  if (o.motion && ehClean(o.motion.modelo)) {
+    return (
+      <Colunas>
+        <CleanEdit key={o.id} o={o} motion={o.motion} alvos={alvos} />
+      </Colunas>
+    )
+  }
 
   return (
     <Colunas>

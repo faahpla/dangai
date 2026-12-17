@@ -20,6 +20,19 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.26.0',
+    itens: [
+      'Você, a tela dividida e o anime, na hora: três botões embaixo da prévia (ou as teclas 1, 2 e 3). Aperte com o vídeo tocando, como numa mesa de corte: a tela muda dali em diante, e a troca cai no começo da palavra. Serve também em tela cheia.',
+      'Faixa “Tela” na linha do tempo: mostra quem está na tela no vídeo inteiro. Arraste a divisa para a troca acontecer antes ou depois. Um trecho listrado quer dizer que falta escolher a cena: clique nele e a Biblioteca abre.',
+      'Sugerir (a varinha da faixa “Tela”): o Dangai lê a sua fala e monta uma primeira dinâmica entre você, a tela dividida e o anime. Não gostou? Um Ctrl+Z volta tudo.',
+      'Motion mais simples: ficaram seis leves, em que a cena abre espaço para o texto e o vídeo não para (Nome por trás, Repare aqui, Número que empurra, Próximo da lista, Lombada e Palavra janela), e quatro para um momento especial. O resto saiu da lista; projeto antigo que usa continua igual.',
+      'Com a tela dividida, a legenda acompanha a divisão quando um motion mexe na cena.',
+      'O círculo de apontar agora é pincelada de tinta, que engrossa, falha e seca no fim.',
+      'Equilíbrio: na janela de Motion, uma linha com o vídeo inteiro mostra onde há coisa demais. “Deixar leve” troca pela versão leve com o mesmo texto. Em Sugestões, o Dangai aponta onde a sua fala pede um nome, um número ou um capítulo. Nada entra sozinho.',
+      'Área do TikTok, do Reels e do Shorts na prévia: os botões, a descrição e o que fica coberto. Aperte A para trocar de app, ou use o botão do celular embaixo da prévia. Se a legenda ou um texto ficar atrás dos botões, ele avisa. Não sai no vídeo, e os lugares são aproximados.',
+    ],
+  },
+  {
     versao: '2.25.0',
     itens: [
       'Cartazes: no botão “Motion” (ou Shift+T), cinco páginas de pôster feitas com a cena da agulha. Pôster (o nome gigante atrás do personagem), Perfil (preto e branco, com três retratos), Spray na cena (o nome é pintado na parede, por trás dele), Olhar e Retrato (minimalistas, com a página quase vazia). A página pode ser clara ou escura.',

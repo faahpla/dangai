@@ -1,4 +1,5 @@
 import { useAreaAberta } from '@/store/motion'
+import { cleanTemLugar, ehClean } from '@shared/clean'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { travaDeEixo } from './eixo'
 import { compensarPivo, type Transform2D } from '@shared/transform'
@@ -60,7 +61,11 @@ function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement
   const [caixa, setCaixa] = useState<Caixa | null>(() => (caminho ? (caixas.get(caminho) ?? null) : null))
 
   const toca = o ? (o.usarSec ?? o.durationSec - o.inicioSec) : 0
-  const ativo = o !== undefined && playhead >= o.at - 1e-3 && playhead < o.at + toca
+  // O clean que mora na pagina nao tem lugar para arrastar: sem caixa na previa.
+  const preso = o?.motion != null && ehClean(o.motion.modelo) && !cleanTemLugar(o.motion.modelo)
+  // E o que tem lugar so ANDA: o tamanho dele esta no painel, e o angulo e do desenho.
+  const soAnda = o?.motion != null && ehClean(o.motion.modelo)
+  const ativo = o !== undefined && !preso && playhead >= o.at - 1e-3 && playhead < o.at + toca
 
   useEffect(() => {
     if (!caminho) return setCaixa(null)
@@ -192,7 +197,7 @@ function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement
   atual.current = o
   useEffect(() => {
     const el = ancora.current
-    if (!el || !ativo) return
+    if (!el || !ativo || soAnda) return
     const roda = (e: WheelEvent): void => {
       // Ctrl+roda e o zoom do visor (o Preview cuida): deixa passar.
       if (e.ctrlKey) return
@@ -314,7 +319,7 @@ function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement
         style={{ cursor: sobre ? 'move' : undefined }}
         title={
           ativo
-            ? `Arraste para mover · roda escala · Shift+roda gira${temChave ? ' · grava uma chave na agulha' : ''}`
+            ? soAnda ? 'Arraste para mover' : `Arraste para mover · roda escala · Shift+roda gira${temChave ? ' · grava uma chave na agulha' : ''}`
             : undefined
         }
         onPointerMove={(e) => ativo && setSobre(dentroDaCaixa(e.clientX, e.clientY))}
@@ -345,18 +350,22 @@ function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement
                 transform: `translate(-50%, -50%) rotate(${v.rotacao}deg)`,
               }}
             >
-              {canto(-1, -1, 'nwse-resize')}
-              {canto(1, -1, 'nesw-resize')}
-              {canto(-1, 1, 'nesw-resize')}
-              {canto(1, 1, 'nwse-resize')}
-              {/* O giro: uma haste saindo do meio de cima. */}
-              <span className="pointer-events-none absolute left-1/2 top-0 h-[18px] w-px -translate-x-1/2 -translate-y-full bg-accent" />
-              <span
-                onPointerDown={(e) => arrastar(e, 'girar')}
-                title="Girar (Shift: de 15 em 15 graus)"
-                className="pointer-events-auto absolute left-1/2 top-0 size-[11px] -translate-x-1/2 -translate-y-[26px] rounded-full border border-accent bg-white"
-                style={{ cursor: CURSOR_GIRAR }}
-              />
+              {!soAnda && (
+                <>
+                  {canto(-1, -1, 'nwse-resize')}
+                  {canto(1, -1, 'nesw-resize')}
+                  {canto(-1, 1, 'nesw-resize')}
+                  {canto(1, 1, 'nwse-resize')}
+                  {/* O giro: uma haste saindo do meio de cima. */}
+                  <span className="pointer-events-none absolute left-1/2 top-0 h-[18px] w-px -translate-x-1/2 -translate-y-full bg-accent" />
+                  <span
+                    onPointerDown={(e) => arrastar(e, 'girar')}
+                    title="Girar (Shift: de 15 em 15 graus)"
+                    className="pointer-events-auto absolute left-1/2 top-0 size-[11px] -translate-x-1/2 -translate-y-[26px] rounded-full border border-accent bg-white"
+                    style={{ cursor: CURSOR_GIRAR }}
+                  />
+                </>
+              )}
             </div>
             {/* O ponto de giro, quando nao e o meio da caixa. */}
             {Math.hypot(g.ox - g.cx, g.oy - g.cy) > 3 && (

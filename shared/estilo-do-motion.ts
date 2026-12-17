@@ -377,12 +377,13 @@ export function circuloAMao(semente: number): string {
   const r = sorteio(semente, 37)
   const inicio = inicioDoCirculo(semente)
   const volta = 2 * Math.PI + 0.35 + r() * 0.45
-  const N = 22
+  const N = 72
+  const torto = r() * 0.3
   let d = ''
   for (let i = 0; i <= N; i++) {
     const t = i / N
     const a = inicio + volta * t
-    const raio = 46 + (t - 0.5) * 5 + Math.sin(a * 2 + r() * 0.3) * 1.6
+    const raio = 46 + (t - 0.5) * 5 + Math.sin(a * 2 + torto) * 1.6
     d += `${i === 0 ? 'M' : 'L'} ${(50 + Math.cos(a) * raio).toFixed(1)} ${(50 + Math.sin(a) * raio).toFixed(1)} `
   }
   return d.trim()

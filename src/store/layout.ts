@@ -1,3 +1,4 @@
+import { APPS, type AreaEscolhida } from '@shared/area-do-app'
 import { create } from 'zustand'
 
 /**
@@ -151,9 +152,8 @@ export const useVisor = create<{ zoom: number; definir: (zoom: number) => void }
 /**
  * (2.21) AS GUIAS DO VISOR, como no CapCut e no DaVinci: desenhadas so no
  * preview, nunca no video.
- * - `segura`: no em pe, onde a interface do Shorts/TikTok/Reels cobre o video
- *   (o titulo e a descricao embaixo, os botoes na direita); no deitado, as
- *   margens de seguranca de titulo (90%) e de acao (95%).
+ * - `segura`: no deitado, as margens de seguranca de titulo (90%) e de acao
+ *   (95%). No em pe, quem faz isso e a area do app (useAreaDoApp).
  * - `grade`: os tercos, para compor.
  * - `centro`: a cruz do meio, para alinhar texto e insert.
  */
@@ -182,6 +182,36 @@ export const useGuias = create<Guias & { alternar: (qual: keyof Guias) => void }
     } catch {
       /* vale so nesta sessao */
     }
+  },
+}))
+
+/**
+ * (2.26) DE QUAL APP E A AREA na previa: TikTok, Reels, Shorts, os tres juntos
+ * ou nenhuma. Quem tinha a "area do app" antiga ligada (uma so, generica)
+ * continua com ela: virou "os tres juntos".
+ */
+function lerArea(): AreaEscolhida {
+  try {
+    const v = localStorage.getItem('dangai.area-do-app')
+    if (v === null) return lerGuias().segura ? 'todos' : null
+    return v === 'todos' || (APPS as readonly string[]).includes(v) ? (v as AreaEscolhida) : null
+  } catch {
+    return null
+  }
+}
+export const useAreaDoApp = create<{ area: AreaEscolhida; escolher: (a: AreaEscolhida) => void; proxima: () => void }>((set, get) => ({
+  area: lerArea(),
+  escolher: (area) => {
+    set({ area })
+    try {
+      localStorage.setItem('dangai.area-do-app', area ?? 'nenhuma')
+    } catch {
+      /* vale so nesta sessao */
+    }
+  },
+  proxima: () => {
+    const roda: readonly AreaEscolhida[] = [null, ...APPS, 'todos']
+    get().escolher(roda[(roda.indexOf(get().area) + 1) % roda.length]!)
   },
 }))
 

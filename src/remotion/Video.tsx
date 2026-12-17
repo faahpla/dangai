@@ -23,6 +23,8 @@ import { Cards } from './Card'
 import { Transicionada, type Ponta } from './Transition'
 import { TextoNoVideo } from './Texto'
 import { FundoDoMotion, MotionNoVideo } from './Motion'
+import { AtrasDoClean } from './Clean'
+import { alturaNaCena, cenaDoClean, ehClean } from '@shared/clean'
 import { AtrasDoCartao, EmCartao } from './Cartao'
 import { Rastro } from './Rastro'
 import { GraoDeFilme } from './Grao'
@@ -94,6 +96,7 @@ export function Video({
   // Gancho e legenda usam a mesma fonte, entao qualquer um dos dois obriga a
   // esperar por ela -- senao o card sai no fallback e so aparece no MP4.
   const fontsReady = useFontsReady(captions.length > 0 || cards.length > 0)
+  const { width, height } = useVideoConfig()
 
   /*
    * Trinta quadros sao 1,25s a 23,976: folga para um <video> abrir o arquivo,
@@ -235,6 +238,7 @@ export function Video({
           shadow={captionShadow}
           stroke={captionStroke}
           scale={captionScale}
+          desce={descidaDaEmenda(frame, rosto ?? null, sobreposicoes, width > height)}
         />
         </AbsoluteFill>
       )}
@@ -251,6 +255,27 @@ export function Video({
       )}
     </AbsoluteFill>
   )
+}
+
+/** Com a tela dividida, a legenda mora na emenda: quando um motion mexe a cena, ela vai junto. */
+function descidaDaEmenda(
+  frame: number,
+  rosto: RenderProps['rosto'] | null,
+  sobreposicoes: RenderProps['sobreposicoes'],
+  deitado: boolean,
+): (from: number) => number {
+  const mexem = rosto ? sobreposicoes.filter((o) => o.motion && ehClean(o.motion.modelo) && frame >= o.from && frame < o.from + o.durationInFrames) : []
+  return (from) => {
+    const lugar = mexem.length > 0 ? rosto!.trechos.find((t) => from < t.ate)?.lugar : undefined
+    if (lugar !== 'cima' && lugar !== 'baixo') return 0
+    const emenda = lugar === 'cima' ? rosto!.divisao : 1 - rosto!.divisao
+    let y = emenda
+    for (const o of mexem) {
+      const m = o.motion!
+      if (ehClean(m.modelo)) y = alturaNaCena(cenaDoClean({ ...m, modelo: m.modelo }, (frame - o.from) / VIDEO_FPS, o.durationInFrames / VIDEO_FPS, deitado, o.x, o.y), y)
+    }
+    return y - emenda
+  }
 }
 
 /** A cena na parte da tela que e dela. Sem rosto no projeto, a tela toda, como sempre. */
@@ -381,6 +406,10 @@ function Pilha({ itens, children }: { itens: RenderProps['sobreposicoes']; child
             <AtrasDoCartao cartao={o.cartao} from={o.from} duracao={o.durationInFrames}>
               {pilha}
             </AtrasDoCartao>
+          ) : o.motion && ehClean(o.motion.modelo) ? (
+            <AtrasDoClean motion={{ ...o.motion, modelo: o.motion.modelo }} from={o.from} duracao={o.durationInFrames} x={o.x} y={o.y}>
+              {pilha}
+            </AtrasDoClean>
           ) : (
             pilha
           )}
@@ -440,7 +469,7 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
       {/* (2.24) O que fica atras do motion: do tamanho do quadro, parado. */}
       {o.tipo === 'motion' && o.motion && (
         <AbsoluteFill style={{ opacity: o.opacidade * fade }}>
-          <FundoDoMotion motion={o.motion} duracao={o.durationInFrames} x={v.x} y={v.y} />
+          <FundoDoMotion motion={ehClean(o.motion.modelo) ? { ...o.motion, tamanho: o.motion.tamanho * v.escala } : o.motion} duracao={o.durationInFrames} x={v.x} y={v.y} />
         </AbsoluteFill>
       )}
       <Rastro vx={((depois.x - antes.x) / 100) * W * o.rastro} vy={((depois.y - antes.y) / 100) * H * o.rastro}>

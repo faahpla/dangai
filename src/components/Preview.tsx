@@ -12,7 +12,9 @@ import { Video } from '@/remotion/Video'
 import { TransformNoPreview } from './TransformNoPreview'
 import { BlocoNoPreview } from './BlocoNoPreview'
 import { RostoNoPreview } from './RostoNoPreview'
+import { ALTURA_DA_MESA, MesaDaTela } from './FaixaDaTela'
 import { AreaNoPreview } from './AreaNoPreview'
+import { AreaDoAppNaPrevia, MenuDaAreaDoApp } from './AreaDoApp'
 import { textosComFonte } from '@/store/textos'
 import { useUrlsDoAnime } from '@/store/anime'
 import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
@@ -151,7 +153,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   const formato = useProject((s) => s.formato)
   const quadro = medidasDo(formato)
   const aspecto = quadro.width / quadro.height
-  const alturaUtil = Math.max(0, area.h - ALTURA_DA_BARRA_DO_VISOR)
+  const comMesa = useProject((s) => s.rosto !== null && s.plan !== null)
+  const alturaUtil = Math.max(0, area.h - ALTURA_DA_BARRA_DO_VISOR - (comMesa ? ALTURA_DA_MESA : 0))
   const caixa =
     modo === 'coluna'
       ? { w: Math.round(alturaUtil * aspecto), h: Math.round(alturaUtil) }
@@ -383,6 +386,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
               doubleClickToFullscreen={false}
               acknowledgeRemotionLicense
             />
+            {quadro.height > quadro.width && <AreaDoAppNaPrevia quadroRef={quadroRef} />}
             {!cheio && <GuiasDoVisor emPe={quadro.height > quadro.width} />}
           </div>
           {/* A caixa do insert escolhido: mover, escalar e girar no proprio preview. */}
@@ -427,6 +431,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
       )}
 
     </div>
+    {!cheio && comMesa && <MesaDaTela largura={caixa.w} />}
     {!cheio && <BarraDoVisor largura={caixa.w} ativo={images.length > 0 && !!audio} />}
     </div>
     {cheio && <BarraDaTelaCheia duracaoSec={durationInFrames / VIDEO_FPS} />}
@@ -441,6 +446,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
 function BarraDaTelaCheia({ duracaoSec }: { duracaoSec: number }) {
   const playing = useProject((s) => s.playing)
   const playhead = useProject((s) => s.playhead)
+  const emPe = useProject((s) => s.formato === 'short')
   const relogio = (t: number): string => {
     const s = Math.max(0, Math.floor(t))
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -468,6 +474,7 @@ function BarraDaTelaCheia({ duracaoSec }: { duracaoSec: number }) {
         aria-label="Agulha"
         className="dangai-range min-w-0 flex-1"
       />
+      {emPe && <MenuDaAreaDoApp claro />}
       <button
         type="button"
         onClick={() => useVisorCheio.getState().fechar()}
@@ -546,6 +553,7 @@ function BarraDoVisor({ largura, ativo }: { largura: number; ativo: boolean }) {
         </button>
       </div>
       <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+        {q.height > q.width && <MenuDaAreaDoApp />}
         <MenuDasGuias emPe={q.height > q.width} />
         <ZoomDoVisor />
         <button
@@ -579,15 +587,9 @@ function RelogioDoVisor({ completo }: { completo: boolean }) {
 function MenuDasGuias({ emPe }: { emPe: boolean }) {
   const guias = useGuias()
   const [aberto, setAberto] = useState(false)
-  const alguma = guias.segura || guias.grade || guias.centro
+  const alguma = (guias.segura && !emPe) || guias.grade || guias.centro
   const opcoes: { qual: keyof Guias; nome: string; dica: string }[] = [
-    {
-      qual: 'segura',
-      nome: emPe ? 'Área do app (Shorts/TikTok/Reels)' : 'Margens de segurança',
-      dica: emPe
-        ? 'Escurece onde o título, a descrição e os botões do app cobrem o vídeo'
-        : 'Título dentro dos 90% do meio, ação dentro dos 95%',
-    },
+    ...(emPe ? [] : [{ qual: 'segura' as const, nome: 'Margens de segurança', dica: 'Título dentro dos 90% do meio, ação dentro dos 95%' }]),
     { qual: 'grade', nome: 'Grade (terços)', dica: 'As linhas dos terços, para compor' },
     { qual: 'centro', nome: 'Centro', dica: 'A cruz do meio, para alinhar texto e insert' },
   ]
@@ -596,7 +598,7 @@ function MenuDasGuias({ emPe }: { emPe: boolean }) {
       <button
         type="button"
         onClick={() => setAberto((v) => !v)}
-        title="Guias do visor: área do app, grade, centro (só no preview, nunca no vídeo)"
+        title="Guias do visor: grade, centro (só no preview, nunca no vídeo)"
         aria-label="Guias do visor"
         className={[
           'grid size-7 shrink-0 place-items-center rounded-sm transition-colors hover:bg-white/[0.06]',
@@ -637,45 +639,15 @@ function MenuDasGuias({ emPe }: { emPe: boolean }) {
   )
 }
 
-/*
- * A AREA QUE O APP COBRE no em pe, em fracao do quadro 9:16. Medida nas tres
- * interfaces (Shorts, TikTok, Reels) e somada pela pior de cada lado: o titulo
- * e a descricao embaixo, a coluna de botoes (curtir, comentar...) na direita, a
- * barra de cima com a busca e o "Seguindo/Para voce".
- */
-const AREA_DO_APP = { topo: 0.08, base: 0.2, direita: 0.15, botoesDe: 0.42 } as const
-
 /** As guias por cima do video (so no preview). */
 function GuiasDoVisor({ emPe }: { emPe: boolean }) {
-  const { segura, grade, centro } = useGuias()
+  const g = useGuias()
+  const segura = g.segura && !emPe
+  const { grade, centro } = g
   if (!segura && !grade && !centro) return null
-  const sombra = 'absolute bg-black/45'
   return (
     <div className="pointer-events-none absolute inset-0 z-10" data-guias-do-visor>
-      {segura && emPe && (
-        <>
-          <div className={`${sombra} inset-x-0 top-0`} style={{ height: `${AREA_DO_APP.topo * 100}%` }} />
-          <div className={`${sombra} inset-x-0 bottom-0`} style={{ height: `${AREA_DO_APP.base * 100}%` }} />
-          <div
-            className={`${sombra} right-0`}
-            style={{
-              top: `${AREA_DO_APP.botoesDe * 100}%`,
-              bottom: `${AREA_DO_APP.base * 100}%`,
-              width: `${AREA_DO_APP.direita * 100}%`,
-            }}
-          />
-          <div
-            className="absolute border border-dashed border-white/60"
-            style={{
-              top: `${AREA_DO_APP.topo * 100}%`,
-              bottom: `${AREA_DO_APP.base * 100}%`,
-              left: '4%',
-              right: '4%',
-            }}
-          />
-        </>
-      )}
-      {segura && !emPe && (
+      {segura && (
         <>
           <div className="absolute inset-[2.5%] border border-dashed border-white/40" />
           <div className="absolute inset-[5%] border border-dashed border-white/70" />

@@ -1,12 +1,15 @@
 import { create } from 'zustand'
 import { AJUSTE_DE_COR_PADRAO, MOTION_CURVE_DEFAULT, type SobreposicaoSalva } from '@shared/contract'
-import { corVivaDa, estiloDe, ESTILOS, lugarLongeDoRosto, novaSemente, outroEstilo, type EstiloPronto } from '@shared/estilo-do-motion'
+import { corVivaDa, lugarLongeDoRosto, novaSemente } from '@shared/estilo-do-motion'
 import { lugarDoBloco, type LugarDoRosto } from '@shared/rosto'
 import { INFO_DO_MODELO, motionDoClipeSchema, novoMotion, semDestaque, type ModeloDeMotion, type MotionDoClipe } from '@shared/motion'
 import type { Clima } from '@shared/acabamento'
 import { ehCartaz, ehDeAnime, type ModeloDeAnime } from '@shared/anime'
 import { cenasDe, coresDaCena, lerRecorte, pedirLetraJaponesa, querDuas, recortarNoClipe } from './anime'
 import { kanjiDaFala } from '@shared/letras-do-cartaz'
+import { cleanSemLegenda, ehClean, fimNaPassagem, lugarDoClean, type ModeloClean } from '@shared/clean'
+import { encaixarNosCortes, equilibrioDo, versaoClean, type Equilibrio } from '@shared/equilibrio'
+import { tocaDaSobreposicao } from '@shared/contract'
 import { useProject } from './project'
 
 /**
@@ -47,48 +50,6 @@ export function lembrarJeito(patch: Partial<MotionDoClipe>): void {
   } catch {
     // Sem localStorage, o proximo nasce com o padrao; o video segue certo.
   }
-}
-
-/**
- * AS ESCOLHAS DA GALERIA: um estilo pronto, o que ele usou por ultimo ('meu'),
- * ou um diferente a cada motion ('variar'); e de onde sai a cor de destaque.
- */
-export interface EscolhaDaGaleria {
-  estilo: string
-  corDaCena: boolean
-}
-const CHAVE_DA_GALERIA = 'dangai.motion.galeria'
-export function escolhaDaGaleria(): EscolhaDaGaleria {
-  try {
-    const x = JSON.parse(localStorage.getItem(CHAVE_DA_GALERIA) ?? '{}') as Partial<EscolhaDaGaleria>
-    return { estilo: typeof x.estilo === 'string' ? x.estilo : 'variar', corDaCena: x.corDaCena === true }
-  } catch {
-    return { estilo: 'variar', corDaCena: false }
-  }
-}
-export function lembrarGaleria(e: EscolhaDaGaleria): void {
-  try {
-    localStorage.setItem(CHAVE_DA_GALERIA, JSON.stringify(e))
-  } catch {
-    // Sem localStorage: a proxima galeria abre no padrao.
-  }
-}
-
-/** Os estilos dos motions que tocam antes deste ponto, em ordem (o "variar" foge deles). */
-function estilosAntes(at: number): string[] {
-  return useProject
-    .getState()
-    .sobreposicoes.filter((o) => o.tipo === 'motion' && o.motion && o.at <= at)
-    .sort((a, b) => a.at - b.at)
-    .flatMap((o) => estiloDe(o.motion!) ?? [])
-}
-
-/** O jeito de um motion que nasce em `at`, pela escolha da galeria. */
-export function jeitoEscolhido(escolha: EscolhaDaGaleria, at: number, acaso = Math.random()): Partial<MotionDoClipe> {
-  const meu = jeitoDoMotion()
-  const pronto: EstiloPronto | undefined =
-    escolha.estilo === 'variar' ? outroEstilo(estilosAntes(at), acaso) : ESTILOS.find((e) => e.id === escolha.estilo)
-  return pronto ? { ...meu, ...pronto.estilo } : meu
 }
 
 /** A cor mais viva da cena que toca neste instante, ou null (cena sem cor, ou so ele na tela). */
@@ -143,7 +104,7 @@ export function falaEntre(de: number, ate: number): string {
 
 /** O nome do clipe na faixa: o que esta escrito nele. */
 export function nomeDoMotion(m: MotionDoClipe): string {
-  const texto = m.modelo === 'versus' || m.modelo === 'duelo' ? `${m.titulo} x ${m.apoio}` : m.modelo === 'ranking' || m.modelo === 'posto' ? `${m.extra} ${m.titulo}` : m.titulo
+  const texto = m.modelo === 'versus' || m.modelo === 'duelo' ? `${m.titulo} x ${m.apoio}` : m.modelo === 'ranking' || m.modelo === 'posto' || (m.modelo === 'passo' && m.extra) ? `${m.extra} ${m.titulo}` : m.titulo
   return semDestaque(texto).slice(0, 40) || INFO_DO_MODELO[m.modelo].nome
 }
 
@@ -194,7 +155,8 @@ function porMotion(motion: MotionDoClipe, at: number, dur: number, onde: { x: nu
     fileName: nomeDoMotion(motion),
     tipo: 'motion',
     motion,
-    semLegenda: true,
+    // Os clean que moram na pagina convivem com a legenda.
+    semLegenda: !ehClean(motion.modelo) || cleanSemLegenda(motion.modelo),
     faixa: cruzam.length > 0 ? Math.max(...cruzam.map((o) => o.faixa)) + 1 : 0,
     at,
     usarSec: dur,
@@ -220,7 +182,8 @@ function vagaPara(modelo: ModeloDeMotion): { at: number; dur: number } {
  * que leva um instante, chega depois nele.
  */
 export async function adicionarAnime(modelo: ModeloDeAnime, acaso = Math.random()): Promise<string> {
-  const { at, dur } = vagaPara(modelo)
+  const vaga = vagaPara(modelo)
+  const { at, dur } = encaixarNosCortes(vaga.at, vaga.dur, cortesDoVideo())
   const [cores, cenas, pronto] = await Promise.all([coresDaCena(at + 0.01, acaso), cenasDe(at + 0.01, false), lerRecorte()])
   // No cartaz, o kanji vem do que ele fala ali: "o rei dos piratas" vira 海賊王.
   if (ehCartaz(modelo)) await pedirLetraJaponesa()
@@ -236,25 +199,112 @@ export async function adicionarAnime(modelo: ModeloDeAnime, acaso = Math.random(
   return id
 }
 
-/** Um motion na agulha, por cima de tudo o que ja toca ali, e ja escolhido. */
-export async function adicionarMotion(modelo: ModeloDeMotion, escolha: EscolhaDaGaleria = escolhaDaGaleria(), acaso = Math.random()): Promise<string> {
-  const cor = escolha.corDaCena ? await corDaCenaEm(useProject.getState().playhead) : null
-  const { at, dur } = vagaPara(modelo)
-  const onde = lugarDoMotion(modelo, at + 0.01)
-  const motion = {
-    ...novoMotion(modelo, { ...jeitoEscolhido(escolha, at, acaso), ...(cor ? { corDeDestaque: cor } : {}) }),
-    semente: novaSemente(),
-    largura: onde.largura,
-    ...(onde.composicao ? { composicao: onde.composicao } : {}),
-    ...(onde.tamanho ? { tamanho: onde.tamanho } : {}),
-  }
-  if (onde.rostoLimpo) {
-    motion.fundo = 'escuro'
-    motion.escurecer = Math.min(motion.escurecer, 0.3)
-  }
-  return porMotion(motion, at, dur, onde)
+/** Os instantes em que a cena troca. */
+const cortesDoVideo = (): number[] => {
+  const cenas = useProject.getState().plan?.scenes ?? []
+  return [...cenas.map((c) => c.start), ...(cenas.length > 0 ? [cenas.at(-1)!.end] : [])]
 }
 
+// ------------------------------------------------------------------ os clean
+
+const CHAVE_DO_CLEAN = 'dangai.motion.clean.2'
+const DO_CLEAN = ['pagina', 'tamanho'] as const
+/** As cores de quem nao tem cena para tirar a cor (a amostra da galeria). */
+export const CORES_DO_CLEAN = { cor: '#f6eedd', corDoFundo: '#14111a', corDeDestaque: '#e8412d' } as const
+
+/** A pagina clara ou escura vale para o canal inteiro; a cor de destaque sai de cada cena. */
+export function jeitoDoClean(): Partial<MotionDoClipe> {
+  const padrao: Partial<MotionDoClipe> = { pagina: 'clara', ...CORES_DO_CLEAN }
+  try {
+    const bruto: unknown = JSON.parse(localStorage.getItem(CHAVE_DO_CLEAN) ?? '{}')
+    const r = motionDoClipeSchema.partial().safeParse(bruto)
+    if (!r.success || !bruto || typeof bruto !== 'object') return padrao
+    return { ...padrao, ...Object.fromEntries(DO_CLEAN.flatMap((c) => (c in bruto ? [[c, r.data[c]]] : []))) }
+  } catch {
+    return padrao
+  }
+}
+export function lembrarClean(patch: Partial<MotionDoClipe>): void {
+  const meu = Object.fromEntries(DO_CLEAN.flatMap((c) => (patch[c] !== undefined ? [[c, patch[c]]] : [])))
+  if (Object.keys(meu).length === 0) return
+  try {
+    const antes = jeitoDoClean()
+    localStorage.setItem(CHAVE_DO_CLEAN, JSON.stringify({ pagina: antes.pagina, tamanho: antes.tamanho, ...meu }))
+  } catch {
+    // Sem localStorage, o proximo nasce com o padrao.
+  }
+}
+/** A tinta e o destaque saem da cena que esta na tela: por isso dois videos nunca ficam iguais. */
+async function tintasDoClean(at: number): Promise<Partial<MotionDoClipe>> {
+  const c = await coresDaCena(at + 0.01)
+  return { ...jeitoDoClean(), ...(c.corDeDestaque ? { corDeDestaque: c.corDeDestaque } : {}), ...(c.corDoFundo ? { corDoFundo: c.corDoFundo } : {}) }
+}
+
+/** A palavra mais forte do que ele diz logo depois da agulha, para a palavra janela ja nascer escrita. */
+function palavraDaqui(t: number, dur: number): string {
+  const ditas = (useProject.getState().transcript?.words ?? []).filter((p) => p.start >= t - 0.1 && p.start < t + dur - 0.3)
+  const limpas = ditas.map((p) => p.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%!?]+$/gu, ''))
+  return limpas.filter((p) => p.length >= 4).sort((a, b) => b.length - a.length)[0] ?? ''
+}
+const tempoDoClean = (modelo: ModeloClean, at: number, dur: number): number =>
+  modelo === 'palavra' ? fimNaPassagem(at, dur, cortesDoVideo(), useProject.getState().audio?.durationSec ?? at + dur) : dur
+
+/** Um clean na agulha (ou onde o roteiro pede), com as cores da cena, e ja escolhido. */
+export async function adicionarClean(
+  modelo: ModeloClean,
+  texto: Partial<Pick<MotionDoClipe, 'titulo' | 'apoio' | 'extra'>> = {},
+  quando?: { at: number; dur: number },
+): Promise<string> {
+  const vaga = quando ?? vagaPara(modelo)
+  const dur = tempoDoClean(modelo, vaga.at, vaga.dur)
+  const tintas = await tintasDoClean(vaga.at)
+  const daFala = modelo === 'palavra' && texto.titulo === undefined ? palavraDaqui(vaga.at, dur) : ''
+  const motion: MotionDoClipe = {
+    ...novoMotion(modelo, tintas),
+    ...(daFala ? { titulo: daFala } : {}),
+    ...texto,
+    composicao: 'esquerda',
+    semente: novaSemente(),
+  }
+  return porMotion(motion, vaga.at, dur, { x: 0, y: lugarDoClean(modelo) })
+}
+
+/**
+ * DEIXAR CLEAN: a cena forte vira a versao leve dela, com o mesmo texto, no
+ * mesmo instante. Um passo de Ctrl+Z.
+ */
+export async function deixarClean(id: string): Promise<boolean> {
+  const antes = useProject.getState().sobreposicoes.find((x) => x.id === id)
+  if (!antes) return false
+  const tintas = await tintasDoClean(antes.at)
+  // Enquanto a cor era lida, ele pode ter mexido no clipe.
+  const s = useProject.getState()
+  const o = s.sobreposicoes.find((x) => x.id === id)
+  const v = o?.motion && versaoClean(o.motion)
+  if (!o || !v) return false
+  const toca = tocaDaSobreposicao(o)
+  const motion: MotionDoClipe = { ...novoMotion(v.modelo, tintas), titulo: v.titulo, apoio: v.apoio, extra: v.extra, composicao: 'esquerda', semente: novaSemente() }
+  s.ajustarSobreposicao(id, {
+    motion, fileName: nomeDoMotion(motion), semLegenda: cleanSemLegenda(v.modelo), usarSec: Math.min(toca, INFO_DO_MODELO[v.modelo].dur),
+    x: 0, y: lugarDoClean(v.modelo), escala: 1, rotacao: 0,
+  })
+  return true
+}
+
+/** O que ja esta na tela deste video, pesado (shared/equilibrio.ts). */
+export function equilibrioDe(s: Pick<ReturnType<typeof useProject.getState>, 'sobreposicoes' | 'faixasMudas' | 'audio' | 'formato' | 'rosto'>): Equilibrio {
+  return equilibrioDo(
+    s.sobreposicoes
+      .filter((o) => !s.faixasMudas.video.includes(o.faixa))
+      .map((o) => ({ id: o.id, tipo: o.tipo, at: o.at, dur: tocaDaSobreposicao(o), motion: o.motion ? { modelo: o.motion.modelo, titulo: nomeDoMotion(o.motion) } : undefined })),
+    videoDe(s),
+  )
+}
+export const videoDe = (s: Pick<ReturnType<typeof useProject.getState>, 'audio' | 'formato' | 'rosto'>): { duracao: number; formato: 'short' | 'long'; comRosto: boolean } => ({
+  duracao: s.audio?.durationSec ?? 0,
+  formato: s.formato,
+  comRosto: s.rosto !== null,
+})
 /**
  * Um clima: uma camada de ajuste com o acabamento e a cor prontos, no video
  * todo ou so na cena da agulha. Vai na faixa livre mais baixa, como o botao

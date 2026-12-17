@@ -16,7 +16,7 @@ import { avisar } from '../aviso'
 import { fecharPassoAgora } from '../undo'
 import { ondaDoTrecho } from './apoio'
 import { assarRosto } from './rosto'
-import { cortarBlocoEm } from './cortes'
+import { cortarBlocoEm } from '@shared/cortar-bloco'
 import { projetoNosTemposNovos } from './escolha-de-cenas'
 
 /**

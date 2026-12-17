@@ -178,16 +178,6 @@ export async function andarNaCena(id: string, lado: Lado, segundos: number): Pro
   void recortarNoClipe(id)
 }
 
-/** Liga a segunda cena num modelo que precisa dela. */
-export async function completarSegunda(id: string): Promise<void> {
-  const o = useProject.getState().sobreposicoes.find((x) => x.id === id)
-  if (!o?.motion || o.motion.imagemB) return
-  const b = await pedir(outroQuadro(o.at + 0.01), false)
-  if (!b) return
-  mudarNoClipe(id, { imagemB: b })
-  void recortarNoClipe(id)
-}
-
 /** As imagens de um motion ao abrir o projeto: publica, e refaz as que sumiram. */
 export async function reabrirImagens(m: MotionDoClipe): Promise<MotionDoClipe> {
   if (ehCartaz(m.modelo)) await pedirLetraJaponesa()

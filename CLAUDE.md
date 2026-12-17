@@ -66,6 +66,27 @@ spray, em riscos) junto da lista de kanjis; o kanji sai da letra japonesa do Win
 Titulo comprido nunca perde palavra: `quebradas`, e nao `slice`.
 Nada de piscar a tela inteira mais de duas vezes seguidas (fotossensibilidade).
 
+## A dinâmica: ele, a tela dividida e o anime (2.26)
+
+É o que mais importa no vídeo com o rosto dele. `shared/dinamica.ts` tem a conta: trocar de tela é um gesto no TEMPO (da agulha
+até a próxima troca), não no bloco. `pintarATela` parte o bloco no ponto da troca (`shared/cortar-bloco.ts`; a cópia leva `+tela<ms>`
+no id da imagem) e junta de volta quando a troca some, nunca juntando um corte que ele fez com o C. A troca cai no corte perto ou no
+começo da palavra. `sugerirTela` monta a primeira versão. Na tela: `src/components/FaixaDaTela.tsx` (a faixa "Tela" e os três botões
+da prévia, teclas 1/2/3). Teste: `v-dinamica`.
+
+## O motion leve, os momentos e a área do app (2.26)
+
+"Coisa clean só que dinâmica, bonita e não genérica", e SIMPLES: a galeria oferece seis leves (`shared/clean.ts`) e quatro momentos
+(`MOMENTOS` em `shared/anime.ts`); os outros modelos só continuam desenhados por causa dos projetos antigos. Seis peças mais
+enfeitadas foram feitas e recusadas por ele: não crie modelo novo em lote nem por palpite.
+No leve QUEM SE MEXE É A CENA, e o texto mora na página que ela abre. São duas metades: `AtrasDoClean` embrulha a pilha
+de baixo no `Video.tsx` (a árvore não muda de forma) e `PecaClean` sai pelo `FundoDoMotion`, do tamanho do quadro.
+A cena começa e termina inteira e nunca descobre a própria janela (`v-clean`); a legenda da tela dividida anda com a emenda.
+`shared/equilibrio.ts` diz o que pesa e quantos momentos cabem; `shared/onde-cabe.ts`, as sugestões
+da fala; `shared/area-do-app.ts`, o que o TikTok, o Reels e o Shorts cobrem (estimativa: não há número oficial).
+Tinta é `shared/pincel.ts` (cerdas com falhas) + `src/remotion/Pincel.tsx`, nunca uma linha grossa.
+Modelo novo de motion: reinicie o dev inteiro, senão o main velho o troca por "titulo".
+
 ## Módulos (o Gerar recap do Levi)
 
 Dois donos no mesmo `main`, sem PR: `modulos/recap/` é do Levi (leviclementino1-creator);

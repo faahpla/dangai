@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clapperboard, Dices, MessageSquareText, Pipette, Scissors } from 'lucide-react'
-import { CARTAZES, ehCartaz, ehDeAnime, MODELOS_DE_ANIME, PAGINA_DO_MODELO, type ImagemDoAnime, type ModeloDeAnime } from '@shared/anime'
+import { CARTAZES, ehCartaz, ehDeAnime, MOMENTOS, PAGINA_DO_MODELO, type ImagemDoAnime, type ModeloDeAnime } from '@shared/anime'
 import { tocaDaSobreposicao, VIDEO_FPS, type SobreposicaoSalva } from '@shared/contract'
 import { novaSemente } from '@shared/estilo-do-motion'
 import { emKatakana } from '@shared/letra-do-anime'
@@ -9,7 +9,6 @@ import { INFO_DO_MODELO, type MotionDoClipe } from '@shared/motion'
 import {
   andarNaCena,
   baixarRecorte,
-  completarSegunda,
   coresDaCena,
   coresDaPaleta,
   lerRecorte,
@@ -23,7 +22,7 @@ import {
 } from '@/store/anime'
 import { falaEntre, nomeDoMotion } from '@/store/motion'
 import { useProject } from '@/store/project'
-import { LegendaDoClipe, VerAnimacao } from './MotionEdit'
+import { DeixarClean, LegendaDoClipe, VerAnimacao } from './MotionEdit'
 import { Botaozinho, Coluna, Deslizante, Grupo, Linha } from './painel'
 import { SeletorDeCor } from './SeletorDeCor'
 
@@ -220,7 +219,7 @@ export function AnimeEdit({ o, motion: m }: { o: SobreposicaoSalva; motion: Moti
   return (
     <>
       <Coluna>
-        <Grupo titulo={info.nome} acao={<VerAnimacao o={o} />}>
+        <Grupo titulo={info.nome} acao={<span className="flex gap-1"><DeixarClean o={o} /><VerAnimacao o={o} /></span>}>
           {info.campos.extra && escrever('extra', info.campos.extra, ehCartaz(m.modelo) ? 24 : 3)}
           {escrever('titulo', info.campos.titulo, 90)}
           {info.campos.apoio && escrever('apoio', info.campos.apoio, 90)}
@@ -268,23 +267,13 @@ export function AnimeEdit({ o, motion: m }: { o: SobreposicaoSalva; motion: Moti
           {ehCartaz(m.modelo) && <Kanji o={o} m={m} mudar={mudar} />}
         </Grupo>
         <Grupo titulo="Trocar o desenho" dica="O que está escrito e a cena continuam.">
-          {[CARTAZES, MODELOS_DE_ANIME.filter((x) => !ehCartaz(x))].map((grupo, i) => (
-            <div key={i} className="flex flex-wrap gap-1">
-              {grupo.map((x) => (
-                <Botaozinho
-                  key={x}
-                  active={m.modelo === x}
-                  onClick={() => {
-                    mudar({ modelo: x })
-                    if (querDuas(x)) void completarSegunda(o.id)
-                  }}
-                  title={INFO_DO_MODELO[x].dica}
-                >
-                  {INFO_DO_MODELO[x].nome}
-                </Botaozinho>
-              ))}
-            </div>
-          ))}
+          <div className="flex flex-wrap gap-1">
+            {MOMENTOS.map((x) => (
+              <Botaozinho key={x} active={m.modelo === x} onClick={() => mudar({ modelo: x })} title={INFO_DO_MODELO[x].dica}>
+                {INFO_DO_MODELO[x].nome}
+              </Botaozinho>
+            ))}
+          </div>
         </Grupo>
       </Coluna>
 

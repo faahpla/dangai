@@ -11,7 +11,7 @@ import { carregarMarcas } from '@/store/marca-dagua'
 import { Bins } from '@/components/Bins'
 import { Divisor } from '@/components/Divisor'
 import { andar } from '@/store/transporte'
-import { LAYOUT_PADRAO, useConsoleFx, useFerramenta, useIma, useLayout, useVisorCheio } from '@/store/layout'
+import { LAYOUT_PADRAO, useConsoleFx, useFerramenta, useIma, useLayout, useAreaDoApp, useVisorCheio } from '@/store/layout'
 import { ConsoleFx } from '@/components/ConsoleFx'
 import { useRecentes } from '@/store/recentes'
 import { acaoDoCombo, comboDoEvento, ehTeclaSolta, useAtalhos } from '@/store/atalhos'
@@ -251,7 +251,9 @@ export function App() {
           return
         }
         const deAssistir: readonly (string | null)[] = [
-          'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim', 'salvar', 'salvarComo', 'velocidade2x',
+          'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim', 'salvar', 'salvarComo', 'velocidade2x', 'areaDoApp',
+          // Trocar a tela assistindo: e assim que se acha o ritmo.
+          'telaEu', 'telaDividida', 'telaAnime', 'desfazer', 'refazer',
         ]
         if (!deAssistir.includes(acao)) return
       }
@@ -411,7 +413,7 @@ export function App() {
       const mexeNoProjeto: readonly string[] = [
         'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim',
         'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'motion', 'marcador',
-        'marcadorAnterior', 'marcadorSeguinte',
+        'marcadorAnterior', 'marcadorSeguinte', 'telaEu', 'telaDividida', 'telaAnime',
       ]
       if (rendering && mexeNoProjeto.includes(acao)) return
 
@@ -433,6 +435,15 @@ export function App() {
         case 'marcadorAnterior':
         case 'marcadorSeguinte':
           andar(acao)
+          break
+        case 'telaEu':
+          store.trocarATela('eu')
+          break
+        case 'telaDividida':
+          store.trocarATela('dividido')
+          break
+        case 'telaAnime':
+          store.trocarATela('anime')
           break
         case 'cortar':
           // Com uma legenda escolhida, corta ELA; nunca cai no bloco de baixo.
@@ -519,6 +530,9 @@ export function App() {
           break
         case 'configuracoes':
           store.openSettings(!store.settingsOpen)
+          break
+        case 'areaDoApp':
+          if (store.audio && store.formato === 'short') useAreaDoApp.getState().proxima()
           break
         case 'visorCheio':
           if (store.audio && store.images.length > 0) useVisorCheio.getState().alternar()

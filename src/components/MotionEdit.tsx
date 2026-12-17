@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { CaseUpper, Dices, MessageSquareText, Pipette, Play, ScanFace, Shuffle } from 'lucide-react'
+import { CaseUpper, Dices, Feather, MessageSquareText, Pipette, Play, ScanFace, Shuffle } from 'lucide-react'
 import { tocaDaSobreposicao, type SobreposicaoSalva } from '@shared/contract'
 import { falaDoMotion, INFO_DO_MODELO, MODELOS_DE_MOTION, novoMotion, type MotionDoClipe } from '@shared/motion'
 import {
@@ -14,8 +14,10 @@ import {
   novaSemente,
   outroEstilo,
 } from '@shared/estilo-do-motion'
-import { corDaCenaEm, falaEntre, lembrarJeito, lugarDoMotion, nomeDoMotion, rostoEm } from '@/store/motion'
+import { corDaCenaEm, deixarClean, falaEntre, lembrarJeito, lugarDoMotion, nomeDoMotion, rostoEm } from '@/store/motion'
 import { ehDeAnime } from '@shared/anime'
+import { ehClean } from '@shared/clean'
+import { versaoClean } from '@shared/equilibrio'
 import { useProject } from '@/store/project'
 import { resolverFonte } from '@/store/projeto/estilo'
 import { EscolherFonte } from './EscolherFonte'
@@ -44,6 +46,17 @@ export function VerAnimacao({ o }: { o: SobreposicaoSalva }) {
     >
       <Play size={11} strokeWidth={1.75} />
       Ver a animação
+    </Botaozinho>
+  )
+}
+
+/** (2.26) A cena forte vira a versao pequena dela, com o mesmo texto. */
+export function DeixarClean({ o }: { o: SobreposicaoSalva }) {
+  if (!o.motion || !versaoClean(o.motion)) return null
+  return (
+    <Botaozinho onClick={() => void deixarClean(o.id)} title="O mesmo texto na versão leve, e o vídeo continua. Ctrl+Z volta.">
+      <Feather size={11} strokeWidth={1.75} />
+      Deixar leve
     </Botaozinho>
   )
 }
@@ -140,7 +153,7 @@ export function MotionEdit({ o, alvos }: { o: SobreposicaoSalva; alvos: readonly
   return (
     <>
       <Coluna>
-        <Grupo titulo={info.nome} acao={<VerAnimacao o={o} />}>
+        <Grupo titulo={info.nome} acao={<span className="flex gap-1"><DeixarClean o={o} /><VerAnimacao o={o} /></span>}>
           {cedo && (
             <div className="flex items-center justify-between gap-2 rounded-sm bg-elevated px-2 py-1.5">
               <span className="text-[11px] leading-snug text-ink-2">A agulha está na entrada: o texto ainda está aparecendo.</span>
@@ -180,7 +193,7 @@ export function MotionEdit({ o, alvos }: { o: SobreposicaoSalva; alvos: readonly
         </Grupo>
         <Grupo titulo="Trocar o modelo" dica="O que está escrito continua; só o desenho e o movimento mudam.">
           <div className="flex flex-wrap gap-1">
-            {MODELOS_DE_MOTION.filter((x) => !ehDeAnime(x)).map((x) => (
+            {MODELOS_DE_MOTION.filter((x) => !ehDeAnime(x) && !ehClean(x)).map((x) => (
               <Botaozinho key={x} active={m.modelo === x} onClick={() => mudar({ modelo: x })} title={INFO_DO_MODELO[x].dica}>
                 {INFO_DO_MODELO[x].nome}
               </Botaozinho>

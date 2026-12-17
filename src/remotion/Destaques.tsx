@@ -1,6 +1,9 @@
+import { useMemo } from 'react'
 import { AbsoluteFill, useVideoConfig } from 'remotion'
 import { assenta } from '@shared/motion'
 import { areaNoQuadro, ehDestaque, progressoDaLinha, progressoDoDestaque, type EfeitoDoClipe } from '@shared/efeitos'
+import { circuloDePincel } from '@shared/pincel'
+import { Tinta } from './Pincel'
 
 /**
  * (2.24) OS DESTAQUES: o marca-texto que corre a frase, o circulo e o risco
@@ -46,11 +49,12 @@ export function Destaques({ efeitos, segundos }: { efeitos: readonly EfeitoDoCli
         if (e.tipo === 'holofote') return <Holofote key={e.id} r={r} p={p} forca={e.forca} k={k} W={W} H={H} />
         const cor = e.cor ?? '#ffe14d'
         if (e.tipo === 'marca-texto') return <MarcaTexto key={e.id} e={e} r={r} p={p} cor={cor} W={W} H={H} />
+        if (e.tipo === 'circulo') return <CirculoDePincel key={e.id} e={e} r={r} p={p} cor={cor} k={k} W={W} H={H} />
         const sorteio = tremido(e.id)
         return (
           <svg key={e.id} width={W} height={H} style={{ position: 'absolute', inset: 0, overflow: 'visible', pointerEvents: 'none' }}>
             <path
-              d={e.tipo === 'circulo' ? caminhoDoCirculo(r, sorteio) : caminhoDoRisco(r, sorteio)}
+              d={caminhoDoRisco(r, sorteio)}
               fill="none"
               stroke={cor}
               strokeWidth={(4 + 14 * e.forca) * k}
@@ -113,19 +117,17 @@ function MarcaTexto({ e, r, p, cor, W, H }: { e: EfeitoDoClipe; r: Caixa; p: num
   )
 }
 
-/** Um circulo que nao fecha certinho: passa do comeco, um pouco por fora. */
-function caminhoDoCirculo(r: Caixa, sorteio: () => number): string {
-  const inicio = -2.3 + sorteio() * 0.4
-  const fase = sorteio() * 6
-  const N = 40
-  const pontos: [number, number][] = []
-  for (let i = 0; i <= N; i++) {
-    const u = i / N
-    const ang = inicio + 2 * Math.PI * 1.1 * u
-    const raio = 1 + 0.035 * Math.sin(ang * 2 + fase) + 0.07 * (u - 0.5)
-    pontos.push([r.x + (r.w / 2) * (1 + Math.cos(ang) * raio), r.y + (r.h / 2) * (1 + Math.sin(ang) * raio)])
-  }
-  return curvaPor(pontos)
+/** O circulo de tinta (shared/pincel.ts): nao fecha certinho, passa do comeco e sai falhando. */
+function CirculoDePincel({ e, r, p, cor, k, W, H }: { e: EfeitoDoClipe; r: Caixa; p: number; cor: string; k: number; W: number; H: number }) {
+  const grossura = (7 + 24 * e.forca) * k
+  const tinta = useMemo(() => circuloDePincel(Math.floor(tremido(e.id)() * 9999), grossura, r.w / 2, r.h / 2), [e.id, grossura, r.w, r.h])
+  return (
+    <svg width={W} height={H} style={{ position: 'absolute', inset: 0, overflow: 'visible', pointerEvents: 'none' }}>
+      <g transform={`translate(${(r.x + r.w / 2).toFixed(2)} ${(r.y + r.h / 2).toFixed(2)})`}>
+        <Tinta p={tinta} cor={cor} ate={mao(p)} />
+      </g>
+    </svg>
+  )
 }
 
 /** O risco embaixo: vai, e volta um pouco mais curto. */

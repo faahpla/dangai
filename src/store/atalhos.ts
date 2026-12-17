@@ -30,6 +30,9 @@ export const ACOES = [
   { id: 'excluir', nome: 'Excluir o que estiver selecionado', grupo: 'Edição', padrao: ['X', 'Delete', 'Backspace'] },
   { id: 'ima', nome: 'Ligar / desligar o ímã', grupo: 'Edição', padrao: ['N'] },
   { id: 'caberTudo', nome: 'Caber tudo na linha do tempo (largura e faixas)', grupo: 'Reprodução', padrao: ['Shift+Z'] },
+  { id: 'telaEu', nome: 'Tela: só eu, daqui em diante', grupo: 'Você no vídeo', padrao: ['1'] },
+  { id: 'telaDividida', nome: 'Tela: dividida, daqui em diante', grupo: 'Você no vídeo', padrao: ['2'] },
+  { id: 'telaAnime', nome: 'Tela: só o anime, daqui em diante', grupo: 'Você no vídeo', padrao: ['3'] },
   { id: 'texto', nome: 'Texto novo na agulha', grupo: 'Edição', padrao: ['T'] },
   { id: 'motion', nome: 'Motion e climas (a galeria)', grupo: 'Edição', padrao: ['Shift+T'] },
   { id: 'marcador', nome: 'Marcador na agulha (de novo tira)', grupo: 'Edição', padrao: ['M'] },
@@ -48,6 +51,7 @@ export const ACOES = [
   { id: 'bins', nome: 'Bins', grupo: 'Telas', padrao: [] },
   { id: 'consoleFx', nome: 'FX Console (buscar nas bins)', grupo: 'Telas', padrao: ['Ctrl+Space'] },
   { id: 'configuracoes', nome: 'Configurações', grupo: 'Telas', padrao: ['Ctrl+,'] },
+  { id: 'areaDoApp', nome: 'Área do TikTok / Reels / Shorts na prévia (troca)', grupo: 'Telas', padrao: ['A'] },
   { id: 'visorCheio', nome: 'Assistir em tela cheia', grupo: 'Telas', padrao: ['F'] },
 ] as const satisfies readonly { id: string; nome: string; grupo: string; padrao: readonly string[] }[]
 

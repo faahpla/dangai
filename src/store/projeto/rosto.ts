@@ -1,7 +1,8 @@
 import { duracaoEditada, fatorDaVelocidade, type EdicaoDeAudio } from '@shared/edicao-de-audio'
 import { classifyFile, type ScriptBlock } from '@shared/channels'
 import { medidasDo, type ImageAsset } from '@shared/contract'
-import { ehCapaDoRosto, NOMES_DOS_LUGARES, type LugarDoRosto, type RostoDoProjeto } from '@shared/rosto'
+import { ehCapaDoRosto, lugarDoBloco, NOMES_DOS_LUGARES, type LugarDoRosto, type RostoDoProjeto } from '@shared/rosto'
+import { blocosParaSugerir, divisaoDele, instanteDaTroca, modoDoLugar, pintarATela, sugerirATela, trechosDaTela, type BlocoDaTela, type Modo } from '@shared/dinamica'
 import { avisar } from '../aviso'
 import { perguntar } from '../pergunta'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
@@ -12,7 +13,7 @@ export type RostoAberto = RostoDoProjeto & { url: string }
 /** Do store do editor (ver ../project.ts): o rosto dele no video (shared/rosto.ts). */
 export type FatiaDoRosto = Pick<
   ProjectState,
-  'comecarComRosto' | 'juntarVideoDaGravacao' | 'tirarVideoDaGravacao' | 'ajustarSincroniaDoRosto' | 'mudarRosto' | 'definirLugarDoRosto' | 'definirRostoDaFrase' | 'enquadrarRostoSozinho' | 'refreshRosto'
+  'comecarComRosto' | 'juntarVideoDaGravacao' | 'tirarVideoDaGravacao' | 'ajustarSincroniaDoRosto' | 'mudarRosto' | 'definirLugarDoRosto' | 'trocarATela' | 'pintarTela' | 'sugerirTela' | 'definirRostoDaFrase' | 'enquadrarRostoSozinho' | 'refreshRosto'
 >
 
 const nomeDo = (caminho: string): string => caminho.split(/[\\/]/).pop() ?? caminho
@@ -49,6 +50,16 @@ export async function assarRosto(
     if (nova.ok && nova.value[0]) imagens = get().images.map((i) => (ehCapaDoRosto(i.path, anterior) ? nova.value[0]! : i))
   }
   return { rosto, imagens, erro: null }
+}
+
+/** A tela de cada bloco, como ela sai no video, e onde ainda falta a cena do anime. */
+export function blocosDaTela(s: Pick<ProjectState, 'plan' | 'images' | 'rosto'>): BlocoDaTela[] {
+  if (!s.plan || !s.rosto) return []
+  return s.plan.scenes.map((c) => {
+    const caminho = s.images[c.imageIndex]?.path
+    const lugar = lugarDoBloco(c, caminho, s.rosto)
+    return { de: c.start, ate: c.end, lugar, falta: lugar === 'cheio' && c.rosto !== undefined && c.rosto !== 'cheio' && ehCapaDoRosto(caminho, s.rosto) }
+  })
 }
 
 /** O trecho do roteiro em que este instante cai. */
@@ -133,6 +144,73 @@ export const fatiaDoRosto = (set: SetProjeto, get: GetProjeto): FatiaDoRosto => 
     } else {
       avisar(`${semCena.length} ${semCena.length === 1 ? 'bloco só tem você' : 'blocos só têm você'}: escolha a cena do anime em cada um para valer.`, 9000)
     }
+  },
+
+  /*
+   * A MESA DE CORTE (2.26): dali em diante a tela e esta, ate a proxima troca.
+   * Vale com o video tocando -- e o jeito de achar o ritmo ouvindo. Nao muda a
+   * escolha nem a agulha dele.
+   */
+  trocarATela: (modo) => {
+    const s = get()
+    const { plan, rosto, transcript, playhead, playing, formato } = s
+    if (!plan || !rosto) return
+    const cortes = plan.scenes.map((c) => c.start)
+    const t = s.cenasTrancadas ? playhead : instanteDaTroca(playhead, cortes, transcript?.words ?? [], playing)
+    // Um fio depois do corte: o trecho que comeca ali, e nao o que acaba.
+    const trecho = trechosDaTela(blocosDaTela(s)).find((x) => t + 1e-3 >= x.de && t + 1e-3 < x.ate)
+    if (!trecho) return
+    const lugar: LugarDoRosto = modo === 'eu' ? 'cheio' : modo === 'anime' ? 'nenhum' : divisaoDele(plan.scenes.map((c) => c.rosto), formato === 'long')
+    if (modoDoLugar(trecho.lugar) === modo && !trecho.falta) return
+    /*
+     * Pedindo o anime: para no primeiro bloco em que so ha ele. Ali a tela ja e
+     * dele, e a troca deixaria um pedaco pedindo uma cena que ninguem escolheu.
+     */
+    const soEle = plan.scenes.filter((c) => ehCapaDoRosto(s.images[c.imageIndex]?.path, rosto) && c.end > t + 1e-3 && c.start < trecho.ate - 1e-3)
+    const primeiro = modo === 'eu' ? undefined : soEle[0]
+    get().pintarTela(t, primeiro && primeiro.start > t + 1e-3 ? primeiro.start : trecho.ate, lugar)
+  },
+
+  pintarTela: (de, ate, lugar) => {
+    const s = get()
+    const { plan, images, rosto, scriptBlocks, selectedScene, selecionados } = s
+    if (!plan || !rosto || ate - de < 1e-3) return
+    const p = pintarATela(plan, images, de, ate, lugar, s.cenasTrancadas)
+    if (p.blocos.length === 0) return
+    // A frase inteira com a mesma tela leva a escolha para a etapa das cenas.
+    const blocos =
+      scriptBlocks?.map((b, i) => {
+        const dela = p.plan.scenes.filter((c) => fraseEm(scriptBlocks, c.start) === i)
+        return dela.length > 0 && dela.every((c) => c.rosto === lugar) ? { ...b, rosto: lugar } : b
+      }) ?? scriptBlocks
+    set({
+      plan: p.plan,
+      images: p.images,
+      scriptBlocks: blocos,
+      selectedScene: selectedScene === null ? null : p.paraOnde(selectedScene),
+      selecionados: [...new Set(selecionados.map(p.paraOnde))],
+      planEdited: true,
+      projectDirty: true,
+    })
+    const depois = blocosDaTela(get())
+    if (p.blocos.some((i) => depois[i]?.falta)) avisar('Aqui ainda não há cena do anime: escolha uma clicando no pedaço listrado da faixa Tela.', 6000)
+  },
+
+  /** Uma dinamica para comecar, nos cortes que ja existem. Um Ctrl+Z volta. */
+  sugerirTela: () => {
+    const s = get()
+    const { plan, images, rosto, transcript, formato } = s
+    if (!plan || !rosto) return
+    const cenas = plan.scenes.map((c) => ({ de: c.start, ate: c.end, temCena: !ehCapaDoRosto(images[c.imageIndex]?.path, rosto) }))
+    if (!cenas.some((c) => c.temCena)) {
+      avisar('Escolha primeiro as cenas do anime: sem elas, o vídeo é só você.', 7000)
+      return
+    }
+    const lugares = sugerirATela(blocosParaSugerir(cenas, transcript?.words ?? []), divisaoDele(plan.scenes.map((c) => c.rosto), formato === 'long'), formato)
+    set({ plan: { ...plan, scenes: plan.scenes.map((c, i) => ({ ...c, rosto: lugares[i]! })) }, planEdited: true, projectDirty: true })
+    const n = { eu: 0, dividido: 0, anime: 0, janela: 0 } satisfies Record<Modo, number>
+    for (const t of trechosDaTela(blocosDaTela(get()))) n[modoDoLugar(t.lugar)] += 1
+    avisar(`Pronto: ${n.eu}x só você, ${n.dividido}x dividida, ${n.anime}x só anime. Ajuste nas teclas 1, 2 e 3; Ctrl+Z volta como estava.`, 8000)
   },
 
   /** Na etapa das cenas: o jeito desta frase. null = o de sempre (sem cena, so ele; com cena, so o anime). */

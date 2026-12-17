@@ -13,6 +13,11 @@ import { z } from 'zod'
 export const CARTAZES = ['cartaz', 'perfil', 'muro', 'olhar', 'retrato'] as const
 export const MODELOS_DE_ANIME = ['entrada', 'golpe', 'manga', 'impacto', 'duelo', 'posto', 'episodio', 'fala', ...CARTAZES] as const
 export type ModeloDeAnime = (typeof MODELOS_DE_ANIME)[number]
+/**
+ * (2.26) Os que a galeria ainda oferece: "o que for muito extravagante tu tira
+ * fora". Os outros so continuam desenhados para os projetos que ja os usam.
+ */
+export const MOMENTOS = ['entrada', 'retrato', 'olhar', 'muro'] as const satisfies readonly ModeloDeAnime[]
 export const ehDeAnime = (m: string): m is ModeloDeAnime => (MODELOS_DE_ANIME as readonly string[]).includes(m)
 
 export const ehCartaz = (m: string): boolean => (CARTAZES as readonly string[]).includes(m)

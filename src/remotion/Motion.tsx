@@ -4,6 +4,8 @@ import { VIDEO_FPS } from '@shared/contract'
 import { kanjiDoCartaz } from '@shared/letras-do-cartaz'
 import { ehDeAnime, PAGINA_DO_MODELO, type ModeloDeAnime } from '@shared/anime'
 import { CenaDeAnime } from './Anime'
+import { cleanTemLugar, ehClean, type ModeloClean } from '@shared/clean'
+import { PecaClean } from './Clean'
 import {
   circuloAMao,
   corDeCima,
@@ -863,7 +865,7 @@ function Capitulo({ c }: { c: Contexto }) {
   )
 }
 
-const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime>, (p: { c: Contexto }) => React.ReactNode> = {
+const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime | ModeloClean>, (p: { c: Contexto }) => React.ReactNode> = {
   ficha: Ficha,
   titulo: Titulo,
   numero: Numero,
@@ -893,6 +895,7 @@ export function FundoDoMotion({ motion: m, duracao, x = 0, y }: { motion: Motion
   const pontos = useMemo(() => (m.fundo === 'reticula' ? reticulaDeManga(W, H, cx, cy) : ''), [m.fundo, W, H, cx, cy])
   // A cena de anime ja e a tela inteira.
   if (ehDeAnime(m.modelo)) return null
+  if (ehClean(m.modelo)) return <PecaClean motion={{ ...m, modelo: m.modelo }} duracao={duracao} x={x} y={y} />
   if (m.modelo === 'capitulo') {
     /*
      * DOIS PAINEIS: o da cor de destaque passa na frente, e o do fundo vem logo
@@ -967,6 +970,17 @@ function FiltroDaTinta({ id, k, semente }: { id: string; k: number; semente: num
 /** O motion na tela: a cena de anime (que cobre o quadro todo) ou o texto por cima do video. */
 export function MotionNoVideo(p: PropsDoMotion) {
   const m = p.motion
+  const { width, height } = useVideoConfig()
+  // (2.26) O clean e desenhado no FundoDoMotion, do tamanho do quadro: aqui fica so a caixa que ele arrasta.
+  if (ehClean(m.modelo)) {
+    const k = Math.min(width, height) / 1080
+    const lado = 410 * m.tamanho * k
+    return (
+      <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center' }}>
+        {cleanTemLugar(m.modelo) && <div data-texto={p.id} style={{ width: lado, height: lado }} />}
+      </AbsoluteFill>
+    )
+  }
   if (!ehDeAnime(m.modelo)) return <MotionDeTexto {...p} />
   if (p.fonte) carregarFonte(p.fonte.family, p.fonte.url)
   return (

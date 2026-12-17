@@ -4,6 +4,7 @@ import { buildScriptIndex } from '@shared/script-reader'
 import { classifyFile, type FamiliaDeFonteDoPc } from '@shared/channels'
 import { avisar } from './aviso'
 import { ehAGravacaoDele, fatiaDoRosto, type RostoAberto } from './projeto/rosto'
+import { divisaoNoFormato } from '@shared/dinamica'
 import type { LugarDoRosto, RostoDoProjeto } from '@shared/rosto'
 import { useMarcas } from './marca-dagua'
 import { graoPadrao } from './grao'
@@ -190,6 +191,12 @@ export interface ProjectState {
   mudarRosto: (mudanca: Partial<RostoDoProjeto>) => void
   /** Onde ele fica nestes blocos (tela inteira, dividida, janelinha, fora). */
   definirLugarDoRosto: (indices: readonly number[], lugar: LugarDoRosto) => void
+  /** (2.26) Da agulha ate a proxima troca, a tela e esta (teclas 1, 2 e 3). */
+  trocarATela: (modo: 'eu' | 'dividido' | 'anime') => void
+  /** Um pedaco do video com esta tela: parte os blocos das pontas se preciso. */
+  pintarTela: (de: number, ate: number, lugar: LugarDoRosto) => void
+  /** Distribui ele, a divisao e o anime pelos cortes que ja existem. */
+  sugerirTela: () => void
   /** O mesmo, por frase, na etapa das cenas. null = o de sempre. */
   definirRostoDaFrase: (indices: readonly number[], lugar: LugarDoRosto | null) => void
   enquadrarRostoSozinho: () => Promise<void>
@@ -1631,8 +1638,12 @@ export const useProject = create<ProjectState>((set, get) => ({
     // video com as regras de short num quadro que nao e o delas.
     set(formato === 'long' ? { formato, captionsEnabled: false } : { formato })
     await window.dangai.setFormato(formato)
+    if (!get().rosto) return
+    const vira = <T extends { rosto?: LugarDoRosto | undefined }>(x: T): T => (x.rosto ? { ...x, rosto: divisaoNoFormato(x.rosto, formato === 'long') } : x)
+    const { plan, scriptBlocks } = get()
+    set({ scriptBlocks: scriptBlocks?.map(vira) ?? null, ...(plan ? { plan: { ...plan, scenes: plan.scenes.map(vira) }, planEdited: true } : {}) })
     // O rosto era enquadrado para o outro formato.
-    if (get().rosto) await get().enquadrarRostoSozinho()
+    await get().enquadrarRostoSozinho()
   },
 
   selectScene: (index) =>

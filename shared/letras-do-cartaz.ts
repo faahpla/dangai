@@ -110,6 +110,10 @@ function desenhar(c: string, h: number): GlifoAlto | null {
     case '.': return { largura: T, formas: [ret(0, h - B, T, h)] }
     case ',': return { largura: T, formas: [horario([[0, h - B], [T, h - B], [T, h], [T * 0.4, h + 13], [0, h + 13], [4, h]])] }
     case ':': return { largura: T, formas: [ret(0, h - B, T, h), ret(0, m - q, T, m + q)] }
+    case '+': return { largura: 40, formas: [ret(0, m - q, 40, m + q), ret(20 - q, m - 20, 20 + q, m + 20)] }
+    case '/': return { largura: 34, formas: [horario([[34 - T, 0], [34, 0], [T, h], [0, h]])] }
+    case '%': return { largura: 62, formas: [ret(0, 0, 26, 26), ret(36, h - 26, 62, h), horario([[44, 0], [60, 0], [18, h], [2, h]])] }
+    case '$': return feito(w, se(8), sd(8), E(B + 8, m - q), H(m - q, 5, w - 5), D(m + q, h - B - 8), ie(h - 8), id(h - 8), M(-6, 10), M(h - 10, h + 6))
     case '-': return { largura: 26, formas: [ret(0, m - q, 26, m + q)] }
     case "'": return { largura: 12, formas: [ret(0, 0, 12, 24)] }
     case '&': return feito(w, se(), sd(), E(B, m - q), H(m - q, 0, w), E(m + q, h - B), ie(), id(), D(m - q, h - B))

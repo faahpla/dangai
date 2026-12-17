@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { imagemDoAnimeSchema, MODELOS_DE_ANIME } from './anime'
+import { MODELOS_CLEAN } from './clean'
 import { camposDoEstilo, temposDaFala, type PalavraDita } from './estilo-do-motion'
 
 /**
@@ -32,6 +33,8 @@ export const MODELOS_DE_MOTION = [
   'capitulo',
   // (2.25) A cena vira desenho junto com a letra (shared/anime.ts).
   ...MODELOS_DE_ANIME,
+  // (2.26) O dia a dia: a cena abre espaco para o texto, e continua tocando (shared/clean.ts).
+  ...MODELOS_CLEAN,
 ] as const
 export type ModeloDeMotion = (typeof MODELOS_DE_MOTION)[number]
 
@@ -263,6 +266,54 @@ export const INFO_DO_MODELO: Record<ModeloDeMotion, InfoDoModelo> = {
     campos: { titulo: 'Nome', apoio: 'Linha de baixo (opcional)', extra: null },
     exemplo: { titulo: 'Nome', apoio: 'Quem ele é' },
     dur: 3.2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  nome: {
+    nome: 'Nome por trás',
+    dica: 'A cena encolhe um pouco e o nome sobe de trás dela. Nunca tampa o rosto de ninguém',
+    campos: { titulo: 'Nome', apoio: 'Quem é (opcional)', extra: null },
+    exemplo: { titulo: 'Nome', apoio: 'Quem ele é na história', escurecer: 0 },
+    dur: 2.6,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  palavra: {
+    nome: 'Palavra janela',
+    dica: 'A câmera sai de dentro da letra, a cena continua tocando na palavra, e a câmera entra de novo',
+    campos: { titulo: 'Palavra ou frase curta', apoio: null, extra: null },
+    exemplo: { titulo: 'palavra', apoio: '', escurecer: 0 },
+    dur: 1.9,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  fonte: {
+    nome: 'Lombada',
+    dica: 'A cena anda para o lado e mostra uma tira com o capítulo ou o episódio, como a lombada de um mangá',
+    campos: { titulo: 'De onde saiu', apoio: 'Detalhe (opcional)', extra: null },
+    exemplo: { titulo: 'Capítulo 331', apoio: 'Mangá', escurecer: 0 },
+    dur: 2.8,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  passo: {
+    nome: 'Próximo da lista',
+    dica: 'A cena abre espaço e o número troca, da altura da tela. Quem vê sabe quanto falta, e fica',
+    campos: { titulo: 'Item', apoio: null, extra: 'Qual de quantos (2/5)' },
+    exemplo: { titulo: 'Nome do item', apoio: '', extra: '2/5', escurecer: 0 },
+    dur: 2,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  dado: {
+    nome: 'Número que empurra',
+    dica: 'O número cresce contando e empurra a cena para baixo',
+    campos: { titulo: 'Número', apoio: 'O que ele conta', extra: null },
+    exemplo: { titulo: '8x', apoio: 'mais rápido', escurecer: 0 },
+    dur: 2.6,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  apontar: {
+    nome: 'Repare aqui',
+    dica: 'A câmera chega no detalhe e o resto da cena apaga. Arraste na prévia até o lugar certo',
+    campos: { titulo: 'O que é', apoio: 'Detalhe (opcional)', extra: null },
+    exemplo: { titulo: 'Repare aqui', apoio: '', escurecer: 0 },
+    dur: 2.4,
     y: { vertical: 0, horizontal: 0 },
   },
 }
