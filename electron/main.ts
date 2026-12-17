@@ -30,6 +30,8 @@ import { configureFontes, ensureFontesDir } from './services/fontes'
 import { configureUpscale, configureUpscaleCache } from './services/upscale'
 import { configurarFaxina, limparAoSair } from './services/faxina'
 import { cacheDir as cacheDoRender } from './services/assets'
+import { encerrarPreparos } from './services/clips'
+import { encerrarRosto } from './services/rosto'
 import { startUpdater } from './services/updater'
 import { configureWhisper, encerrarWhisper } from './services/whisper'
 import { configureFaces } from './services/faces'
@@ -335,6 +337,8 @@ app.whenReady().then(async () => {
 // Um modulo pode segurar a saida (um download, um motor fechando), com teto.
 app.on('before-quit', (evento) => segurarSaida(evento, () => app.quit()))
 app.on('before-quit', encerrarWhisper)
+app.on('before-quit', encerrarPreparos)
+app.on('before-quit', encerrarRosto)
 // A janela de um plugin (o Fresh Air) e outro programa: fecha junto com o Dangai.
 app.on('before-quit', fecharJanelasDosPlugins)
 // (20/11) O motor do AnCut e o download do B-roll nao ficam orfaos segurando a placa e a rede.

@@ -162,6 +162,8 @@ export const IPC = {
   videoDaGravacao: 'rosto:video-da-gravacao',
   copiaLeveDoRosto: 'rosto:copia-leve',
   progressoDoRosto: 'rosto:progresso',
+  preparoDeClipe: 'clipe:preparo',
+  originalDoRosto: 'rosto:original',
   gravarRosto: 'rosto:gravar',
   enquadrarRosto: 'rosto:enquadrar',
   abrirRosto: 'rosto:abrir',
@@ -253,6 +255,16 @@ export const IPC = {
 
 export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg'] as const
 export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const
+/** A copia de um clipe longo, sendo feita enquanto ele ja edita com o original. */
+export interface PreparoDeClipe {
+  /** O endereco que a janela esta usando no lugar (a `urlSource` provisoria e ele com "&inteiro"). */
+  provisoria: string
+  nome: string
+  fracao: number
+  pronto?: { url: string; urlSource: string }
+  erro?: string
+}
+
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm', 'mkv'] as const
 
 export function classifyFile(
@@ -928,7 +940,7 @@ export interface DangaiBridge {
     IpcResult<{ path: string; pedacos: string[]; ancut: 'atualizado' | 'sem-banco' | 'episodio-nao-encontrado'; segundos: number }>
   >
   /** Medidas, duracao e se o video tem audio. */
-  sondarVideo(path: string): Promise<IpcResult<{ width: number; height: number; durationSec: number; temAudio: boolean }>>
+  sondarVideo(path: string): Promise<IpcResult<{ width: number; height: number; durationSec: number; temAudio: boolean; celular: boolean }>>
   /**
    * Andamento da varredura. So fala quando ha episodio novo para preparar --
    * a primeira varredura de um acervo grande leva perto de um minuto gerando as
@@ -1178,6 +1190,10 @@ export interface DangaiBridge {
   /** A copia leve da gravacao para a etapa de audio mostrar o rosto. Devolve a URL. */
   copiaLeveDoRosto(caminho: string): Promise<IpcResult<string>>
   onProgressoDoRosto(listener: (p: { caminho: string; fracao: number }) => void): () => void
+  /** A URL da gravacao como ela veio: o Chrome toca HEVC, 60 quadros e HDR sem copia nenhuma. */
+  originalDoRosto(caminho: string): Promise<IpcResult<string>>
+  /** Um clipe longo, que entrou com o original, esta ganhando a copia dele por tras. */
+  onPreparoDeClipe(listener: (p: PreparoDeClipe) => void): () => void
   /** Corta o video do rosto como a narracao, ao lado da gravacao. null = nenhum trecho tem video. */
   gravarRosto(edicao: EdicaoDeAudio, duracao: number, aspecto: number, anterior: RostoDoProjeto | null): Promise<IpcResult<RostoDoProjeto | null>>
   /** Procura o rosto no quadro de novo. null = nao achou. */

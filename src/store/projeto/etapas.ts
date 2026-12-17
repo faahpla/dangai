@@ -1,3 +1,4 @@
+import { esperarRosto } from '../rosto-por-tras'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 
 /** Do store do editor (ver ../project.ts): as etapas do video, na barra de cima. */
@@ -35,6 +36,16 @@ export const fatiaDasEtapas = (set: SetProjeto, get: GetProjeto): FatiaDasEtapas
     if (etapa === 'roteiro') {
       set({ etapaDoRoteiro: true, etapaDoAudio: false, libraryOpen: false, replaceTarget: null })
       return
+    }
+    /*
+     * A edicao precisa do rosto dele: se o video ainda esta sendo cortado, espera
+     * mostrando quanto falta (as Cenas nao esperam: so a montagem). Se ele foi
+     * para outro lugar enquanto isso, fica onde ele foi.
+     */
+    if (etapa === 'edicao') {
+      const naTela = etapaAtual(s)
+      await esperarRosto(set, get)
+      if (etapaAtual(get()) !== naTela) return
     }
     set({ etapaDoAudio: false, etapaDoRoteiro: false })
     if (etapa === 'cenas') {

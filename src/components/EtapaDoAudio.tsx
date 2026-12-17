@@ -141,6 +141,12 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
   const [comEfeitos, setComEfeitos] = useState(true)
   const [ondas, setOndas] = useState<Record<string, OndaDaGravacao> | null>(null)
   const [som, setSom] = useState<AudioEditado | null>(null)
+  /*
+   * (17/12) O SOM CRU PRIMEIRO. Limpar a voz de 7 min leva meio minuto, e ate la
+   * a onda ficava vazia e o play mudo. Agora ele ja ouve e corta com o som
+   * original; o tratado entra no lugar quando fica pronto, sem parar o play.
+   */
+  const [tratado, setTratado] = useState(false)
   const [andamento, setAndamento] = useState<string | null>(null)
   const recado = useAviso((s) => s.texto)
   const [erro, setErro] = useState<string | null>(null)
@@ -188,7 +194,13 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
   useEffect(() => {
     let vivo = true
     const t = setTimeout(() => {
+      let chegou = false
+      if (comEfeitos && !ondas)
+        void window.dangai.ondaDaEdicao(edicao, false).then((r) => {
+          if (vivo && !chegou && r.ok) setOndas(r.value)
+        })
       void window.dangai.ondaDaEdicao(edicao, comEfeitos).then((r) => {
+        chegou = true
         if (!vivo) return
         // O andamento que a onda deixou ("Lendo a gravação...") nao pode ficar girando depois dela.
         setAndamento(null)
@@ -215,11 +227,19 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
     let vivo = true
     const t = setTimeout(() => {
       setErro(null)
+      let chegou = false
+      if (comEfeitos && !tratado)
+        void window.dangai.renderizarEdicao(edicao, false).then((r) => {
+          if (vivo && !chegou && r.ok) setSom(r.value)
+        })
       void window.dangai.renderizarEdicao(edicao, comEfeitos).then((r) => {
+        chegou = true
         if (!vivo) return
         setAndamento(null)
-        if (r.ok) setSom(r.value)
-        else setErro(r.error)
+        if (r.ok) {
+          setSom(r.value)
+          if (comEfeitos) setTratado(true)
+        } else setErro(r.error)
       })
     }, 300)
     return () => {
@@ -800,6 +820,7 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
               <>
                 <Loader2 size={12} className="animate-spin text-accent" />
                 {andamento}
+                {comEfeitos && !tratado && som && ' Já dá para ouvir e cortar com o som original.'}
               </>
             ) : recado ? (
               // (20/11) O recado da barra de baixo, AQUI: a etapa cobre a tela inteira e ele nao via

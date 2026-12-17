@@ -53,6 +53,18 @@ da narração, quadro N = quadro N do vídeo final. Quem muda a narração (Pron
 gravá-lo de novo, senão a boca sai da voz. O lugar mora no bloco (`scene.rosto`) e na frase
 (`ScriptBlock.rosto`); bloco só com ele usa a capa (`rosto.capa`) como imagem.
 
+**Gravação pesada do celular (2.27): o original entra na hora, a cópia vem por trás.** O Chrome toca o .MOV do iPhone direto.
+Clipe com mais de 45 s entra com um endereço provisório (`prepararPorTras` em `assets.ts`) e `src/store/preparo.ts` o troca quando a cópia
+fica pronta, sem passo de Ctrl+Z; o render espera (`clipesProntos`). O primeiro "Pronto" só grava o som: o rosto é cortado por trás
+(`src/store/rosto-por-tras.ts`) e só a montagem e a Edição esperam (`esperarRosto`); o corte cede o processador ao Whisper.
+Não decodificar pela placa de vídeo: ela ignora a rotação do celular e o rosto sai deitado.
+
+## O painel do que está escolhido (2.27)
+
+"Não quero ficar scrollando pra achar alguma coisa": um assunto por aba, cada aba cabendo sem rolar em 1920x1009 com a linha do tempo alta (393 px de painel).
+As abas e os nomes por tipo (bloco, clipe, texto, motion, ajuste) moram em `SECOES` (`src/store/painel.ts`) e aparecem na `AbasDoPainel`.
+Controle novo entra na aba do assunto dele; se a aba passar da altura, divida em colunas, não empilhe.
+
 ## As cenas de anime (2.25)
 
 Motion que cobre a tela: `shared/anime.ts` (modelos, imagem, medidas), `shared/letra-do-anime.ts` (a letra do

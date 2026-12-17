@@ -3,6 +3,7 @@ import { abrirGaleria } from '@/store/motion'
 import { useEffect, useRef } from 'react'
 import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
+import { aplicarPreparo } from '@/store/preparo'
 import { startAutosave } from '@/store/autosave'
 import { desfazer, refazer, startUndo } from '@/store/undo'
 import { aplicarEstiloGuardado, startEstiloLegenda } from '@/store/estilo-legenda'
@@ -167,6 +168,9 @@ export function App() {
     () => window.dangai.onVideoProntoProgress((p) => useProject.getState().setVideoProntoProgresso(p)),
     [],
   )
+
+  // O clipe longo que entrou com o original ganhou a copia dele.
+  useEffect(() => window.dangai.onPreparoDeClipe(aplicarPreparo), [])
 
   // A primeira varredura da biblioteca gera as miniaturas locais e leva perto de
   // um minuto. Sem este sinal, um minuto parado parece travamento.

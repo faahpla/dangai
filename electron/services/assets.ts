@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { ImageAsset } from '@shared/contract'
 import { medidasAtuais } from './formato'
-import { classifyFile } from '@shared/channels'
+import { classifyFile, type PreparoDeClipe } from '@shared/channels'
 import { publish } from './media-server'
 import { clipeInvertido } from './inverter'
 import { ehDoManga } from './manga'
@@ -17,6 +17,7 @@ import {
   makeClipThumbnail,
   probeClip,
   versaoSdr,
+  CLIPE_LONGO_SEC,
 } from './clips'
 import { idNovo } from './faxina'
 
@@ -176,6 +177,75 @@ export async function reframeImage(
   return publish(await makeRenderReady(fonte, id, focusX, focusY))
 }
 
+/*
+ * CLIPE LONGO ABRE NA HORA (17/12): "o bruto e longo e pesado... fica lendo
+ * eternamente, e isso nao pode acontecer". 7 min do iPhone (HEVC, 60 quadros,
+ * HDR) levavam 6 min convertendo ANTES de qualquer coisa aparecer.
+ *
+ * O Chrome toca o arquivo como ele veio. Entao a previa usa o ORIGINAL, e a
+ * copia (a cor certa para o render, o recorte) e feita por tras, em prioridade
+ * baixa. Pronta, a janela troca os enderecos; quem renderizar antes espera por
+ * ela (clipesProntos). Os enderecos provisorios levam o id: cada clipe tem o seu,
+ * e os pedacos de um bloco cortado no meio do caminho continuam achando o dono.
+ */
+type Final = { url: string; urlSource: string }
+const provisorios = new Map<string, { nome: string; fracao: number; pronto: Promise<Final> }>()
+let aoPreparar: (p: PreparoDeClipe) => void = () => {}
+export function avisarPreparos(f: (p: PreparoDeClipe) => void): void {
+  aoPreparar = f
+}
+
+function prepararPorTras(path: string, id: string, x: number, y: number, duasPassadas: boolean): Final {
+  const base = `${publish(path)}?p=${id}`
+  const nome = basename(path)
+  const item = { nome, fracao: 0, pronto: Promise.resolve({ url: base, urlSource: base }) }
+  let ultimo = -1
+  const andou = (f: number): void => {
+    item.fracao = f
+    const pct = Math.floor(f * 100)
+    if (pct === ultimo) return
+    ultimo = pct
+    aoPreparar({ provisoria: base, nome, fracao: f })
+  }
+  item.pronto = (async () => {
+    // HDR e com recorte: a cor e depois o corte. Senao, uma passada so.
+    const fonte = await versaoSdr(path, (f) => andou(duasPassadas ? f * 0.7 : f))
+    const render = await makeClipRenderReady(fonte, id, x, y, await probeClip(fonte), (f) => andou(duasPassadas ? 0.7 + f * 0.3 : f))
+    return { url: publish(render), urlSource: publish(fonte) }
+  })()
+  provisorios.set(base, item)
+  item.pronto.then(
+    (pronto) => aoPreparar({ provisoria: base, nome, fracao: 1, pronto }),
+    (e: unknown) => aoPreparar({ provisoria: base, nome, fracao: 1, erro: e instanceof Error ? e.message : String(e) }),
+  )
+  return { url: base, urlSource: `${base}&inteiro` }
+}
+
+/**
+ * As props do render com os clipes ja prontos: troca cada endereco provisorio
+ * pelo da copia, esperando a que ainda esta sendo feita.
+ */
+export async function clipesProntos<T>(props: T, cancelado: () => boolean, onProgress: (m: string) => void): Promise<T> {
+  let texto = JSON.stringify(props)
+  for (const [base, item] of provisorios) {
+    if (!texto.includes(base)) continue
+    let final: Final | null = null
+    let erro: unknown = null
+    item.pronto.then((f) => (final = f), (e: unknown) => (erro = e))
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 0))
+      if (final || erro || cancelado()) break
+      onProgress(`Terminando de preparar "${item.nome}"... ${Math.floor(item.fracao * 100)}%`)
+      await new Promise((r) => setTimeout(r, 400))
+    }
+    if (cancelado()) return props
+    if (erro) throw new Error(`Não deu para preparar "${item.nome}": ${erro instanceof Error ? erro.message : String(erro)}`)
+    const { url, urlSource } = final as unknown as Final
+    texto = texto.replaceAll(`${base}&inteiro`, urlSource).replaceAll(base, url)
+  }
+  return JSON.parse(texto) as T
+}
+
 async function importOne(
   path: string,
   focus: ImportFocus | undefined,
@@ -212,6 +282,8 @@ const FRAMES_DE_ROSTO = [0.25, 0.5, 0.75] as const
  * continua sendo UM para o bloco inteiro: seguir o rosto quadro a quadro faria
  * a imagem deslizar sozinha, que e pior que um recorte fixo levemente errado.
  */
+const semRecorte = (c: { width: number; height: number }, m = medidasAtuais()): boolean => Math.abs(c.width / c.height - m.width / m.height) < 0.01
+
 async function importClip(
   path: string,
   focus: ImportFocus | undefined,
@@ -226,8 +298,11 @@ async function importClip(
     const id = idNovo()
     // Clipe HDR vira video comum ANTES de tudo: daqui para baixo todo mundo usa
     // a mesma copia, e o render sai com a cor que o preview mostra.
-    const fonte = await versaoSdr(path)
-    const info = await probeClip(fonte)
+    // Clipe longo nao: ele entra com o original, e a copia vem por tras (prepararPorTras).
+    const bruto = await probeClip(path)
+    const porTras = bruto.durationSec > CLIPE_LONGO_SEC && bruto.chromeAbre === true && !(bruto.tocaDireto && !bruto.hdr && semRecorte(bruto))
+    const fonte = porTras ? path : await versaoSdr(path)
+    const info = porTras ? bruto : await probeClip(fonte)
 
     /*
      * O rosto so e procurado quando ele ainda nao decidiu.
@@ -242,26 +317,27 @@ async function importClip(
      * tempo, em cada clipe de um video de centenas de blocos (04/12).
      */
     const medidas = medidasAtuais()
-    const semFolga = Math.abs(info.width / info.height - medidas.width / medidas.height) < 0.01
+    const semFolga = semRecorte(info, medidas)
     const detectado = focus || semFolga ? null : await rostoNoClipe(fonte, info.durationSec)
     const x = clamp01(detectado?.focusX ?? focusX)
     const y = clamp01(detectado?.focusY ?? focusY)
 
-    const [thumbnail, renderPath] = await Promise.all([
+    const [thumbnail, enderecos] = await Promise.all([
       // A duracao vai junto: a miniatura sai da METADE do clipe, e cena de
       // anime pode durar menos de um segundo.
       makeClipThumbnail(fonte, info.durationSec),
-      makeClipRenderReady(fonte, id, x, y, info),
+      porTras
+        ? prepararPorTras(path, id, x, y, bruto.hdr !== false && !semRecorte(bruto))
+        : makeClipRenderReady(fonte, id, x, y, info).then((render) => ({ url: publish(render), urlSource: publish(fonte) })),
     ])
 
     return {
       id,
       path,
       fileName,
-      url: publish(renderPath),
-      // O original vai junto, para a tela dividida poder fazer o proprio corte
-      // (a copia em cor comum, se o clipe era HDR).
-      urlSource: publish(fonte),
+      // O original vai junto (urlSource), para a tela dividida poder fazer o
+      // proprio corte (a copia em cor comum, se o clipe era HDR).
+      ...enderecos,
       width: info.width,
       height: info.height,
       thumbnail,

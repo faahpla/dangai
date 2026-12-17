@@ -5,6 +5,7 @@ import { ehCapaDoRosto, lugarDoBloco, NOMES_DOS_LUGARES, type LugarDoRosto, type
 import { blocosParaSugerir, divisaoDele, instanteDaTroca, modoDoLugar, pintarATela, sugerirATela, trechosDaTela, type BlocoDaTela, type Modo } from '@shared/dinamica'
 import { avisar } from '../aviso'
 import { perguntar } from '../pergunta'
+import { cortarRostoPorTras } from '../rosto-por-tras'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 
 /** O rosto no projeto, com a URL desta sessao ('' = o arquivo ainda nao foi achado). */
@@ -244,6 +245,8 @@ export const fatiaDoRosto = (set: SetProjeto, get: GetProjeto): FatiaDoRosto => 
   /** Ao abrir o projeto: a URL do video do rosto, ou ele refeito se o arquivo sumiu. */
   refreshRosto: async () => {
     const { rosto, audio, edicaoDeAudio } = get()
+    // Fechou o Dangai com o video do rosto ainda sendo cortado: continua agora (o que ja foi feito volta do cache).
+    if (!rosto && edicaoDeAudio?.video && edicaoDeAudio.saida && edicaoDeAudio.saida === audio?.path) cortarRostoPorTras(set, get, edicaoDeAudio)
     if (!rosto || rosto.url) return
     const r = await window.dangai.abrirRosto(rosto.caminho, audio?.path ?? null)
     if (r.ok && r.value) {

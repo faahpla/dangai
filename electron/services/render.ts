@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { nomearArquivosPublicados } from './media-server'
+import { clipesProntos } from './assets'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
@@ -130,14 +131,20 @@ export function cancelRender(): void {
  * loudnorm de duas passadas onde ele precisa estar de qualquer jeito.
  */
 export async function renderVideo(
-  request: RenderRequest,
+  pedido: RenderRequest,
   onProgress: ProgressSink,
 ): Promise<string> {
+  cancelRequested = false
+  // Clipe longo que ainda esta na copia: o render usa a copia, nunca o original (a cor sairia lavada).
+  const request = {
+    ...pedido,
+    props: await clipesProntos(pedido.props, () => cancelRequested, (message) => onProgress({ progress: 0, stage: 'bundling', message })),
+  }
+  if (cancelRequested) throw new RenderCancelled()
   const workDir = mkdtempSync(join(tmpdir(), 'dangai-'))
   const silentVideo = join(workDir, 'video.mp4')
   const outputPath = uniqueOutputPath(request.audioPath, request.props.formato === 'long' ? 'long' : 'short')
 
-  cancelRequested = false
   const teste = ajustesDeTeste()
   const durationSec = request.durationInFrames / VIDEO_FPS
 

@@ -1,4 +1,5 @@
 import type { LugarDoRosto } from '@shared/rosto'
+import { esperarRosto } from '../rosto-por-tras'
 import { VIDEO_FPS, tocaDaSobreposicao, tocaMaximaDaSobreposicao, type ImageAsset, type Scene, type Transcript } from '@shared/contract'
 import { juntarComOProximo, separarTrecho as separarPedacos, tirarDaFita } from '@shared/juntar'
 import { buildCaptions, imagemDaMetade } from '@shared/plan'
@@ -678,6 +679,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
   },
 
   applyBlockClips: async () => {
+    await esperarRosto(set, get)
     const { scriptBlocks, blockClips, blockWeights, blockSplits, blockCuts, transcript, audio, rosto } =
       get()
     if (!scriptBlocks || !audio) return

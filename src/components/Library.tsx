@@ -39,6 +39,8 @@ import { tempoDeLeitura } from '@shared/visao'
 import { useProject } from '@/store/project'
 import { useEscolhaAvulsa } from '@/store/escolha-avulsa'
 import { BarraDeEtapas } from './BarraDeEtapas'
+import { PreparoPorTras } from './PreparoPorTras'
+import { useComRosto } from '@/store/preparo'
 import { ScriptColumn } from '@/components/ScriptColumn'
 import { Nicknames } from './Nicknames'
 import { RevisarCena, useRevisarCena } from './RevisarCena'
@@ -118,6 +120,8 @@ export function Library() {
   const setActiveBlock = useProject((s) => s.setActiveBlock)
   const blockClips = useProject((s) => s.blockClips)
   const rostoAberto = useProject((s) => s.rosto)
+  /** Com o rosto gravado, frase sem cena e ele na tela: nada a avisar, e da para montar sem cena nenhuma. */
+  const comRosto = useComRosto()
   const toggleBlockClip = useProject((s) => s.toggleBlockClip)
   const favorites = useProject((s) => s.favorites)
   const toggleFavorite = useProject((s) => s.toggleFavorite)
@@ -708,8 +712,6 @@ export function Library() {
       .filter((id): id is string => id !== undefined)
   }
 
-  /** Com o rosto gravado, frase sem cena e ele na tela: nada a avisar, e da para montar sem cena nenhuma. */
-  const comRosto = rostoAberto !== null
   const totalMarcado = Object.values(blockClips).reduce((n, c) => n + c.length, 0)
 
 
@@ -755,6 +757,7 @@ export function Library() {
         <div className="ml-4">
           <BarraDeEtapas />
         </div>
+        <PreparoPorTras onde="cenas" />
 
         <div className="ml-auto flex items-center gap-2">
           {/*

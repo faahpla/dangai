@@ -20,6 +20,18 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.27.0',
+    itens: [
+      'Painel do bloco em abas, sem rolar: Quadro (quem aparece, enquadramento e zoom), Movimento (câmera livre, ritmo e velocidade) e Efeitos. Um assunto por vez, e a aba continua a mesma quando você passa para outro bloco. Textos, motions, imagens e camadas de ajuste também ganharam as abas deles.',
+      '“Você no vídeo todo” (zoom nos cortes, jeito da troca, espelhar e legenda que desvia) agora fica na aba Vídeo.',
+      'O upscale não perde mais tempo com a cena do anime nos blocos em que só você aparece.',
+      'Gravação do celular abre na hora: vídeo longo e pesado do iPhone aparece na tela em poucos segundos, sem ficar “lendo” para sempre. Na etapa de Áudio já dá para ouvir e cortar com o som original enquanto a IA limpa a voz.',
+      'O “Pronto” da etapa de Áudio não prende mais: você segue para o roteiro e as cenas, e o vídeo do seu rosto é cortado por trás, com a porcentagem na tela. Só a montagem espera ele terminar.',
+      'Soltou a gravação do celular como vídeo pronto? O Dangai pergunta se é você falando, e abre na etapa certa.',
+      'A legenda sincroniza mais rápido em computador com processador de muitos núcleos.',
+    ],
+  },
+  {
     versao: '2.26.0',
     itens: [
       'Você, a tela dividida e o anime, na hora: três botões embaixo da prévia (ou as teclas 1, 2 e 3). Aperte com o vídeo tocando, como numa mesa de corte: a tela muda dali em diante, e a troca cai no começo da palavra. Serve também em tela cheia.',

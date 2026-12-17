@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { availableParallelism } from 'node:os'
+import { availableParallelism, constants, setPriority } from 'node:os'
 import { VIDEO_FPS } from '@shared/contract'
 import { FONTE_PRINCIPAL, type EdicaoDeAudio, type VideoDaGravacao } from '@shared/edicao-de-audio'
 import {
@@ -17,6 +17,7 @@ import { ffmpegPath } from './ffmpeg-path'
 import { filtroHdr, filtroHlg } from './cor-hdr'
 import { pastaDaEdicao, identidade } from './edicao-de-audio'
 import { publish } from './media-server'
+import { whisperOcupado } from './whisper'
 import { acharRostoDeGente, type RostoDeGente } from './rosto-detectar'
 
 /**
@@ -42,9 +43,22 @@ function pasta(qual: 'rosto' | 'rosto-leve'): string {
   return d
 }
 
+/** Fechou o Dangai com o corte andando: para junto, em vez de sobrar no processador. Ao reabrir, continua do que ja foi feito. */
+const andando = new Set<ChildProcess>()
+export function encerrarRosto(): void {
+  for (const f of andando) f.kill()
+}
+
 function rodar(args: string[], aoAndar?: (quadro: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const filho = spawn(ffmpegPath, ['-hide_banner', '-y', ...args], { windowsHide: true })
+    andando.add(filho)
+    // Ele ja esta no roteiro: o corte nao disputa o processador com a tela nem com o Whisper.
+    try {
+      if (filho.pid) setPriority(filho.pid, constants.priority.PRIORITY_LOW)
+    } catch {
+      /* sem permissao: roda na prioridade de sempre */
+    }
     let saida = ''
     filho.stderr.on('data', (d: Buffer) => {
       const t = d.toString()
@@ -55,6 +69,7 @@ function rodar(args: string[], aoAndar?: (quadro: number) => void): Promise<stri
     })
     filho.on('error', reject)
     filho.on('close', (codigo) => {
+      andando.delete(filho)
       if (codigo === 0) resolve(saida)
       else reject(new Error(saida.trim().split('\n').at(-1) ?? `ffmpeg saiu com ${codigo}`))
     })
@@ -402,8 +417,13 @@ export async function gravarRosto(
   avisar()
   const arquivos = new Array<string>(partes.length)
   let proxima = 0
-  const trabalhador = async (): Promise<void> => {
+  const trabalhador = async (_: unknown, qual: number): Promise<void> => {
     while (proxima < partes.length) {
+      // A legenda sincronizando: ela abre as Cenas, e o corte pode terminar depois. So um trabalhador continua.
+      if (qual > 0 && whisperOcupado()) {
+        await new Promise((r) => setTimeout(r, 300))
+        continue
+      }
       const i = proxima++
       const p = partes[i]!
       arquivos[i] = await gravarParte(p, videos[p.fonte]!, receita.fator, medidas, (q) => {
@@ -414,7 +434,7 @@ export async function gravarRosto(
       avisar()
     }
   }
-  // Cada ffmpeg decodifica 4K e codifica: tres enchem a maquina sem estourar a memoria.
+  // Cada ffmpeg decodifica 4K e codifica: quatro enchem a maquina sem estourar a memoria.
   await Promise.all(Array.from({ length: Math.min(partes.length, availableParallelism() >= 12 ? 4 : 2) }, trabalhador))
 
   onProgress('Juntando o vídeo do rosto...')

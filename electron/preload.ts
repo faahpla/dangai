@@ -10,6 +10,7 @@ import {
   type DropExpansion,
   type LibraryIndex,
   type Nickname,
+  type PreparoDeClipe,
   type NicknameSuggestion,
   type ReframeArgs,
   type SaveProjectArgs,
@@ -101,7 +102,7 @@ const bridge: DangaiBridge = {
     ipcRenderer.invoke(IPC.escolherVideo) as Promise<IpcResult<{ video: string; roteiro: string | null } | null>>,
   sondarVideo: (path) =>
     ipcRenderer.invoke(IPC.sondarVideo, path) as Promise<
-      IpcResult<{ width: number; height: number; durationSec: number; temAudio: boolean }>
+      IpcResult<{ width: number; height: number; durationSec: number; temAudio: boolean; celular: boolean }>
     >,
   sincronizarLegendas: (audioPath, palavras) =>
     ipcRenderer.invoke(IPC.sincronizarLegendas, audioPath, palavras) as Promise<IpcResult<LegendasSincronizadas>>,
@@ -264,6 +265,14 @@ const bridge: DangaiBridge = {
     ipcRenderer.on(IPC.progressoDoRosto, handler)
     return () => {
       ipcRenderer.off(IPC.progressoDoRosto, handler)
+    }
+  },
+  originalDoRosto: (caminho) => ipcRenderer.invoke(IPC.originalDoRosto, caminho),
+  onPreparoDeClipe: (listener) => {
+    const handler = (_event: unknown, p: PreparoDeClipe): void => listener(p)
+    ipcRenderer.on(IPC.preparoDeClipe, handler)
+    return () => {
+      ipcRenderer.off(IPC.preparoDeClipe, handler)
     }
   },
   gravarRosto: (edicao, duracao, aspecto, anterior) => ipcRenderer.invoke(IPC.gravarRosto, edicao, duracao, aspecto, anterior),

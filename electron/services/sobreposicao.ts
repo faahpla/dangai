@@ -5,7 +5,7 @@ import { constants as osConstants, setPriority } from 'node:os'
 import { extname, join } from 'node:path'
 import sharp from 'sharp'
 import { ffmpegPath } from './ffmpeg-path'
-import { ErroSoSom, probeClip } from './clips'
+import { ErroSoSom, probeClip, versaoSdr } from './clips'
 
 /**
  * Prepara um arquivo para a FAIXA DE VIDEO (setas, circulos, emoji animado).
@@ -69,6 +69,9 @@ export async function prepararSobreposicao(path: string): Promise<SobreposicaoPr
   if (TOCA_DIRETO.includes(ext)) {
     return { arquivo: path, tipo: 'video', durationSec: info.durationSec, aspecto }
   }
+
+  // (17/12) Filmado no celular em HDR: nao tem fundo vazado para guardar, e o VP9 de um video inteiro levava muitos minutos.
+  if (info.hdr && info.chromeAbre) return { arquivo: await versaoSdr(path), tipo: 'video', durationSec: info.durationSec, aspecto }
 
   const s = statSync(path)
   const identidade = `${path}|${s.size}|${s.mtimeMs}`

@@ -16,6 +16,7 @@ import {
 import { useProject } from '@/store/project'
 import { copiarRelatorio, useRelatorioCopiado } from '@/store/relatorio'
 import { useAviso } from '@/store/aviso'
+import { PreparoPorTras } from './PreparoPorTras'
 import { RELEASES_URL } from '@shared/channels'
 import type { PlanOrigin } from '@shared/contract'
 
@@ -60,6 +61,7 @@ export function StatusBar({ isDragging }: StatusBarProps) {
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {/* O que os modulos ligados tem a dizer (ex.: uma analise rodando). */}
         <ItensDosModulosNaBarraDeStatus />
+        <PreparoPorTras onde="barra" />
         {videoPronto ? (
           /*
             O upscale de video pronto leva MINUTOS -- cada quadro passa pelo

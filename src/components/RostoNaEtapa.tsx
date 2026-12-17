@@ -43,19 +43,48 @@ export function RostoNaEtapa({ edicao, agulha, tocando, fator }: { edicao: Edica
     })
     void (async () => {
       setErro(null)
+      /*
+       * (17/12) O ORIGINAL, na hora. A copia leve de uma gravacao de 7 min do
+       * iPhone levava minuto e meio com a tela preta, e o Chrome toca o arquivo
+       * do celular como ele e (medido: abre em 57 ms, pula em menos de 150, nenhum
+       * quadro perdido a 60 por segundo). A copia fica para quando ele nao tocar.
+       */
       for (const caminho of caminhos.split('|')) {
-        const r = await window.dangai.copiaLeveDoRosto(caminho)
+        const r = await window.dangai.originalDoRosto(caminho)
         if (!vivo) return
-        if (r.ok) setUrls((u) => ({ ...u, [caminho]: r.value }))
+        if (r.ok) setUrls((u) => (u[caminho] ? u : { ...u, [caminho]: r.value }))
         else setErro(r.error)
       }
-      setFracao(null)
     })()
     return () => {
       vivo = false
       parar()
     }
   }, [caminhos])
+
+  const leves = useRef(new Set<string>())
+  /** O PC nao toca (ou engasga com) o arquivo do celular: faz a copia leve e troca por ela. */
+  const fazerLeve = async (caminho: string): Promise<void> => {
+    if (leves.current.has(caminho)) return
+    leves.current.add(caminho)
+    setFracao(0)
+    const r = await window.dangai.copiaLeveDoRosto(caminho)
+    setFracao(null)
+    if (r.ok) setUrls((u) => ({ ...u, [caminho]: r.value }))
+    else {
+      leves.current.delete(caminho)
+      setErro(r.error)
+    }
+  }
+  /** Nao abriu, ou abriu so o som (sem imagem nenhuma). */
+  const conferir = (v: HTMLVideoElement): void => {
+    if (!v.error && v.videoWidth > 0) return
+    const caminho = Object.keys(urls).find((c) => urls[c] === v.dataset.url)
+    if (!caminho) return
+    setNaoToca(true)
+    void fazerLeve(caminho).then(() => setNaoToca(false))
+  }
+  const [naoToca, setNaoToca] = useState(false)
 
   const a = useRef<HTMLVideoElement>(null)
   const b = useRef<HTMLVideoElement>(null)
@@ -147,12 +176,12 @@ export function RostoNaEtapa({ edicao, agulha, tocando, fator }: { edicao: Edica
 
   const principal = edicao.video
   const separado = principal != null && principal.caminho !== edicao.bruto
-  const pronto = Object.keys(urls).length > 0
+  const pronto = Object.keys(urls).length > 0 && !naoToca
   return (
     <section data-audio="rosto" className="flex shrink-0 gap-3">
       <div className="relative h-[42vh] min-h-[180px] min-w-0 flex-1 overflow-hidden rounded-md bg-black">
-        <video ref={a} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" />
-        <video ref={b} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" />
+        <video ref={a} muted playsInline preload="auto" onError={(e) => conferir(e.currentTarget)} onLoadedMetadata={(e) => conferir(e.currentTarget)} className="absolute inset-0 h-full w-full object-contain" />
+        <video ref={b} muted playsInline preload="auto" onError={(e) => conferir(e.currentTarget)} onLoadedMetadata={(e) => conferir(e.currentTarget)} className="absolute inset-0 h-full w-full object-contain" />
         {!pronto && (
           <p className="absolute inset-0 grid place-items-center text-[12px] text-ink-2">
             {erro ? (
@@ -193,6 +222,23 @@ export function RostoNaEtapa({ edicao, agulha, tocando, fator }: { edicao: Edica
           </>
         )}
         <span className="flex-1" />
+        {pronto && fracao !== null ? (
+          <span className="flex items-center gap-1.5">
+            <Loader2 size={11} className="animate-spin text-accent" /> Deixando mais leve · {Math.round(fracao * 100)}%
+          </span>
+        ) : (
+          pronto &&
+          Object.keys(urls).some((c) => !leves.current.has(c)) && (
+            <button
+              type="button"
+              onClick={() => void Promise.all(Object.keys(urls).map(fazerLeve))}
+              className="self-start text-left hover:text-ink"
+              title="Faz uma cópia menor só para esta tela. O vídeo final continua saindo da sua gravação"
+            >
+              A imagem está travando?
+            </button>
+          )
+        )}
         <button type="button" onClick={tirar} className="flex items-center gap-1 self-start text-ink-3 hover:text-danger" title="Deixa só o áudio: o seu rosto não entra no vídeo (Ctrl+Z desfaz)">
           <X size={11} strokeWidth={1.5} /> Tirar o vídeo
         </button>

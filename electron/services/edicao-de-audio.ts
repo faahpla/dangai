@@ -454,7 +454,8 @@ function fontesDa(edicao: EdicaoDeAudio): [string, string][] {
 
 /** O arquivo de onde os cortes saem: a gravacao limpa pela IA, ou a crua. */
 async function fonte(caminho: string, edicao: EdicaoDeAudio, comIa: boolean, onProgress: (m: string) => void): Promise<string> {
-  onProgress('Lendo a gravação...')
+  // Ja lida: calado, para nao apagar da tela o que esta andando (a limpeza da voz).
+  if (!existsSync(join(dir('base'), `${identidade(caminho)}.wav`))) onProgress('Lendo a gravação...')
   const b = await base(caminho)
   const { isolarVoz } = edicao.cadeia
   return comIa && isolarVoz.ligado && isolarVoz.quantidade > 0 ? limpa(b, isolarVoz.quantidade, onProgress) : b

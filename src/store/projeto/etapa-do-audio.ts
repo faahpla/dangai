@@ -1,5 +1,6 @@
 import { cadeiaDeAudioSchema, CADEIA_PADRAO, novaEdicao, temposDa, FONTE_PRINCIPAL, type CadeiaDeAudio, type EdicaoDeAudio } from '@shared/edicao-de-audio'
 import { avisar } from '../aviso'
+import { avisarParados, cortarRostoPorTras, esquecerRostoPorTras } from '../rosto-por-tras'
 import { assarRosto } from './rosto'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 
@@ -62,9 +63,33 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
   concluirEtapaDoAudio: async () => {
     const edicao = get().edicaoDeAudio
     if (!edicao) return
+    const montado = get().plan !== null && get().images.length > 0
+    // Ja sincronizado (com ou sem cenas escolhidas): a sincronia e a selecao tambem ficam.
+    const volta = get().audio !== null && (montado || get().scriptBlocks !== null)
+    esquecerRostoPorTras()
     /*
-     * O ROSTO PRIMEIRO: se algo falhar nele (o video mudou de pasta), nada no
-     * projeto mudou ainda, e ele continua aqui com o motivo na tela.
+     * A PRIMEIRA VEZ: so o som, e ele segue para o roteiro na hora. O video do
+     * rosto e cortado por tras (ver rosto-por-tras).
+     */
+    if (!volta) {
+      set({ busy: 'Gerando o áudio final...', error: null })
+      const r = await window.dangai.concluirEdicao(edicao)
+      if (!r.ok) {
+        set({ busy: null, error: r.error })
+        return
+      }
+      const pronta = { ...edicao, saida: r.value, tempos: temposDa(edicao) }
+      set({ busy: null, edicaoDeAudio: pronta, etapaDoAudio: false })
+      await get().ingest([r.value])
+      if (edicao.video || edicao.correcoes.some((c) => c.video)) cortarRostoPorTras(set, get, pronta)
+      // A proxima etapa: o roteiro e a sincronia das legendas (depois, as cenas).
+      await get().irParaEtapa('roteiro')
+      return
+    }
+    /*
+     * Voltando a um video ja montado, O ROSTO PRIMEIRO: se algo falhar nele (o
+     * video mudou de pasta), nada no projeto mudou ainda, e ele continua aqui
+     * com o motivo na tela. O que nao mudou de lugar volta do cache.
      */
     set({ busy: edicao.video ? 'Cortando o vídeo do rosto...' : 'Gerando o áudio final...', error: null })
     const doRosto = await assarRosto(get, edicao)
@@ -79,12 +104,7 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
       return
     }
     const comRosto = { rosto: doRosto.rosto, ...(doRosto.imagens ? { images: doRosto.imagens } : {}) }
-    const pararam = (doRosto.rosto?.parado ?? []).filter(([de, ate]) => ate - de > 0.15).length
-    if (pararam > 0)
-      avisar(
-        `${pararam === 1 ? 'Um pedaço da sua fala foi regravado' : `${pararam} pedaços da sua fala foram regravados`} só com áudio: ali o seu rosto fica parado. Cubra com uma cena do anime.`,
-        12000,
-      )
+    avisarParados(doRosto.rosto?.parado ?? [])
     const tempos = temposDa(edicao)
     /*
      * O VIDEO JA ESTA MONTADO (ele voltou ao Audio para tirar o Fresh Air, cortar
@@ -93,28 +113,18 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
      * ele volta para a linha do tempo. Antes isto passava pelo caminho de soltar
      * uma narracao nova -- que zera tudo.
      */
-    const montado = get().plan !== null && get().images.length > 0
-    // Ja sincronizado (com ou sem cenas escolhidas): a sincronia e a selecao tambem ficam.
-    if (get().audio && (montado || get().scriptBlocks)) {
-      const atual = get().audio!.path
-      // Os tempos da narracao que esta no video: a do ultimo Pronto, ou a propria gravacao crua inteira.
-      const velhos =
-        atual === edicao.saida
-          ? edicao.tempos
-          : atual === edicao.bruto
-            ? { trechos: [{ de: 0, ate: edicao.duracaoBruta, em: 0, fonte: FONTE_PRINCIPAL }], velocidade: 100 }
-            : null
-      set({ busy: null, etapaDoAudio: false, edicaoDeAudio: { ...edicao, saida: r.value, tempos }, ...comRosto })
-      await get().narracaoNovaNoMesmoVideo(r.value, velhos, tempos)
-      // Sem video montado ainda, ele estava escolhendo as cenas: volta para elas.
-      if (!montado) await get().irParaEtapa('cenas')
-      return
-    }
-    set({ busy: null, edicaoDeAudio: { ...edicao, saida: r.value, tempos }, etapaDoAudio: false })
-    await get().ingest([r.value])
-    set(comRosto)
-    // A proxima etapa: o roteiro e a sincronia das legendas (depois, as cenas).
-    await get().irParaEtapa('roteiro')
+    const atual = get().audio!.path
+    // Os tempos da narracao que esta no video: a do ultimo Pronto, ou a propria gravacao crua inteira.
+    const velhos =
+      atual === edicao.saida
+        ? edicao.tempos
+        : atual === edicao.bruto
+          ? { trechos: [{ de: 0, ate: edicao.duracaoBruta, em: 0, fonte: FONTE_PRINCIPAL }], velocidade: 100 }
+          : null
+    set({ busy: null, etapaDoAudio: false, edicaoDeAudio: { ...edicao, saida: r.value, tempos }, ...comRosto })
+    await get().narracaoNovaNoMesmoVideo(r.value, velhos, tempos)
+    // Sem video montado ainda, ele estava escolhendo as cenas: volta para elas.
+    if (!montado) await get().irParaEtapa('cenas')
   },
 
   /** Usar a gravacao como esta: fecha a etapa e segue para o roteiro. */

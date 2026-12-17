@@ -49,6 +49,7 @@ import type { MedidaDoSom } from '@shared/loudness'
 import { publish } from './services/media-server'
 import {
   alternarInteira,
+  avisarPreparos,
   importImages,
   importImagesPulando,
   reframeImage,
@@ -411,7 +412,7 @@ export function registerIpc(): void {
     return { video, roteiro: r.filePaths.find((p) => classifyFile(p) === 'script') ?? null }
   })
 
-  handle<[string], { width: number; height: number; durationSec: number; temAudio: boolean }>(
+  handle<[string], { width: number; height: number; durationSec: number; temAudio: boolean; celular: boolean }>(
     IPC.sondarVideo,
     async (path) => sondarVideoPronto(path),
   )
@@ -1201,6 +1202,13 @@ export function registerIpc(): void {
       for (const janela of BrowserWindow.getAllWindows()) janela.webContents.send(IPC.progressoDoRosto, { caminho, fracao })
     }),
   )
+  handle<[string], string>(IPC.originalDoRosto, async (caminho) => {
+    if (!existsSync(caminho)) throw new Error(`Não achei o vídeo: "${basename(caminho)}".`)
+    return publish(caminho)
+  })
+  avisarPreparos((p) => {
+    for (const janela of BrowserWindow.getAllWindows()) janela.webContents.send(IPC.preparoDeClipe, p)
+  })
   handle<[EdicaoDeAudio, number, number, RostoDoProjeto | null], RostoDoProjeto | null>(IPC.gravarRosto, (edicao, duracao, aspecto, anterior) =>
     gravarRosto(edicao, duracao, aspecto, anterior, progressoDaEdicao),
   )

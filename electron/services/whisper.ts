@@ -3,7 +3,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmS
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import type { Segment, Transcript, Word } from '@shared/contract'
 import { cutCandidatesFrom } from '@shared/plan'
 import { ffmpegPath } from './ffmpeg-path'
@@ -50,6 +50,9 @@ export type WhisperProgress = (message: string) => void
  * dele e de leva-lo junto ao sair.
  */
 const vivos = new Set<ReturnType<typeof spawn>>()
+
+/** Alguma transcricao andando agora (o corte do rosto cede o processador a ela). */
+export const whisperOcupado = (): boolean => vivos.size > 0
 
 function registrar(child: ReturnType<typeof spawn>, corrida?: Corrida): void {
   vivos.add(child)
@@ -389,6 +392,8 @@ function runWhisper(
         '--output-file', wavPath,
         '--print-progress',
         '--no-prints',
+        // O padrao dele sao 4, e o texto sai identico: 3 min de fala, 52 s com 4 e 38 com 8.
+        '-t', String(Math.max(4, Math.round(availableParallelism() / 2))),
         ...(vocabularyPrompt ? ['--prompt', vocabularyPrompt] : []),
       ],
       { windowsHide: true, cwd: requireBaseDir() },

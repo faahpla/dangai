@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -9,11 +9,12 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { basename, join } from 'node:path'
 import sharp from 'sharp'
 import { medidasAtuais } from './formato'
 import { ffmpegPath } from './ffmpeg-path'
-import { comConversaoHdr, ehHdrPeloFfmpeg, filtroHdr } from './cor-hdr'
+import { comConversaoHdr, curvaHdrPeloFfmpeg, type CurvaHdr } from './cor-hdr'
 
 /**
  * Clipe de video como fonte de um bloco.
@@ -47,14 +48,23 @@ export interface ClipInfo {
   width: number
   height: number
   durationSec: number
-  /** Marcado como HDR (PQ/HLG): quadro solto precisa de conversao de cor. */
-  hdr: boolean
+  /** Marcado como HDR, e em que curva: quadro solto precisa de conversao de cor. */
+  hdr: CurvaHdr | false
   /**
    * H.264 em yuv420p num .mp4: o preview e o render tocam o arquivo como ele
    * e, sem recodificar (ver makeClipRenderReady). Opcional: sondagem antiga.
    */
   tocaDireto?: boolean
+  /** O Chrome abre este arquivo como ele veio (o container e o codec): serve de previa enquanto a copia e feita. */
+  chromeAbre?: boolean
+  /** Saiu da camera de um celular, sem passar por editor nenhum. */
+  celular?: boolean
 }
+
+/** (17/12) Daqui para cima a copia e feita por tras, com o original na tela (ver importClip). */
+export const CLIPE_LONGO_SEC = 45
+/** Clipe longo sai nos quadros do video: a gravacao do iPhone tem 60 por segundo, e 2/3 do trabalho ia para o lixo. */
+const quadrosDoLongo = (durationSec: number): string => (durationSec > CLIPE_LONGO_SEC ? 'fps=24000/1001,' : '')
 
 /**
  * Dimensoes e duracao, lidas do proprio ffmpeg.
@@ -114,8 +124,13 @@ export async function probeClip(path: string): Promise<ClipInfo> {
     throw new Error('não foi possível ler dimensoes ou duração')
   }
 
-  const width = Number(dimensao[1])
-  const height = Number(dimensao[2])
+  /*
+   * O celular grava deitado e anota "vire 90 graus"; o ffmpeg e o Chrome viram
+   * sozinhos. Sem isto, o video em pe do iPhone entrava como deitado.
+   */
+  const giro = Math.abs(Math.round(Number(/rotation of (-?[\d.]+) degrees/.exec(saida)?.[1] ?? 0))) % 180 === 90
+  const width = Number(dimensao[giro ? 2 : 1])
+  const height = Number(dimensao[giro ? 1 : 2])
   const durationSec =
     Number(duracao[1]) * 3600 + Number(duracao[2]) * 60 + Number(duracao[3])
 
@@ -124,8 +139,10 @@ export async function probeClip(path: string): Promise<ClipInfo> {
   }
 
   const linhaDoVideo = saida.split('\n').find((linha) => /Stream #.*Video:/.test(linha) && !/attached pic/i.test(linha)) ?? ''
-  const tocaDireto = /\.(mp4|m4v)$/i.test(path) && /Video:\s*h264\b/i.test(linhaDoVideo) && /\byuv420p\b/.test(linhaDoVideo)
-  const info = { width, height, durationSec, hdr: ehHdrPeloFfmpeg(saida), tocaDireto }
+  const tocaDireto = /\.(mp4|m4v)$/i.test(path) && /Video:\s*h264\b/i.test(linhaDoVideo) && /\byuv420p\b/.test(linhaDoVideo) && !giro
+  const chromeAbre = /\.(mp4|m4v|mov|webm)$/i.test(path) && /Video:\s*(h264|hevc|vp8|vp9|av1)\b/i.test(linhaDoVideo)
+  const celular = /com\.apple\.quicktime\.(make|model)|com\.android\.version/i.test(saida)
+  const info: ClipInfo = { width, height, durationSec, hdr: curvaHdrPeloFfmpeg(linhaDoVideo), tocaDireto, chromeAbre, celular }
   sondados.set(chave, info)
   return info
 }
@@ -136,10 +153,10 @@ export async function probeClip(path: string): Promise<ClipInfo> {
  */
 export async function sondarVideoPronto(
   path: string,
-): Promise<{ width: number; height: number; durationSec: number; temAudio: boolean }> {
+): Promise<{ width: number; height: number; durationSec: number; temAudio: boolean; celular: boolean }> {
   const info = await probeClip(path)
   const saida = await runFfmpeg(['-hide_banner', '-i', path], { aceitaFalha: true })
-  return { width: info.width, height: info.height, durationSec: info.durationSec, temAudio: /Stream #.*Audio:/.test(saida) }
+  return { width: info.width, height: info.height, durationSec: info.durationSec, temAudio: /Stream #.*Audio:/.test(saida), celular: info.celular === true }
 }
 
 /*
@@ -157,12 +174,13 @@ export async function sondarVideoPronto(
  */
 const emConversao = new Map<string, Promise<string>>()
 
-export async function versaoSdr(path: string): Promise<string> {
+export async function versaoSdr(path: string, porTras?: PorTras): Promise<string> {
   const info = await probeClip(path)
   if (!info.hdr) return path
   const st = statSync(path)
   const chave = createHash('sha1').update(`${path}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 24)
-  const alvo = join(cacheDir, `sdr2-${chave}.mp4`)
+  // sdr3: o HLG do iPhone ganhou a tabela dele, e o clipe longo os quadros do video. O resto nao refaz nada.
+  const alvo = join(cacheDir, `${info.hdr === 'hlg' || info.durationSec > CLIPE_LONGO_SEC ? 'sdr3' : 'sdr2'}-${chave}.mp4`)
   if (existsSync(alvo) && statSync(alvo).size > 1000) return alvo
   const andando = emConversao.get(alvo)
   if (andando) return andando
@@ -174,13 +192,13 @@ export async function versaoSdr(path: string): Promise<string> {
       '-i', path,
       '-an',
       // A conversao calibrada contra o Chrome, e de volta para YUV pelo BT.709.
-      '-vf', `${filtroHdr()},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+      '-vf', `${quadrosDoLongo(info.durationSec)}${comConversaoHdr(info.hdr, 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p')}`,
       '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast',
       '-pix_fmt', 'yuv420p',
       // Marcado como video comum: quem ler depois nao converte de novo.
       '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
       '-y', parcial,
-    ])
+    ], { porTras, duracao: info.durationSec })
     renameSync(parcial, alvo)
     return alvo
   })()
@@ -320,6 +338,7 @@ export async function makeClipRenderReady(
   focusX: number,
   focusY: number,
   info: ClipInfo,
+  porTras?: PorTras,
 ): Promise<string> {
   mkdirSync(cacheDir, { recursive: true })
 
@@ -366,15 +385,15 @@ export async function makeClipRenderReady(
     const feito = await pronto.catch(() => null)
     if (feito && existsSync(feito)) return feito
   }
-  const fazendo = recortar(path, alvo, largura, altura, left, top)
+  const fazendo = recortar(path, alvo, largura, altura, left, top, info.durationSec, porTras)
   recortesDaSessao.set(chave, fazendo)
   return fazendo
 }
 
 const recortesDaSessao = new Map<string, Promise<string>>()
 
-async function recortar(path: string, alvo: string, largura: number, altura: number, left: number, top: number): Promise<string> {
-
+async function recortar(path: string, alvo: string, largura: number, altura: number, left: number, top: number, durationSec: number, porTras?: PorTras): Promise<string> {
+  const parcial = `${alvo}.part.mp4`
   await runFfmpeg([
     '-hide_banner',
     '-loglevel',
@@ -384,7 +403,7 @@ async function recortar(path: string, alvo: string, largura: number, altura: num
     // O audio do clipe nao entra: a trilha do video e a narracao.
     '-an',
     '-vf',
-    `crop=${largura}:${altura}:${left}:${top}`,
+    `${quadrosDoLongo(durationSec)}crop=${largura}:${altura}:${left}:${top}`,
     '-c:v',
     'libx264',
     // crf 18 para a conversao nao virar o elo fraco da qualidade: medida contra
@@ -398,21 +417,47 @@ async function recortar(path: string, alvo: string, largura: number, altura: num
     '-pix_fmt',
     'yuv420p',
     '-y',
-    alvo,
-  ])
+    parcial,
+  ], { porTras, duracao: durationSec })
+  // Pela metade nao pode parecer pronto: um render que fechou no meio deixava o arquivo com o nome final.
+  renameSync(parcial, alvo)
 
   return alvo
 }
 
-function runFfmpeg(args: string[], opcoes?: { aceitaFalha?: boolean }): Promise<string> {
+/** Trabalho que ninguem esta esperando na tela: prioridade baixa, para a edicao continuar lisa, e diz quanto andou. */
+export type PorTras = (fracao: number) => void
+const filhosPorTras = new Set<ChildProcess>()
+/** Saindo do Dangai: a copia que estava sendo feita para junto. */
+export function encerrarPreparos(): void {
+  for (const f of filhosPorTras) f.kill()
+}
+
+function runFfmpeg(args: string[], opcoes?: { aceitaFalha?: boolean; porTras?: PorTras | undefined; duracao?: number }): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath, args, { windowsHide: true })
+    const { porTras, duracao } = opcoes ?? {}
+    const child = spawn(ffmpegPath, porTras ? ['-nostdin', '-stats', ...args] : args, { windowsHide: true })
+    if (porTras) {
+      filhosPorTras.add(child)
+      try {
+        if (child.pid) setPriority(child.pid, constants.priority.PRIORITY_LOW)
+      } catch {
+        /* sem permissao: roda na prioridade normal */
+      }
+    }
     let saida = ''
     child.stderr.on('data', (chunk: Buffer) => {
-      saida += chunk.toString()
+      saida = (saida + chunk.toString()).slice(-60_000)
+      if (!porTras || !duracao) return
+      const t = /time=(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(chunk.toString())
+      if (t) porTras(Math.min(1, (Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) / duracao))
     })
-    child.on('error', (err) => reject(err))
+    child.on('error', (err) => {
+      filhosPorTras.delete(child)
+      reject(err)
+    })
     child.on('close', (code) => {
+      filhosPorTras.delete(child)
       if (code === 0 || opcoes?.aceitaFalha) resolve(saida)
       else reject(new Error(saida.trim().split('\n').at(-1) ?? `ffmpeg saiu com ${code}`))
     })
@@ -585,7 +630,7 @@ async function gerarTira(path: string): Promise<TiraDoClipe> {
 
   const info = await probeClip(path)
   const taxa = TIRA_QUADROS / Math.max(info.durationSec, 0.05)
-  const quadros = await quadrosEmSequencia(path, taxa, info.hdr)
+  const quadros = await quadrosEmSequencia(path, taxa, info.hdr, info.durationSec > CLIPE_LONGO_SEC)
   if (quadros.length === 0) throw new Error('o clipe não devolveu nenhum quadro')
 
   const colunas = Math.min(TIRA_COLUNAS, quadros.length)
@@ -625,20 +670,20 @@ async function gerarTira(path: string): Promise<TiraDoClipe> {
  * 16:9 e corta a sobra --, para a tira mostrar exatamente o que a miniatura
  * mostra, sem distorcer clipe 4:3.
  */
-function quadrosEmSequencia(path: string, taxa: number, hdr: boolean): Promise<Buffer[]> {
+function quadrosEmSequencia(path: string, taxa: number, hdr: CurvaHdr | false, longo: boolean): Promise<Buffer[]> {
   return new Promise((resolve, reject) => {
     const bytes = TIRA_W * TIRA_H * 3
     const child = spawn(
       ffmpegPath,
       [
         '-v', 'error',
+        // Longo: so os quadros-chave (um por segundo, mais ou menos). Decodificar 7 min a 60 quadros por 40 miniaturas levava um minuto.
+        ...(longo ? ['-skip_frame', 'nokey'] : []),
         '-i', path,
         '-an', '-sn',
         '-vf',
-        comConversaoHdr(
-          hdr,
-          `fps=${taxa.toFixed(4)},scale=${TIRA_W}:${TIRA_H}:force_original_aspect_ratio=increase,crop=${TIRA_W}:${TIRA_H}`,
-        ),
+        `fps=${taxa.toFixed(4)},` +
+          comConversaoHdr(hdr, `scale=${TIRA_W}:${TIRA_H}:force_original_aspect_ratio=increase,crop=${TIRA_W}:${TIRA_H}`),
         '-frames:v', String(TIRA_QUADROS),
         '-f', 'rawvideo',
         '-pix_fmt', 'rgb24',

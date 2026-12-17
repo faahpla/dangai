@@ -3,6 +3,7 @@ import { ArrowRight, Captions, ClipboardPaste, FileText, Loader2, RotateCcw, Tri
 import { roteiroNaoBate } from '@shared/preflight'
 import { useProject } from '@/store/project'
 import { BarraDeEtapas } from './BarraDeEtapas'
+import { PreparoPorTras } from './PreparoPorTras'
 import { CasandoOManga, MangaAntesDoRoteiro, MangaReconhecido, useCasamentoDoManga } from './MangaNoRoteiro'
 
 /**
@@ -178,6 +179,7 @@ function Tela() {
               )}
             </div>
           ) : null}
+          <PreparoPorTras onde="roteiro" />
           {!script && !semRoteiro && !blocos && !erro && <MangaAntesDoRoteiro casamento={casamento} />}
         </div>
       </main>

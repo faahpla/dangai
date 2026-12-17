@@ -18,6 +18,7 @@ import { useBrollDosTrechos, useItensDoBroll } from '@/hooks/useBroll'
 import { useProject } from '@/store/project'
 import { DesenhoDoLugar, EscolhaDoLugar } from './LugaresDoRosto'
 import { NOMES_DOS_LUGARES } from '@shared/rosto'
+import { useComRosto } from '@/store/preparo'
 import { rotuloDoItem } from '@shared/broll'
 import type { LibraryClip } from '@shared/channels'
 import type { Word } from '@shared/contract'
@@ -74,7 +75,7 @@ export function ScriptColumn() {
   const separar = useProject((s) => s.separarTrecho)
   const definirBroll = useProject((s) => s.definirBroll)
   /** (15/12) Ele gravou o rosto: frase sem cena nao e buraco, e ele na tela. */
-  const comRosto = useProject((s) => s.rosto !== null)
+  const comRosto = useComRosto()
   const deitado = useProject((s) => s.formato) === 'long'
   const definirRosto = useProject((s) => s.definirRostoDaFrase)
   const nomeDoBroll = useProject((s) => s.broll?.nome ?? null)

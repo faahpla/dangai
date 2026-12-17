@@ -1,4 +1,5 @@
 import { planEqualSplit } from '@shared/plan'
+import { ehAGravacaoDele } from './rosto'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 
 /** Do store do editor (ver ../project.ts): legendar e melhorar um video ja pronto. */
@@ -41,6 +42,19 @@ export const fatiaDoVideoPronto = (set: SetProjeto, get: GetProjeto): FatiaDoVid
     if (!sonda.value.temAudio) {
       set({ busy: null, error: 'Esse vídeo não tem áudio: não há fala para legendar nem para mandar no tempo.' })
       return
+    }
+
+    /*
+     * (17/12) Saiu da camera do celular: quase sempre e a gravacao BRUTA dele, que
+     * entra pela etapa de Audio (cortar o som corta o rosto), e nao um video pronto.
+     */
+    if (sonda.value.celular) {
+      set({ busy: null })
+      if (await ehAGravacaoDele(caminho, false)) {
+        await get().comecarComRosto(caminho, roteiro ?? undefined)
+        return
+      }
+      set({ busy: 'Lendo o vídeo...' })
     }
 
     // Antes de importar: o recorte do clipe sai no quadro do formato.
