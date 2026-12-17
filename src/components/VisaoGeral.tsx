@@ -8,6 +8,7 @@ import { EscolherNaBiblioteca } from './EscolherNaBiblioteca'
 import { ControlesDoGrao } from './Grao'
 import { COR_DO_MARCADOR } from './Marcadores'
 import { Coluna, Colunas, Grupo } from './painel'
+import { RostoNoVideoTodo } from './RostoEdit'
 
 /**
  * (2.22) A ABA "VIDEO": o que vale para o video inteiro.
@@ -49,6 +50,7 @@ export function VisaoGeral() {
           </Grupo>
         </Coluna>
         <Coluna>
+          <RostoNoVideoTodo />
           <ListaDeMarcadores />
         </Coluna>
         <Coluna>

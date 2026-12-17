@@ -3,6 +3,7 @@ import { marcaNoVideo, useMarcas } from '../marca-dagua'
 import { alvoDoRastreio, chavesDoCaminho, enquadrar, fonteDaCamera, janelaDaCamera } from '@shared/camera'
 import { toRenderProps, totalFrames } from '@shared/plan'
 import { textosComFonte } from '../textos'
+import { lugarDoBloco } from '@shared/rosto'
 import { trilhaParaMixar } from '@shared/ducking'
 import { emitir } from '@/modulos/ganchos'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
@@ -123,7 +124,10 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
         const ate = inicio + segundosDoClipe(cena, cena.end - cena.start)
         limites[id] = Math.max(limites[id] ?? 0, ate)
       }
+      const { rosto } = get()
       for (const cena of plan.scenes) {
+        // So ele na tela: a cena do anime nao aparece, e melhorar o que ninguem ve so atrasa.
+        if (rosto?.url && lugarDoBloco(cena, images[cena.imageIndex]?.path, rosto) === 'cheio') continue
         alcancar(cena.imageIndex, cena, cena.sourceStart ?? 0)
         if (cena.imageIndexB !== null) alcancar(cena.imageIndexB, cena, cena.sourceStartB ?? 0)
       }

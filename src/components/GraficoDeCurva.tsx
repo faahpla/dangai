@@ -47,7 +47,7 @@ export function GraficoDeCurva({
   const py = (v: number): number => (yMax - v) * 100
 
   return (
-    <div className="flex w-[132px] shrink-0 flex-col gap-0.5">
+    <div className="flex w-[116px] shrink-0 flex-col gap-0.5">
       <svg
         ref={area}
         viewBox={`${-FOLGA} ${-FOLGA} ${100 + FOLGA * 2} ${alto + FOLGA * 2}`}

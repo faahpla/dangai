@@ -194,6 +194,8 @@ export function TextoEdit({ o, alvos }: { o: SobreposicaoSalva; alvos: readonly 
             ))}
           </div>
         </Grupo>
+      </Coluna>
+      <Coluna>
         <Grupo titulo="Contorno e sombra">
           <Linha label="Contorno">
             <SeletorDeCor

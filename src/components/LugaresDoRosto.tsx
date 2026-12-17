@@ -66,7 +66,7 @@ export function EscolhaDoLugar({
 }) {
   const deitado = useProject((s) => s.formato) === 'long'
   return (
-    <div role="radiogroup" aria-label="Onde você aparece" className="flex flex-wrap gap-1">
+    <div role="radiogroup" aria-label="Onde você aparece" className={compacta ? 'flex flex-wrap gap-1' : 'grid grid-cols-4 gap-1'}>
       {LUGARES_DO_ROSTO.map((l) => (
         <button
           key={l}
@@ -82,7 +82,7 @@ export function EscolhaDoLugar({
           title={`${NOMES_DOS_LUGARES[l].nome}: ${NOMES_DOS_LUGARES[l].dica}`}
           className={[
             'flex flex-col items-center justify-center gap-1 rounded-sm border transition-colors duration-150 disabled:opacity-30',
-            compacta ? 'p-1' : 'min-w-[58px] px-1.5 py-1.5',
+            compacta ? 'p-1' : 'min-w-0 px-0.5 py-1.5',
             valor === l ? 'border-accent bg-accent-dim text-ink' : 'border-line bg-elevated text-ink-3 hover:border-line-strong hover:text-ink',
           ].join(' ')}
         >

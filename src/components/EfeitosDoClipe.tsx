@@ -17,7 +17,7 @@ import {
 } from '@shared/efeitos'
 import { useAreaAberta } from '@/store/motion'
 import { useProject } from '@/store/project'
-import { Botaozinho, Deslizante, Grupo, Linha, Segmentos } from './painel'
+import { Botaozinho, Coluna, Deslizante, Grupo, Linha, Segmentos } from './painel'
 import { SeletorDeCor } from './SeletorDeCor'
 
 /**
@@ -28,6 +28,9 @@ import { SeletorDeCor } from './SeletorDeCor'
  *
  * O mesmo grupo no bloco, no clipe da faixa de video e na camada de ajuste
  * (nessa, censura tudo o que esta embaixo). Ver shared/efeitos.ts.
+ *
+ * (17/12) Cada efeito e um cartao numa coluna, ao lado dos botoes: empilhados
+ * num grupo so, o segundo efeito ja pedia rolar.
  */
 export function EfeitosDoClipe({
   efeitos,
@@ -63,8 +66,10 @@ export function EfeitosDoClipe({
   )
 
   return (
+    <>
+    <Coluna>
     <Grupo
-      titulo="Efeitos"
+      titulo="Pôr um efeito"
       dica={dica ?? 'Desfoque, mosaico ou tarja para censurar: na tela toda ou só numa área.'}
     >
       <Linha label="Apontar" title="Aparece desenhado, na hora que você escolher">
@@ -73,18 +78,21 @@ export function EfeitosDoClipe({
       <Linha label="Censurar">
         <div className="flex flex-wrap gap-1">{EFEITOS_DE_CENSURA.map(botao)}</div>
       </Linha>
-      {lista.length === 0 && <p className="text-[11px] leading-snug text-ink-3">Nenhum efeito neste clipe.</p>}
+      {lista.length === 0 && <p className="text-[11px] leading-snug text-ink-3">Nenhum efeito aqui ainda.</p>}
+    </Grupo>
+    </Coluna>
       {lista.map((e) => (
+        <Coluna key={e.id}>
         <UmEfeito
-          key={e.id}
           efeito={e}
           inicioSec={inicioSec}
           duracaoSec={duracaoSec}
           onChange={(patch) => mudar(e.id, patch)}
           onApagar={() => onChange(lista.filter((x) => x.id !== e.id))}
         />
+        </Coluna>
       ))}
-    </Grupo>
+    </>
   )
 }
 
@@ -106,7 +114,7 @@ function UmEfeito({
   const destaque = ehDestaque(e.tipo)
   const ajustando = useAreaAberta((s) => s.efeito === e.id)
   return (
-    <div data-efeito={e.tipo} className={['flex flex-col gap-2 rounded-md border border-line p-2', ligado ? '' : 'opacity-50'].join(' ')}>
+    <div data-efeito={e.tipo} className={['flex flex-col gap-2 rounded-lg bg-surface p-3', ligado ? '' : 'opacity-50'].join(' ')}>
       <div className="flex items-center gap-1.5">
         <span className="flex-1 text-[12px] font-medium text-ink">{NOME_DO_EFEITO[e.tipo]}</span>
         <button
@@ -250,7 +258,9 @@ function UmEfeito({
               {ajustando ? 'Ajustando no vídeo' : 'Ajustar no vídeo'}
             </Botaozinho>
           </Linha>
+          <div className="flex items-center gap-3">
           <AreaArrastavel area={area} onChange={(a) => onChange({ area: a })} tipo={e.tipo} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
           {(
             [
               ['x', 'Esquerda'],
@@ -270,6 +280,8 @@ function UmEfeito({
               />
             </Linha>
           ))}
+          </div>
+          </div>
         </>
       )}
     </div>
@@ -292,7 +304,7 @@ function AreaArrastavel({
   const formato = useProject((s) => s.formato)
   const { width, height } = medidasDo(formato)
   const quadro = useRef<HTMLDivElement | null>(null)
-  const largura = width >= height ? 200 : 110
+  const largura = width >= height ? 130 : 84
   const altura = (largura * height) / width
 
   const arrastar = (ev: React.PointerEvent, modo: 'mover' | 'tamanho'): void => {
@@ -322,7 +334,7 @@ function AreaArrastavel({
   }
 
   return (
-    <div className="flex justify-center">
+    <div className="flex shrink-0 justify-center">
       <div
         ref={quadro}
         className="relative rounded-sm border border-line-strong bg-bg"

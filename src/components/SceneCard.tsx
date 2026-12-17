@@ -67,7 +67,7 @@ export function SceneCard() {
      * linha cada, e o "Inserir imagem" tres botoes da largura da coluna com um
      * paragrafo embaixo -- a coluna rolava para mostrar o resto.
      */
-    <aside className="enter flex w-full min-w-0 flex-col gap-4 overflow-y-auto rounded-lg bg-surface p-3">
+    <aside className="enter flex w-full min-w-0 flex-col gap-3 overflow-y-auto rounded-lg bg-surface p-3">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <span className="text-[15px] font-semibold text-ink">

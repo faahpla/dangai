@@ -17,6 +17,7 @@ import { ehDeAnime } from '@shared/anime'
 import { ehClean } from '@shared/clean'
 import { CleanEdit } from './CleanEdit'
 import { CartaoEdit } from './CartaoEdit'
+import { tipoDaSelecao, usePainel } from '@/store/painel'
 
 /**
  * O INSPETOR do clipe escolhido na faixa de video -- seta, imagem, .mov.
@@ -34,6 +35,8 @@ export function SobreposicaoEdit({ id }: { id: string }) {
   const sobreposicoes = useProject((s) => s.sobreposicoes)
   const escolhidos = useProject(useShallow((s) => idsEscolhidos(s, 'video')))
   const [lado, setLado] = useState<'entrada' | 'saida'>('entrada')
+  const tipo = useProject(tipoDaSelecao)
+  const secao = usePainel((s) => (tipo ? s.secoes[tipo] : 'quadro'))
   if (!o) return null
   if (o.tipo === 'ajuste') return <AjusteEdit id={id} />
 
@@ -64,11 +67,49 @@ export function SobreposicaoEdit({ id }: { id: string }) {
     )
   }
 
+  const aparencia = (
+        <Grupo titulo="Aparência">
+          {!ehTexto && (
+          <>
+          <Linha label="Preencher" title="Cobrir a tela inteira (corta o que sobra), ou o arquivo inteiro com bordas">
+            <Botaozinho active={!!o.preencher} onClick={() => ajustar(id, { preencher: !o.preencher })}>
+              <Expand size={11} strokeWidth={1.5} />
+              {o.preencher ? 'Preenchendo a tela' : 'Preencher a tela'}
+            </Botaozinho>
+          </Linha>
+          <Linha label="Espelhar" title="Flip horizontal">
+            <Botaozinho active={!!o.espelhar} onClick={() => ajustar(id, { espelhar: !o.espelhar })}>
+              <FlipHorizontal2 size={11} strokeWidth={1.5} />
+              {o.espelhar ? 'Espelhado' : 'Espelhar horizontal'}
+            </Botaozinho>
+          </Linha>
+          </>
+          )}
+          <Linha label="Fade entra" title="A opacidade sobe do zero nesse tempo. Também dá para puxar a alça no canto do clipe.">
+            <Deslizante valor={o.fadeInSec ?? 0} min={0} max={Math.max(0.1, toca)} step={0.05} padrao={0}
+              texto={`${(o.fadeInSec ?? 0).toFixed(2)}s`} onChange={(v) => ajustar(id, { fadeInSec: v })} />
+          </Linha>
+          <Linha label="Fade sai" title="A opacidade desce até o zero nesse tempo">
+            <Deslizante valor={o.fadeOutSec ?? 0} min={0} max={Math.max(0.1, toca)} step={0.05} padrao={0}
+              texto={`${(o.fadeOutSec ?? 0).toFixed(2)}s`} onChange={(v) => ajustar(id, { fadeOutSec: v })} />
+          </Linha>
+          <Linha label="Opacidade">
+            <Deslizante valor={o.opacidade} min={0} max={1} step={0.05} padrao={1}
+              texto={`${Math.round(o.opacidade * 100)}%`} onChange={(v) => ajustar(id, { opacidade: v })} />
+          </Linha>
+        </Grupo>
+  )
+
   return (
     <Colunas>
-      {/* (2.21) O texto livre: o que esta escrito e a letra vem antes do transform. */}
-      {o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} />}
-      {o.tipo === 'motion' && (o.motion && ehDeAnime(o.motion.modelo) ? <AnimeEdit key={o.id} o={o} motion={o.motion} /> : <MotionEdit o={o} alvos={alvos} />)}
+      {/*
+        (17/12) UM ASSUNTO POR ABA, como no bloco (ver store/painel). O texto e o
+        motion abrem no que eles dizem, e a posicao fica na segunda aba.
+      */}
+      {secao === 'quadro' && o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} />}
+      {secao === 'quadro' && o.tipo === 'motion' && (o.motion && ehDeAnime(o.motion.modelo) ? <AnimeEdit key={o.id} o={o} motion={o.motion} /> : <MotionEdit o={o} alvos={alvos} />)}
+      {secao === (ehTexto ? 'movimento' : 'quadro') && (
+      <>
       <Coluna>
         <Grupo
           titulo={ehTexto ? `Posição do texto · V${o.faixa + 1}` : `Clipe V${o.faixa + 1}`}
@@ -101,39 +142,21 @@ export function SobreposicaoEdit({ id }: { id: string }) {
           </p>
           <TransformDoClipe o={o} alvos={alvos} comPresetsDeGiro />
           {o.chaves && o.chaves.length > 1 && <RastroDaAnimacao valor={o.rastro ?? 0} onChange={(rastro) => ajustar(id, { rastro })} />}
-          {!ehTexto && (
-          <>
-          <Linha label="Preencher" title="Cobrir a tela inteira (corta o que sobra), ou o arquivo inteiro com bordas">
-            <Botaozinho active={!!o.preencher} onClick={() => ajustar(id, { preencher: !o.preencher })}>
-              <Expand size={11} strokeWidth={1.5} />
-              {o.preencher ? 'Preenchendo a tela' : 'Preencher a tela'}
-            </Botaozinho>
-          </Linha>
-          <Linha label="Espelhar" title="Flip horizontal">
-            <Botaozinho active={!!o.espelhar} onClick={() => ajustar(id, { espelhar: !o.espelhar })}>
-              <FlipHorizontal2 size={11} strokeWidth={1.5} />
-              {o.espelhar ? 'Espelhado' : 'Espelhar horizontal'}
-            </Botaozinho>
-          </Linha>
-          </>
-          )}
-          <Linha label="Fade entra" title="A opacidade sobe do zero nesse tempo. Também dá para puxar a alça no canto do clipe.">
-            <Deslizante valor={o.fadeInSec ?? 0} min={0} max={Math.max(0.1, toca)} step={0.05} padrao={0}
-              texto={`${(o.fadeInSec ?? 0).toFixed(2)}s`} onChange={(v) => ajustar(id, { fadeInSec: v })} />
-          </Linha>
-          <Linha label="Fade sai" title="A opacidade desce até o zero nesse tempo">
-            <Deslizante valor={o.fadeOutSec ?? 0} min={0} max={Math.max(0.1, toca)} step={0.05} padrao={0}
-              texto={`${(o.fadeOutSec ?? 0).toFixed(2)}s`} onChange={(v) => ajustar(id, { fadeOutSec: v })} />
-          </Linha>
-          <Linha label="Opacidade">
-            <Deslizante valor={o.opacidade} min={0} max={1} step={0.05} padrao={1}
-              texto={`${Math.round(o.opacidade * 100)}%`} onChange={(v) => ajustar(id, { opacidade: v })} />
-          </Linha>
         </Grupo>
       </Coluna>
+      {!ehTexto && <Coluna>{aparencia}</Coluna>}
+      {!ehTexto && (
+        <Coluna>
+          <CartaoEdit o={o} alvos={alvos} />
+        </Coluna>
+      )}
+      </>
+      )}
 
+      {secao === 'movimento' && (
+      <>
       <Coluna>
-        {!ehTexto && <CartaoEdit o={o} alvos={alvos} />}
+        {ehTexto && aparencia}
         <Grupo titulo="Movimento">
           <Linha label="Efeito">
             <Segmentos
@@ -209,9 +232,9 @@ export function SobreposicaoEdit({ id }: { id: string }) {
           })()}
         </Grupo>
       </Coluna>
-      <Coluna>
-        {/* (2.22) A velocidade do clipe de video: o mesmo pedaco, mais curto ou mais longo. */}
-        {o.tipo === 'video' && (
+      {/* (2.22) A velocidade do clipe de video: o mesmo pedaco, mais curto ou mais longo. */}
+      {o.tipo === 'video' && (
+        <Coluna>
           <GrupoDaVelocidade
             velocidade={velocidadeDa(o)}
             quantos={alvos.filter((x) => sobreposicoes.find((y) => y.id === x)?.tipo === 'video').length}
@@ -222,7 +245,12 @@ export function SobreposicaoEdit({ id }: { id: string }) {
               useProject.getState().velocidadeDosClipes(ids.length > 0 ? ids : [id], v)
             }}
           />
-        )}
+        </Coluna>
+      )}
+      </>
+      )}
+
+      {secao === 'efeitos' && (
         <EfeitosDoClipe
           efeitos={o.efeitos}
           onChange={(efeitos) => ajustarUm(id, { efeitos })}
@@ -230,7 +258,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
           duracaoSec={tocaDaSobreposicao(o)}
           dica="Para apontar (marca-texto, círculo, sublinhado, holofote) ou para censurar (desfoque, mosaico, tarja) neste clipe: na tela toda ou só numa área, que anda junto com ele. Para censurar o que está EMBAIXO do clipe, use os efeitos do bloco ou uma camada de ajuste."
         />
-      </Coluna>
+      )}
     </Colunas>
   )
 }

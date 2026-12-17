@@ -36,7 +36,8 @@ import {
   VELOCIDADE_MIN,
 } from '@shared/contract'
 import { useProject } from '@/store/project'
-import { RostoEdit, useLugarDoBloco, useParteDoAnime } from './RostoEdit'
+import { EnquadramentoDoRosto, RostoEdit, useLugarDoBloco, useParteDoAnime } from './RostoEdit'
+import { usePainel, verSecao } from '@/store/painel'
 import { exportarPreset, importarPreset, nomeLivre } from '@/store/arquivo-de-preset'
 import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos, type Segmento } from './painel'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
@@ -93,6 +94,8 @@ export function SceneEdit() {
    */
   const [espalharArmado, setEspalharArmado] = useState<number | null>(null)
 
+  /** Quadro, Movimento ou Efeitos: um assunto por vez, sem rolar (as abas em cima do painel). */
+  const secao = usePainel((s) => s.secoes.bloco)
   /** Onde o rosto dele fica neste bloco. null = projeto sem rosto. */
   const formato = useProject((s) => s.formato)
   const lugarDele = useLugarDoBloco(index)
@@ -137,6 +140,8 @@ export function SceneEdit() {
    * a camera nao manda, e o enquadramento volta.
    */
   const cameraLigada = !imageB && scene.camera != null
+  /** A camera (ou as duas metades lado a lado) pede duas colunas; o ritmo e a velocidade dividem a terceira. */
+  const larga = cameraLigada || !!imageB
   const cameraManda = cameraLigada && (scene.rotation ?? 0) !== 90 && (scene.rotation ?? 0) !== 270
 
   const total = plan?.scenes.length ?? 0
@@ -154,7 +159,23 @@ export function SceneEdit() {
   if (lugarDele === 'cheio') {
     return (
       <Colunas>
-        <RostoEdit indice={index} alvos={alvos} />
+        {secao === 'quadro' ? (
+          <>
+            <RostoEdit indice={index} alvos={alvos} />
+            <EnquadramentoDoRosto indice={index} />
+          </>
+        ) : (
+          <Coluna>
+            <Grupo titulo={secao === 'movimento' ? 'Movimento' : 'Efeitos'}>
+              <p className="text-[11px] leading-snug text-ink-3">
+                Neste bloco só você aparece, e isto mexe na cena do anime. Para usar, mude quem aparece no Quadro.
+              </p>
+              <div className="flex">
+                <Botaozinho onClick={() => verSecao('quadro')}>Abrir o Quadro</Botaozinho>
+              </div>
+            </Grupo>
+          </Coluna>
+        )}
       </Colunas>
     )
   }
@@ -309,8 +330,8 @@ export function SceneEdit() {
 
   return (
     /*
-     * COLUNAS POR ASSUNTO (Enquadramento | Movimento | Ritmo, ver Colunas), e
-     * cada controle numa LINHA.
+     * UM ASSUNTO POR ABA (Quadro | Movimento | Efeitos, ver store/painel), cada
+     * um em colunas que cabem sem rolar, e cada controle numa LINHA.
      *
      * "Ainda acho que a hierarquia desses botoes ta ocupando muito espaco na
      * tela desnecessariamente." Cada escolha era um botao da largura da coluna,
@@ -319,387 +340,394 @@ export function SceneEdit() {
      * viraram icones) e as explicacoes moram no tooltip.
      */
     <Colunas>
-      {lugarDele !== null && <RostoEdit indice={index} alvos={alvos} />}
-      <Coluna>
-        <Grupo titulo="Enquadramento">
-          {imageB ? (
-            <>
-              {/*
-                Duas janelas, uma por metade, LADO A LADO e com nome: sao dois
-                enquadramentos parecidos, e sem rotulo eles se confundem.
-              */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span className="text-[10px] text-ink-3">Metade de cima</span>
-                  <Framing
-                    image={image}
-                    alturaMax={130}
-                    parte={2 * parteDoAnime}
-                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
+      {secao === 'quadro' && (
+        <>
+          {lugarDele !== null && <RostoEdit indice={index} alvos={alvos} />}
+          <Coluna>
+            <Grupo titulo="Enquadramento">
+              {imageB ? (
+                <>
+                  {/*
+                    Duas janelas, uma por metade, LADO A LADO e com nome: sao dois
+                    enquadramentos parecidos, e sem rotulo eles se confundem.
+                  */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="text-[10px] text-ink-3">Metade de cima</span>
+                      <Framing
+                        image={image}
+                        alturaMax={130}
+                        parte={2 * parteDoAnime}
+                        trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
+                      />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="text-[10px] text-ink-3">Metade de baixo</span>
+                      <Framing
+                        image={imageB}
+                        alturaMax={130}
+                        parte={2 * parteDoAnime}
+                        trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStartB ?? 0, vel: velocidadeDa(scene) }}
+                      />
+                    </div>
+                  </div>
+                  <Linha label="Zoom cima" title="Zoom fixo da metade de cima">
+                    <Deslizante
+                      valor={scene.escala ?? 1}
+                      min={1}
+                      max={3}
+                      step={0.05}
+                      padrao={1}
+                      texto={`${Math.round((scene.escala ?? 1) * 100)}%`}
+                      onChange={(v) => updateScene(index, { escala: v })}
+                    />
+                  </Linha>
+                  <PosicaoDoZoom
+                    escala={scene.escala ?? 1}
+                    origem={scene.escalaOrigem ?? { x: 0.5, y: 0.5 }}
+                    onChange={(o) => updateScene(index, { escalaOrigem: o })}
                   />
-                </div>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span className="text-[10px] text-ink-3">Metade de baixo</span>
-                  <Framing
-                    image={imageB}
-                    alturaMax={130}
-                    parte={2 * parteDoAnime}
-                    trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStartB ?? 0, vel: velocidadeDa(scene) }}
+                  <Linha label="Espelhar" title="Flip horizontal de cada metade">
+                    <Botaozinho active={!!scene.espelhar} onClick={() => updateScene(index, { espelhar: !scene.espelhar })}>
+                      <FlipHorizontal2 size={11} strokeWidth={1.5} />
+                      Cima
+                    </Botaozinho>
+                    <Botaozinho active={!!scene.espelharB} onClick={() => updateScene(index, { espelharB: !scene.espelharB })}>
+                      <FlipHorizontal2 size={11} strokeWidth={1.5} />
+                      Baixo
+                    </Botaozinho>
+                  </Linha>
+                  <Linha label="Zoom baixo" title="Zoom fixo da metade de baixo">
+                    <Deslizante
+                      valor={scene.escalaB ?? 1}
+                      min={1}
+                      max={3}
+                      step={0.05}
+                      padrao={1}
+                      texto={`${Math.round((scene.escalaB ?? 1) * 100)}%`}
+                      onChange={(v) => updateScene(index, { escalaB: v })}
+                    />
+                  </Linha>
+                  <PosicaoDoZoom
+                    escala={scene.escalaB ?? 1}
+                    origem={scene.escalaOrigemB ?? { x: 0.5, y: 0.5 }}
+                    onChange={(o) => updateScene(index, { escalaOrigemB: o })}
                   />
-                </div>
-              </div>
-              <Linha label="Zoom cima" title="Zoom fixo da metade de cima">
-                <Deslizante
-                  valor={scene.escala ?? 1}
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  padrao={1}
-                  texto={`${Math.round((scene.escala ?? 1) * 100)}%`}
-                  onChange={(v) => updateScene(index, { escala: v })}
-                />
-              </Linha>
-              <PosicaoDoZoom
-                escala={scene.escala ?? 1}
-                origem={scene.escalaOrigem ?? { x: 0.5, y: 0.5 }}
-                onChange={(o) => updateScene(index, { escalaOrigem: o })}
-              />
-              <Linha label="Espelhar" title="Flip horizontal de cada metade">
-                <Botaozinho active={!!scene.espelhar} onClick={() => updateScene(index, { espelhar: !scene.espelhar })}>
-                  <FlipHorizontal2 size={11} strokeWidth={1.5} />
-                  Cima
-                </Botaozinho>
-                <Botaozinho active={!!scene.espelharB} onClick={() => updateScene(index, { espelharB: !scene.espelharB })}>
-                  <FlipHorizontal2 size={11} strokeWidth={1.5} />
-                  Baixo
-                </Botaozinho>
-              </Linha>
-              <Linha label="Zoom baixo" title="Zoom fixo da metade de baixo">
-                <Deslizante
-                  valor={scene.escalaB ?? 1}
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  padrao={1}
-                  texto={`${Math.round((scene.escalaB ?? 1) * 100)}%`}
-                  onChange={(v) => updateScene(index, { escalaB: v })}
-                />
-              </Linha>
-              <PosicaoDoZoom
-                escala={scene.escalaB ?? 1}
-                origem={scene.escalaOrigemB ?? { x: 0.5, y: 0.5 }}
-                onChange={(o) => updateScene(index, { escalaOrigemB: o })}
-              />
-            </>
-          ) : (
-            <>
-              {/*
-                CAMERA LIVRE LIGADA: ela manda no quadro, e o retangulo daqui
-                nao mudaria nada no video -- "mudo o enquadramento e o preview
-                nao muda". Em vez de um retangulo morto com um aviso grande em
-                cima, um recado de uma linha; o desenho e na camera, ao lado.
-              */}
-              {cameraManda ? (
-                <p className="flex items-start gap-1.5 rounded-sm bg-accent-dim px-2 py-1.5 text-[11px] leading-snug text-ink-2">
-                  <Video size={12} strokeWidth={1.5} className="mt-px shrink-0 text-accent" />
-                  <span>O quadro é da câmera livre, ao lado. Zoom, giro e espelhar valem por cima dela.</span>
-                </p>
+                </>
               ) : (
-                <Framing
-                  image={image}
-                  parte={parteDoAnime}
-                  trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
-                  zoom={{
-                    escala: scene.escala ?? 1,
-                    origem: scene.escalaOrigem ?? { x: 0.5, y: 0.5 },
-                    onOrigem: (o) => updateScene(index, { escalaOrigem: o }),
-                  }}
-                />
+                <>
+                  {/*
+                    CAMERA LIVRE LIGADA: ela manda no quadro, e o retangulo daqui
+                    nao mudaria nada no video -- "mudo o enquadramento e o preview
+                    nao muda". Em vez de um retangulo morto com um aviso grande em
+                    cima, um recado de uma linha que leva ate ela.
+                  */}
+                  {cameraManda ? (
+                    <button
+                      type="button"
+                      onClick={() => verSecao('movimento')}
+                      title="Abrir a câmera livre, na aba Movimento"
+                      className="flex items-start gap-1.5 rounded-sm bg-accent-dim px-2 py-1.5 text-left text-[11px] leading-snug text-ink-2 hover:text-ink"
+                    >
+                      <Video size={12} strokeWidth={1.5} className="mt-px shrink-0 text-accent" />
+                      <span>O quadro é da câmera livre: clique para abrir em Movimento. Zoom, giro e espelhar valem por cima dela.</span>
+                    </button>
+                  ) : (
+                    <Framing
+                      image={image}
+                      parte={parteDoAnime}
+                      trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
+                      zoom={{
+                        escala: scene.escala ?? 1,
+                        origem: scene.escalaOrigem ?? { x: 0.5, y: 0.5 },
+                        onOrigem: (o) => updateScene(index, { escalaOrigem: o }),
+                      }}
+                    />
+                  )}
+                  {/*
+                    O "Scale" dos editores: zoom FIXO no bloco inteiro, centrado no
+                    enquadramento acima. Duplo clique volta para 100%.
+                  */}
+                  <Linha label="Zoom" title="Zoom fixo no bloco inteiro. Duplo clique volta para 100%.">
+                    <Deslizante
+                      valor={scene.escala ?? 1}
+                      min={1}
+                      max={3}
+                      step={0.05}
+                      padrao={1}
+                      texto={`${Math.round((scene.escala ?? 1) * 100)}%`}
+                      onChange={(v) => updateScene(index, { escala: v })}
+                    />
+                  </Linha>
+                  <PosicaoDoZoom
+                    escala={scene.escala ?? 1}
+                    origem={scene.escalaOrigem ?? { x: 0.5, y: 0.5 }}
+                    onChange={(o) => updateScene(index, { escalaOrigem: o })}
+                  />
+                  {/*
+                    Girar existe para o material que chega deitado. Sao os quatro
+                    angulos retos: o corte continua preenchendo, sem tarja preta.
+                    Fora da tela dividida, onde girar uma metade giraria a moldura.
+                  */}
+                  <Linha label="Girar">
+                    <Segmentos
+                      opcoes={ROTATIONS.map((graus) => ({ valor: graus, rotulo: ROTATION_LABEL[graus] }))}
+                      ativo={(graus) => (scene.rotation ?? 0) === graus}
+                      onChange={(graus) => updateScene(index, { rotation: graus })}
+                    />
+                  </Linha>
+                  {/* FLIP: espelha o quadro que sai, com movimento e zoom dentro. */}
+                  <Linha label="Espelhar" title="Flip horizontal">
+                    <Botaozinho active={!!scene.espelhar} onClick={() => updateScene(index, { espelhar: !scene.espelhar })}>
+                      <FlipHorizontal2 size={11} strokeWidth={1.5} />
+                      {scene.espelhar ? 'Espelhado' : 'Espelhar horizontal'}
+                    </Botaozinho>
+                  </Linha>
+                </>
               )}
-              {/*
-                O "Scale" dos editores: zoom FIXO no bloco inteiro, centrado no
-                enquadramento acima. Duplo clique volta para 100%.
-              */}
-              <Linha label="Zoom" title="Zoom fixo no bloco inteiro. Duplo clique volta para 100%.">
-                <Deslizante
-                  valor={scene.escala ?? 1}
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  padrao={1}
-                  texto={`${Math.round((scene.escala ?? 1) * 100)}%`}
-                  onChange={(v) => updateScene(index, { escala: v })}
-                />
-              </Linha>
-              <PosicaoDoZoom
-                escala={scene.escala ?? 1}
-                origem={scene.escalaOrigem ?? { x: 0.5, y: 0.5 }}
-                onChange={(o) => updateScene(index, { escalaOrigem: o })}
-              />
-              {/*
-                Girar existe para o material que chega deitado. Sao os quatro
-                angulos retos: o corte continua preenchendo, sem tarja preta.
-                Fora da tela dividida, onde girar uma metade giraria a moldura.
-              */}
-              <Linha label="Girar">
-                <Segmentos
-                  opcoes={ROTATIONS.map((graus) => ({ valor: graus, rotulo: ROTATION_LABEL[graus] }))}
-                  ativo={(graus) => (scene.rotation ?? 0) === graus}
-                  onChange={(graus) => updateScene(index, { rotation: graus })}
-                />
-              </Linha>
-              {/* FLIP: espelha o quadro que sai, com movimento e zoom dentro. */}
-              <Linha label="Espelhar" title="Flip horizontal">
-                <Botaozinho active={!!scene.espelhar} onClick={() => updateScene(index, { espelhar: !scene.espelhar })}>
-                  <FlipHorizontal2 size={11} strokeWidth={1.5} />
-                  {scene.espelhar ? 'Espelhado' : 'Espelhar horizontal'}
+            </Grupo>
+          </Coluna>
+          {lugarDele !== null && <EnquadramentoDoRosto indice={index} />}
+        </>
+      )}
+      {secao === 'movimento' && (
+        <>
+          <Coluna largo={larga}>
+            <Grupo
+              titulo={cameraLigada ? 'Câmera livre' : 'Movimento'}
+              dica={
+                cameraLigada
+                  ? 'Desenhe o começo e o fim do bloco: arraste o retângulo de cada ponta, e o slider embaixo aproxima. A câmera anda de um para o outro no ritmo ao lado.'
+                  : undefined
+              }
+              acao={
+                <>
+                {/*
+                  COPIAR E COLAR AJUSTES: o COMO o bloco se comporta -- movimento,
+                  ritmo, giro e transicao. Fica de fora o que descreve o MATERIAL
+                  (imagem, ponto de entrada, camera livre): um caminho de camera e
+                  desenhado contra aquele clipe, e colado noutro enquadraria o nada.
+                  Morava num grupo proprio, uma caixa vazia com dois botoes; aqui
+                  fica no canto do assunto que ele mais carrega.
+                */}
+                <Botaozinho
+                  onClick={() => copiarAjustes(index)}
+                  title="Copia movimento, ritmo, giro e transição deste bloco. O enquadramento e a câmera ficam, porque são daquele clipe."
+                >
+                  <Copy size={11} strokeWidth={1.5} />
+                  Copiar
                 </Botaozinho>
-              </Linha>
-            </>
-          )}
-        </Grupo>
-        {/*
-          CAMERA LIGADA: o ritmo sobe para baixo do Enquadramento. Numa coluna
-          propria ele caia para a linha de baixo da camera, que e alta, e
-          ficava longe de tudo ("muito la pra baixo").
-        */}
-        {cameraLigada && grupoDoRitmo}
-      </Coluna>
-
-      <Coluna largo={cameraLigada}>
-        <Grupo
-          titulo={cameraLigada ? 'Câmera livre' : 'Movimento'}
-          dica={
-            cameraLigada
-              ? 'Desenhe o começo e o fim do bloco: arraste o retângulo de cada ponta, e o slider embaixo aproxima. A câmera anda de um para o outro no ritmo ao lado.'
-              : undefined
-          }
-          acao={
-            <>
-            {/*
-              COPIAR E COLAR AJUSTES: o COMO o bloco se comporta -- movimento,
-              ritmo, giro e transicao. Fica de fora o que descreve o MATERIAL
-              (imagem, ponto de entrada, camera livre): um caminho de camera e
-              desenhado contra aquele clipe, e colado noutro enquadraria o nada.
-              Morava num grupo proprio, uma caixa vazia com dois botoes; aqui
-              fica no canto do assunto que ele mais carrega.
-            */}
-            <Botaozinho
-              onClick={() => copiarAjustes(index)}
-              title="Copia movimento, ritmo, giro e transição deste bloco. O enquadramento e a câmera ficam, porque são daquele clipe."
-            >
-              <Copy size={11} strokeWidth={1.5} />
-              Copiar
-            </Botaozinho>
-            {ajustesCopiados !== null && (
-              <Botaozinho
-                onClick={() => colarAjustes(alvos)}
-                title="Cola movimento, ritmo, giro e transição. Marque vários blocos na timeline com Shift ou Ctrl para colar em todos de uma vez."
-              >
-                <ClipboardPaste size={11} strokeWidth={1.5} />
-                {alvos.length > 1 ? `Colar nos ${alvos.length}` : 'Colar'}
-              </Botaozinho>
-            )}
-            {/*
-             * CAMERA LIVRE no canto do titulo: ela desliga os efeitos, entao e
-             * o primeiro galho da decisao, e nao mais uma opcao no meio. Na
-             * tela dividida cada metade tem a sua, dentro da propria secao.
-             */}
-            {!imageB && (
-              <Botaozinho
-                title={
-                  cameraLigada
-                    ? 'Desliga a câmera livre: o bloco volta ao enquadramento e ao efeito'
-                    : 'Desenhar a mão o enquadramento do começo e do fim do bloco'
-                }
-                onClick={() =>
-                  updateScene(index, {
-                    camera:
-                      scene.camera == null
-                        ? // Nasce PARADA em 1.0x, enquadrando o arquivo
-                          // inteiro: "quando ativa a camera livre, o primeiro ja
-                          // vem com 1.40x, eu quero que venha em 1.0x".
-                          { from: { scale: 1, x: 0, y: 0 }, to: { scale: 1, x: 0, y: 0 }, source: true, keys: [] }
-                        : null,
-                  })
-                }
-              >
-                {cameraLigada ? <X size={11} strokeWidth={1.5} /> : <Video size={11} strokeWidth={1.5} />}
-                {cameraLigada ? 'Desligar' : 'Câmera livre'}
-              </Botaozinho>
-            )}
-            </>
-          }
-        >
-          {!imageB && scene.camera != null && (
-            <>
-              {/*
-                RASTREAR vem primeiro porque funciona sempre: o fluxo optico so
-                mede para onde os pixels foram. O detector de rosto e frontal e
-                perde perfil e nuca -- por isso os dois DIZEM o que acharam.
-              */}
-              <div className="flex flex-wrap items-center gap-1">
-                {image.kind === 'video' && (
+                {ajustesCopiados !== null && (
                   <Botaozinho
-                    onClick={() => void rastrearAlvo()}
-                    title="Segue o que estiver no CENTRO do retangulo. Deixe o alvo no meio antes de clicar."
+                    onClick={() => colarAjustes(alvos)}
+                    title="Cola movimento, ritmo, giro e transição. Marque vários blocos na timeline com Shift ou Ctrl para colar em todos de uma vez."
                   >
-                    <Crosshair size={11} strokeWidth={1.5} />
-                    Rastrear o centro
+                    <ClipboardPaste size={11} strokeWidth={1.5} />
+                    {alvos.length > 1 ? `Colar nos ${alvos.length}` : 'Colar'}
                   </Botaozinho>
                 )}
-                <Botaozinho onClick={() => void procurarRosto()} title="Acha o rosto nas duas pontas do bloco">
-                  <ScanFace size={11} strokeWidth={1.5} />
-                  Seguir o rosto
-                </Botaozinho>
-                {scene.camera.keys.length > 0 && (
+                {/*
+                 * CAMERA LIVRE no canto do titulo: ela desliga os efeitos, entao e
+                 * o primeiro galho da decisao, e nao mais uma opcao no meio. Na
+                 * tela dividida cada metade tem a sua, dentro da propria secao.
+                 */}
+                {!imageB && (
                   <Botaozinho
-                    onClick={() => {
-                      updateScene(index, { camera: { ...scene.camera!, keys: [] } })
-                      setRecado(null)
-                    }}
-                    title="Apaga as chaves do meio: a câmera volta a ir reto de uma ponta a outra"
-                  >
-                    <X size={11} strokeWidth={1.5} />
-                    Linha reta
-                  </Botaozinho>
-                )}
-              </div>
-              <p className="-mt-1 text-[10px] leading-snug text-ink-3">
-                {(recado?.bloco === index ? recado.texto : null) ??
-                  /*
-                   * Dizer que o alvo e o CENTRO nao e detalhe: quem poe o rosto
-                   * no alto do retangulo fica com o peito no meio, e e o peito
-                   * que seria seguido.
-                   */
-                  (image.kind === 'video'
-                    ? 'Arraste o retangulo. Rastrear segue o que estiver no CENTRO dele.'
-                    : 'Arraste o retangulo para escolher o que aparece; o slider aproxima.')}
-              </p>
-              {/*
-                AS DUAS PONTAS LADO A LADO, comeco e fim, que e como se le um
-                movimento. O grupo tem duas colunas de largura; numa janela
-                estreita (uma coluna so) elas empilham.
-              */}
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-                <Camera
-                  image={image}
-                  camera={scene.camera}
-                  aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
-                  instante={instanteComeca}
-                  label="Começa em"
-                  aoMexer={() => setPlayhead(scene.start)}
-                  value={scene.camera.from}
-                  onChange={(from) => updateScene(index, { camera: { ...scene.camera!, from } })}
-                />
-                <Camera
-                  image={image}
-                  camera={scene.camera}
-                  aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
-                  instante={instanteTermina}
-                  label="Termina em"
-                  aoMexer={() => setPlayhead(Math.max(scene.end - 1 / VIDEO_FPS, scene.start))}
-                  value={scene.camera.to}
-                  onChange={(to) => updateScene(index, { camera: { ...scene.camera!, to } })}
-                />
-              </div>
-            </>
-          )}
-
-          {/*
-            Na tela dividida, cada metade e uma secao com nome, cima e depois
-            baixo -- a mesma ordem do Enquadramento. Sem o nome ele concluiu que
-            o controle da de baixo nao existia: "se eu coloco pan esq ele faz
-            nas duas".
-          */}
-          {imageB && <Subtitulo>Metade de cima</Subtitulo>}
-          {imageB && <CameraDaMetade index={index} scene={scene} image={image} metade="cima" />}
-
-          {scene.camera == null && (
-            <Linha label="Efeito" title={image.kind === 'video' ? avisoDoClipe : undefined}>
-              <Segmentos
-                opcoes={efeitos}
-                ativo={(e) => scene.effect === e}
-                onChange={(effect) => updateScene(index, { effect })}
-              />
-            </Linha>
-          )}
-          {scene.camera == null && scene.effect !== 'nenhum' && (
-            <Linha label="Intensidade">
-              <Deslizante
-                valor={scene.intensity}
-                min={0.04}
-                max={0.15}
-                step={0.01}
-                texto={`${Math.round(scene.intensity * 100)}%`}
-                onChange={(v) => updateScene(index, { intensity: v })}
-              />
-            </Linha>
-          )}
-
-          {imageB && (
-            <>
-              <Subtitulo>Metade de baixo</Subtitulo>
-              <CameraDaMetade index={index} scene={scene} image={imageB} metade="baixo" />
-              {scene.cameraB == null && (
-                <Linha label="Efeito" title={imageB.kind === 'video' ? avisoDoClipe : undefined}>
-                  <Segmentos
-                    opcoes={[
-                      // "Igual" volta os dois campos para null: e a AUSENCIA de
-                      // escolha, e nao uma copia -- copiados, eles parariam de
-                      // acompanhar a de cima na proxima mudanca.
-                      { valor: 'igual' as const, rotulo: 'Igual', title: 'Igual a metade de cima' },
-                      ...efeitos,
-                    ]}
-                    ativo={(e) => (e === 'igual' ? !separada : separada && efeitoB === e)}
-                    onChange={(e) =>
-                      updateScene(
-                        index,
-                        e === 'igual' ? { effectB: null, intensityB: null } : { effectB: e },
-                      )
+                    title={
+                      cameraLigada
+                        ? 'Desliga a câmera livre: o bloco volta ao enquadramento e ao efeito'
+                        : 'Desenhar a mão o enquadramento do começo e do fim do bloco'
                     }
+                    onClick={() =>
+                      updateScene(index, {
+                        camera:
+                          scene.camera == null
+                            ? // Nasce PARADA em 1.0x, enquadrando o arquivo
+                              // inteiro: "quando ativa a camera livre, o primeiro ja
+                              // vem com 1.40x, eu quero que venha em 1.0x".
+                              { from: { scale: 1, x: 0, y: 0 }, to: { scale: 1, x: 0, y: 0 }, source: true, keys: [] }
+                            : null,
+                      })
+                    }
+                  >
+                    {cameraLigada ? <X size={11} strokeWidth={1.5} /> : <Video size={11} strokeWidth={1.5} />}
+                    {cameraLigada ? 'Desligar' : 'Câmera livre'}
+                  </Botaozinho>
+                )}
+                </>
+              }
+            >
+              {!imageB && scene.camera != null && (
+                <>
+                  {/*
+                    RASTREAR vem primeiro porque funciona sempre: o fluxo optico so
+                    mede para onde os pixels foram. O detector de rosto e frontal e
+                    perde perfil e nuca -- por isso os dois DIZEM o que acharam.
+                  */}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {image.kind === 'video' && (
+                      <Botaozinho
+                        onClick={() => void rastrearAlvo()}
+                        title="Segue o que estiver no CENTRO do retangulo. Deixe o alvo no meio antes de clicar."
+                      >
+                        <Crosshair size={11} strokeWidth={1.5} />
+                        Rastrear o centro
+                      </Botaozinho>
+                    )}
+                    <Botaozinho onClick={() => void procurarRosto()} title="Acha o rosto nas duas pontas do bloco">
+                      <ScanFace size={11} strokeWidth={1.5} />
+                      Seguir o rosto
+                    </Botaozinho>
+                    {scene.camera.keys.length > 0 && (
+                      <Botaozinho
+                        onClick={() => {
+                          updateScene(index, { camera: { ...scene.camera!, keys: [] } })
+                          setRecado(null)
+                        }}
+                        title="Apaga as chaves do meio: a câmera volta a ir reto de uma ponta a outra"
+                      >
+                        <X size={11} strokeWidth={1.5} />
+                        Linha reta
+                      </Botaozinho>
+                    )}
+                  </div>
+                  <p className="-mt-1 text-[10px] leading-snug text-ink-3">
+                    {(recado?.bloco === index ? recado.texto : null) ??
+                      /*
+                       * Dizer que o alvo e o CENTRO nao e detalhe: quem poe o rosto
+                       * no alto do retangulo fica com o peito no meio, e e o peito
+                       * que seria seguido.
+                       */
+                      (image.kind === 'video'
+                        ? 'Arraste o retangulo. Rastrear segue o que estiver no CENTRO dele.'
+                        : 'Arraste o retangulo para escolher o que aparece; o slider aproxima.')}
+                  </p>
+                  {/*
+                    AS DUAS PONTAS LADO A LADO, comeco e fim, que e como se le um
+                    movimento. O grupo tem duas colunas de largura; numa janela
+                    estreita (uma coluna so) elas empilham.
+                  */}
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
+                    <Camera
+                      image={image}
+                      camera={scene.camera}
+                      aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
+                      instante={instanteComeca}
+                      label="Começa em"
+                      aoMexer={() => setPlayhead(scene.start)}
+                      value={scene.camera.from}
+                      onChange={(from) => updateScene(index, { camera: { ...scene.camera!, from } })}
+                    />
+                    <Camera
+                      image={image}
+                      camera={scene.camera}
+                      aspectoDoQuadro={proporcaoDoQuadro(formato) * parteDoAnime}
+                      instante={instanteTermina}
+                      label="Termina em"
+                      aoMexer={() => setPlayhead(Math.max(scene.end - 1 / VIDEO_FPS, scene.start))}
+                      value={scene.camera.to}
+                      onChange={(to) => updateScene(index, { camera: { ...scene.camera!, to } })}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className={imageB ? 'grid gap-3 @min-[660px]:grid-cols-2' : 'contents'}>
+              <div className={imageB ? 'flex min-w-0 flex-col gap-2.5' : 'contents'}>
+              {/*
+                Na tela dividida, cada metade e uma secao com nome, cima e depois
+                baixo -- a mesma ordem do Enquadramento. Sem o nome ele concluiu que
+                o controle da de baixo nao existia: "se eu coloco pan esq ele faz
+                nas duas".
+              */}
+              {imageB && <Subtitulo>Metade de cima</Subtitulo>}
+              {imageB && <CameraDaMetade index={index} scene={scene} image={image} metade="cima" />}
+
+              {scene.camera == null && (
+                <Linha label="Efeito" title={image.kind === 'video' ? avisoDoClipe : undefined}>
+                  <Segmentos
+                    opcoes={efeitos}
+                    ativo={(e) => scene.effect === e}
+                    onChange={(effect) => updateScene(index, { effect })}
                   />
                 </Linha>
               )}
-              {scene.cameraB == null && efeitoB !== 'nenhum' && (
+              {scene.camera == null && scene.effect !== 'nenhum' && (
                 <Linha label="Intensidade">
                   <Deslizante
-                    valor={intensidadeB}
+                    valor={scene.intensity}
                     min={0.04}
                     max={0.15}
                     step={0.01}
-                    texto={`${Math.round(intensidadeB * 100)}%`}
-                    onChange={(v) => updateScene(index, { intensityB: v })}
+                    texto={`${Math.round(scene.intensity * 100)}%`}
+                    onChange={(v) => updateScene(index, { intensity: v })}
                   />
                 </Linha>
               )}
-            </>
-          )}
-        </Grupo>
-      </Coluna>
-
-      {/*
-        O RITMO numa coluna propria: e do BLOCO (vale para as duas metades e
-        para a camera), e o desenho dele precisa de espaco que o Movimento nao
-        tem. Com a camera livre ligada ele mora embaixo do Enquadramento (ver
-        acima).
-      */}
-      {!cameraLigada && grupoDoRitmo && <Coluna>{grupoDoRitmo}</Coluna>}
-      <Coluna>
-        {/*
-          (2.21) A VELOCIDADE do clipe, so em clipe (print nao anda). Vale para
-          os blocos escolhidos juntos, como o resto do painel.
-        */}
-        {(image.kind === 'video' || imageB?.kind === 'video') && (
-          <GrupoDaVelocidade
-            velocidade={velocidadeDa(scene)}
-            quantos={alvos.length}
-            onChange={(v) => {
-              const velocidade = Math.round(v * 100) / 100
-              for (const i of alvos) updateScene(i, { velocidade: velocidade === 1 ? undefined : velocidade })
-            }}
-          />
-        )}
+              </div>
+              {imageB && (
+                <div className="flex min-w-0 flex-col gap-2.5">
+                  <Subtitulo>Metade de baixo</Subtitulo>
+                  <CameraDaMetade index={index} scene={scene} image={imageB} metade="baixo" />
+                  {scene.cameraB == null && (
+                    <Linha label="Efeito" title={imageB.kind === 'video' ? avisoDoClipe : undefined}>
+                      <Segmentos
+                        opcoes={[
+                          // "Igual" volta os dois campos para null: e a AUSENCIA de
+                          // escolha, e nao uma copia -- copiados, eles parariam de
+                          // acompanhar a de cima na proxima mudanca.
+                          { valor: 'igual' as const, rotulo: 'Igual', title: 'Igual a metade de cima' },
+                          ...efeitos,
+                        ]}
+                        ativo={(e) => (e === 'igual' ? !separada : separada && efeitoB === e)}
+                        onChange={(e) =>
+                          updateScene(
+                            index,
+                            e === 'igual' ? { effectB: null, intensityB: null } : { effectB: e },
+                          )
+                        }
+                      />
+                    </Linha>
+                  )}
+                  {scene.cameraB == null && efeitoB !== 'nenhum' && (
+                    <Linha label="Intensidade">
+                      <Deslizante
+                        valor={intensidadeB}
+                        min={0.04}
+                        max={0.15}
+                        step={0.01}
+                        texto={`${Math.round(intensidadeB * 100)}%`}
+                        onChange={(v) => updateScene(index, { intensityB: v })}
+                      />
+                    </Linha>
+                  )}
+                </div>
+              )}
+              </div>
+            </Grupo>
+          </Coluna>
+          {/*
+            O RITMO e a VELOCIDADE do lado: os dois dizem como o bloco anda no
+            tempo. Com a camera livre ou duas cenas eles dividem a terceira.
+          */}
+          {!larga && grupoDoRitmo && <Coluna>{grupoDoRitmo}</Coluna>}
+          <Coluna>
+            {larga && grupoDoRitmo}
+            {/* (2.21) A velocidade so em clipe (print nao anda). Vale para os blocos escolhidos juntos. */}
+            {(image.kind === 'video' || imageB?.kind === 'video') && (
+              <GrupoDaVelocidade
+                velocidade={velocidadeDa(scene)}
+                quantos={alvos.length}
+                onChange={(v) => {
+                  const velocidade = Math.round(v * 100) / 100
+                  for (const i of alvos) updateScene(i, { velocidade: velocidade === 1 ? undefined : velocidade })
+                }}
+              />
+            )}
+          </Coluna>
+        </>
+      )}
+      {secao === 'efeitos' && (
         <EfeitosDoClipe
           efeitos={scene.efeitos}
           onChange={(efeitos) => updateScene(index, { efeitos })}
@@ -707,7 +735,7 @@ export function SceneEdit() {
           duracaoSec={scene.end - scene.start}
           dica="Para apontar (marca-texto, círculo, sublinhado, holofote) ou para censurar (desfoque, mosaico, tarja) no bloco: na tela toda ou só numa área. O que estiver por cima (inserts, legenda) continua nítido."
         />
-      </Coluna>
+      )}
     </Colunas>
   )
 }
@@ -836,7 +864,7 @@ export function ControleDeRitmo({
          * O GRAFICO AO LADO DOS ATALHOS, e nao embaixo deles: empilhados eram
          * quatro linhas de botoes antes do desenho aparecer.
          */
-        <div className="flex gap-2.5">
+        <div className="flex gap-2.5" title="Quanto do movimento já aconteceu ao longo do tempo. Plana é pausa, íngreme é disparada.">
           <GraficoDeCurva pontos={curvePoints} onChange={(pontos) => onChange({ curvePoints: pontos })} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap gap-1">
@@ -873,9 +901,6 @@ export function ControleDeRitmo({
               </Botaozinho>
             </div>
             {recado && <p className="text-[10px] text-ink-3">{recado}</p>}
-            <p className="text-[10px] leading-snug text-ink-3">
-              Quanto do movimento já aconteceu ao longo do tempo. Plana e pausa, ingreme e disparada.
-            </p>
           </div>
         </div>
       )}

@@ -10,6 +10,7 @@ import {
 } from '@shared/contract'
 import { curvaInterpolada } from '@shared/cor'
 import { idsEscolhidos, useProject } from '@/store/project'
+import { usePainel } from '@/store/painel'
 import { usePresetsDeCor } from '@/store/presets-de-cor'
 import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, RastroDaAnimacao, Segmentos } from './painel'
 import { ACABAMENTO_NEUTRO, acabamentoNeutro, CAMPOS_DO_ACABAMENTO, CLIMAS, type Acabamento } from '@shared/acabamento'
@@ -43,6 +44,7 @@ export function AjusteEdit({ id }: { id: string }) {
   const [recado, setRecado] = useState<string | null>(null)
   const [canal, setCanal] = useState<keyof AjusteDeCor['curvas']>('mestre')
   const [nomeNovo, setNomeNovo] = useState<string | null>(null)
+  const secao = usePainel((s) => s.secoes.ajuste)
   useEffect(() => void carregarPresets(), [carregarPresets])
   if (!o) return null
   const cor = o.cor ?? AJUSTE_DE_COR_PADRAO
@@ -99,11 +101,12 @@ export function AjusteEdit({ id }: { id: string }) {
 
   return (
     /*
-     * TRES COLUNAS POR ASSUNTO: a camada e o que mais se mexe nela (curvas e
-     * presets), a luz e a cor, e o transform com a animacao. Antes eram duas
-     * metades, uma so com o grafico das curvas do tamanho da metade da tela.
+     * (17/12) UM ASSUNTO POR ABA: a cor (com a camada, a luz e as curvas), o
+     * acabamento com o transform, e os efeitos. Ver store/painel.
      */
     <Colunas>
+      {secao === 'quadro' && (
+      <>
       <Coluna>
         <Grupo
           titulo={`Camada de ajuste · V${o.faixa + 1}`}
@@ -163,7 +166,48 @@ export function AjusteEdit({ id }: { id: string }) {
             />
           </Linha>
         </Grupo>
-
+        <Grupo titulo="Cor">
+          {lado('temperatura', 'Temperatura', 'Negativo esfria (azul), positivo esquenta (laranja)')}
+          {lado('tint', 'Tint', 'Negativo puxa para o verde, positivo para o magenta')}
+          {lado('saturacao', 'Saturação', '-100 deixa preto e branco')}
+          {lado('vibrance', 'Vibrance', 'Satura mais o que tem pouca cor e poupa o que já é saturado, como pele')}
+        </Grupo>
+      </Coluna>
+      <Coluna>
+        <Grupo titulo="Luz">
+          <Linha label="Exposição" title="Em stops: +1 dobra a luz">
+            <Deslizante
+              valor={cor.exposicao}
+              min={-3}
+              max={3}
+              step={0.05}
+              padrao={0}
+              texto={`${cor.exposicao > 0 ? '+' : ''}${cor.exposicao.toFixed(2)}`}
+              onChange={(x) => mudar({ exposicao: x })}
+            />
+          </Linha>
+          {lado('brilho', 'Brilho', 'Clareia ou escurece o meio-tom, sem estourar as pontas')}
+          {lado('contraste', 'Contraste')}
+          {lado('realces', 'Realces', 'Highlights: as partes claras')}
+          {lado('sombras', 'Sombras', 'Shadows: as partes escuras')}
+          {lado('brancos', 'Brancos')}
+          {lado('pretos', 'Pretos')}
+        </Grupo>
+        <Grupo titulo="Detalhe">
+          <Linha label="Nitidez" title="Sharpen">
+            <Deslizante
+              valor={cor.nitidez}
+              min={0}
+              max={1}
+              step={0.01}
+              padrao={0}
+              texto={`${Math.round(cor.nitidez * 100)}`}
+              onChange={(x) => mudar({ nitidez: x })}
+            />
+          </Linha>
+        </Grupo>
+      </Coluna>
+      <Coluna>
         <Grupo
           titulo="Curvas"
           dica="Clique na linha para criar um ponto e arraste. Dois cliques num ponto o tiram. Esquerda são as sombras, direita os realces; subir clareia."
@@ -192,7 +236,6 @@ export function AjusteEdit({ id }: { id: string }) {
             onChange={mudarCurva}
           />
         </Grupo>
-
         {/*
           PRESETS DE COR: "salvar preset da Color Correction que eu fizer".
           Valem para todos os projetos. Um clique aplica o preset inteiro
@@ -287,50 +330,10 @@ export function AjusteEdit({ id }: { id: string }) {
           {recado && <p className="text-[10px] text-ink-3">{recado}</p>}
         </Grupo>
       </Coluna>
-
-      <Coluna>
-        <Grupo titulo="Luz">
-          <Linha label="Exposição" title="Em stops: +1 dobra a luz">
-            <Deslizante
-              valor={cor.exposicao}
-              min={-3}
-              max={3}
-              step={0.05}
-              padrao={0}
-              texto={`${cor.exposicao > 0 ? '+' : ''}${cor.exposicao.toFixed(2)}`}
-              onChange={(x) => mudar({ exposicao: x })}
-            />
-          </Linha>
-          {lado('brilho', 'Brilho', 'Clareia ou escurece o meio-tom, sem estourar as pontas')}
-          {lado('contraste', 'Contraste')}
-          {lado('realces', 'Realces', 'Highlights: as partes claras')}
-          {lado('sombras', 'Sombras', 'Shadows: as partes escuras')}
-          {lado('brancos', 'Brancos')}
-          {lado('pretos', 'Pretos')}
-        </Grupo>
-
-        <Grupo titulo="Cor">
-          {lado('temperatura', 'Temperatura', 'Negativo esfria (azul), positivo esquenta (laranja)')}
-          {lado('tint', 'Tint', 'Negativo puxa para o verde, positivo para o magenta')}
-          {lado('saturacao', 'Saturação', '-100 deixa preto e branco')}
-          {lado('vibrance', 'Vibrance', 'Satura mais o que tem pouca cor e poupa o que já é saturado, como pele')}
-        </Grupo>
-
-        <Grupo titulo="Detalhe">
-          <Linha label="Nitidez" title="Sharpen">
-            <Deslizante
-              valor={cor.nitidez}
-              min={0}
-              max={1}
-              step={0.01}
-              padrao={0}
-              texto={`${Math.round(cor.nitidez * 100)}`}
-              onChange={(x) => mudar({ nitidez: x })}
-            />
-          </Linha>
-        </Grupo>
-      </Coluna>
-
+      </>
+      )}
+      {secao === 'movimento' && (
+      <>
       <Coluna>
         {/*
           (2.24) O ACABAMENTO DE CINEMA. O clima pronto mexe na cor so quando a
@@ -377,6 +380,8 @@ export function AjusteEdit({ id }: { id: string }) {
             </Linha>
           ))}
         </Grupo>
+      </Coluna>
+      <Coluna>
         {/*
           O TRANSFORM DA CAMADA: move, escala e gira tudo o que esta embaixo,
           fixo ou animado por quadros-chave. Tambem pela caixa no preview.
@@ -409,7 +414,9 @@ export function AjusteEdit({ id }: { id: string }) {
           )}
         </Grupo>
       </Coluna>
-      <Coluna>
+      </>
+      )}
+      {secao === 'efeitos' && (
         <EfeitosDoClipe
           efeitos={o.efeitos}
           onChange={(efeitos) => ajustar(id, { efeitos })}
@@ -417,7 +424,7 @@ export function AjusteEdit({ id }: { id: string }) {
           duracaoSec={tocaDaSobreposicao(o)}
           dica="Desfoque, mosaico ou tarja em tudo o que está embaixo da camada, no trecho dela: na tela toda ou só numa área (que fica parada na tela)."
         />
-      </Coluna>
+      )}
     </Colunas>
   )
 }
@@ -474,7 +481,7 @@ function EditorDeCurva({
     <svg
       ref={area}
       viewBox="0 0 100 100"
-      className="aspect-square w-full max-w-[220px] touch-none select-none self-center overflow-visible rounded-sm bg-elevated"
+      className="aspect-square w-full max-w-[180px] touch-none select-none self-center overflow-visible rounded-sm bg-elevated"
       onPointerDown={(event) => {
         // Clique no vazio: ponto novo ali, ja pego para arrastar.
         const p = noGrafico(event)

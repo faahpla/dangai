@@ -36,6 +36,9 @@ export function useParteDoAnime(indice: number | null): number {
  * janelinha ou fora) e o ajuste daquele jeito. O lugar e do bloco; o
  * enquadramento e do JEITO -- mexer no zoom do "eu embaixo" acerta todos os
  * blocos divididos de uma vez, porque a camera dele nao mudou entre um e outro.
+ *
+ * (17/12) Em tres pedacos: quem aparece (com a divisao ou a janelinha), o
+ * enquadramento dele, e o que vale no video todo -- este mora na aba Video.
  */
 export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly number[] }) {
   const rosto = useProject((s) => s.rosto)
@@ -43,7 +46,6 @@ export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly n
   const lugar = useLugarDoBloco(indice)
   const definir = useProject((s) => s.definirLugarDoRosto)
   const mudar = useProject((s) => s.mudarRosto)
-  const enquadrar = useProject((s) => s.enquadrarRostoSozinho)
   const trocarCena = useProject((s) => s.openLibraryToReplace)
   const soCapa = useProject((s) => {
     const c = s.plan?.scenes[indice]
@@ -58,15 +60,10 @@ export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly n
   })
   if (!rosto || lugar === null) return null
 
-  const modo: keyof RostoDoProjeto['enquadramento'] = lugar === 'janela' ? 'janela' : ehDividido(lugar) ? 'dividido' : 'cheio'
-  const e = rosto.enquadramento[modo]
-  const mudarEnquadramento = (m: Partial<typeof e>): void => mudar({ enquadramento: { ...rosto.enquadramento, [modo]: { ...e, ...m } } })
-
   return (
-    <>
       <Coluna>
         <Grupo
-          titulo={alvos.length > 1 ? `Você nos ${alvos.length} blocos` : 'Você neste bloco'}
+          titulo={alvos.length > 1 ? `Quem aparece nos ${alvos.length} blocos` : 'Quem aparece'}
           dica="Onde você aparece enquanto este bloco toca. A sua voz continua em todos. Selecione vários blocos (Ctrl+clique) para mudar juntos."
         >
           <EscolhaDoLugar valor={misturado ? null : lugar} onEscolher={(l) => definir(alvos, l)} />
@@ -128,7 +125,22 @@ export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly n
           </Grupo>
         )}
       </Coluna>
-      {lugar !== 'nenhum' && (
+  )
+}
+
+/** O ENQUADRAMENTO DELE no jeito de tela deste bloco. Nada quando ele nao aparece. */
+export function EnquadramentoDoRosto({ indice }: { indice: number }) {
+  const rosto = useProject((s) => s.rosto)
+  const lugar = useLugarDoBloco(indice)
+  const mudar = useProject((s) => s.mudarRosto)
+  const enquadrar = useProject((s) => s.enquadrarRostoSozinho)
+  if (!rosto || lugar === null || lugar === 'nenhum') return null
+
+  const modo: keyof RostoDoProjeto['enquadramento'] = lugar === 'janela' ? 'janela' : ehDividido(lugar) ? 'dividido' : 'cheio'
+  const e = rosto.enquadramento[modo]
+  const mudarEnquadramento = (m: Partial<typeof e>): void => mudar({ enquadramento: { ...rosto.enquadramento, [modo]: { ...e, ...m } } })
+
+  return (
         <Coluna>
           <Grupo
             titulo={modo === 'cheio' ? 'Você na tela inteira' : modo === 'dividido' ? 'Você na tela dividida' : 'Você na janelinha'}
@@ -149,6 +161,16 @@ export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly n
               <Deslizante valor={e.y} min={0} max={1} step={0.01} padrao={0.5} texto={porCento(e.y)} onChange={(y) => mudarEnquadramento({ y })} />
             </Linha>
           </Grupo>
+        </Coluna>
+  )
+}
+
+/** O que vale para ele no video inteiro: o zoom nos cortes, a troca de tela, o espelho e a legenda. */
+export function RostoNoVideoTodo() {
+  const rosto = useProject((s) => s.rosto)
+  const mudar = useProject((s) => s.mudarRosto)
+  if (!rosto) return null
+  return (
           <Grupo titulo="Você no vídeo todo">
             <Linha label="Nos cortes" title="Nos cortes da sua fala a câmera aproxima um pouco, sim e não: disfarça o pulo da imagem. Zero deixa o corte seco.">
               <Deslizante
@@ -184,8 +206,5 @@ export function RostoEdit({ indice, alvos }: { indice: number; alvos: readonly n
               </Botaozinho>
             </div>
           </Grupo>
-        </Coluna>
-      )}
-    </>
   )
 }

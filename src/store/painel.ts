@@ -1,5 +1,58 @@
 import { create } from 'zustand'
-import { useProject } from './project'
+import { ehClean } from '@shared/clean'
+import { useProject, type ProjectState } from './project'
+
+/**
+ * (17/12) AS SECOES DO QUE ESTA ESCOLHIDO: "ta tudo empilhado e ruim de mexer,
+ * nao quero ficar scrollando pra achar alguma coisa". Um assunto por vez, cada
+ * um cabendo na tela sem rolar, e os nomes a um clique na linha das abas.
+ *
+ * A secao e lembrada por TIPO de coisa escolhida: quem esta enquadrando um
+ * bloco atras do outro continua no Quadro, e o texto novo abre no texto.
+ */
+export type Secao = 'quadro' | 'movimento' | 'efeitos'
+export type TipoDaSelecao = 'bloco' | 'clipe' | 'texto' | 'motion' | 'clean' | 'ajuste'
+
+export const SECOES: Readonly<Record<TipoDaSelecao, readonly { id: Secao; nome: string; dica: string }[]>> = {
+  bloco: [
+    { id: 'quadro', nome: 'Quadro', dica: 'Quem aparece, o enquadramento e o zoom' },
+    { id: 'movimento', nome: 'Movimento', dica: 'Câmera livre, efeito, ritmo e velocidade' },
+    { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar (círculo, marca-texto...) e censurar' },
+  ],
+  clipe: [
+    { id: 'quadro', nome: 'Quadro', dica: 'Posição, tamanho, opacidade e cartão' },
+    { id: 'movimento', nome: 'Movimento', dica: 'Efeito, transição e velocidade' },
+    { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar (círculo, marca-texto...) e censurar' },
+  ],
+  texto: [
+    { id: 'quadro', nome: 'Texto', dica: 'O que está escrito, a letra e o estilo' },
+    { id: 'movimento', nome: 'Posição', dica: 'Posição, movimento e transição' },
+    { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar e censurar' },
+  ],
+  motion: [
+    { id: 'quadro', nome: 'Motion', dica: 'O modelo, o que está escrito e as cores' },
+    { id: 'movimento', nome: 'Posição', dica: 'Posição, movimento e transição' },
+    { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar e censurar' },
+  ],
+  clean: [{ id: 'quadro', nome: 'Motion', dica: 'O modelo, o que está escrito e a aparência' }],
+  ajuste: [
+    { id: 'quadro', nome: 'Cor', dica: 'Luz, cor, curvas e presets' },
+    { id: 'movimento', nome: 'Acabamento', dica: 'Acabamento de cinema e transform' },
+    { id: 'efeitos', nome: 'Efeitos', dica: 'Censurar o que está embaixo' },
+  ],
+}
+
+/** O que esta escolhido, ou null. Um texto, e nao um objeto: serve de seletor do zustand. */
+export function tipoDaSelecao(s: ProjectState): TipoDaSelecao | null {
+  if (s.clipeSelecionado?.tipo === 'video') {
+    const o = s.sobreposicoes.find((x) => x.id === s.clipeSelecionado?.id)
+    if (o) {
+      if (o.tipo === 'motion') return o.motion && ehClean(o.motion.modelo) ? 'clean' : 'motion'
+      return o.tipo === 'texto' || o.tipo === 'ajuste' ? o.tipo : 'clipe'
+    }
+  }
+  return s.selectedScene !== null && s.plan !== null ? 'bloco' : null
+}
 
 /**
  * (2.22) AS ABAS DO PAINEL DO MEIO: Video (o video inteiro), a selecao (o
@@ -7,8 +60,14 @@ import { useProject } from './project'
  * estados do projeto (captionsOpen, binsOpen); a aba Video e a unica nova --
  * ela deixa ver o video inteiro sem soltar o bloco escolhido.
  */
-export const usePainel = create<{ doVideo: boolean; fila: boolean; alternarFila: () => void }>((set, get) => ({
+export const usePainel = create<{
+  doVideo: boolean
+  secoes: Readonly<Record<TipoDaSelecao, Secao>>
+  fila: boolean
+  alternarFila: () => void
+}>((set, get) => ({
   doVideo: false,
+  secoes: { bloco: 'quadro', clipe: 'quadro', texto: 'quadro', motion: 'quadro', clean: 'quadro', ajuste: 'quadro' },
   /*
    * A FILA DE CENAS (as miniaturas em ordem, de arrastar para reordenar): ela
    * repetia a faixa Cenas da linha do tempo e, no Long Form, mostrava 10 de
@@ -42,9 +101,11 @@ export function verVideo(): void {
   usePainel.setState({ doVideo: true })
 }
 
-/** A aba da selecao (Bloco N / Clipe). */
-export function verSelecao(): void {
+/** Uma secao do que esta escolhido (Quadro, Movimento, Efeitos...). */
+export function verSecao(secao: Secao): void {
   const s = useProject.getState()
+  const tipo = tipoDaSelecao(s)
+  if (tipo) usePainel.setState((p) => ({ secoes: { ...p.secoes, [tipo]: secao } }))
   if (s.captionsOpen) s.openCaptions(false)
   if (s.binsOpen) s.openBins(false)
   usePainel.setState({ doVideo: false })
@@ -55,6 +116,13 @@ export function verSelecao(): void {
  * Video: o clique dele diz o que ele quer ver.
  */
 useProject.subscribe((s, p) => {
+  // Clipe que acabou de nascer (texto, motion, imagem): abre no que ele e, e nao na secao do anterior.
+  if (s.sobreposicoes.length > p.sobreposicoes.length && s.clipeSelecionado !== p.clipeSelecionado) {
+    const tipo = tipoDaSelecao(s)
+    if (tipo && tipo !== 'bloco' && usePainel.getState().secoes[tipo] !== 'quadro') {
+      usePainel.setState((x) => ({ secoes: { ...x.secoes, [tipo]: 'quadro' } }))
+    }
+  }
   if (!usePainel.getState().doVideo) return
   const escolheuBloco = s.selectedScene !== p.selectedScene && s.selectedScene !== null
   const escolheuClipe = s.clipeSelecionado !== p.clipeSelecionado && s.clipeSelecionado?.tipo === 'video'
