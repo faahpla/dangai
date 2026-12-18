@@ -2144,9 +2144,8 @@ function BotaoDaPausa() {
     }
     setEscolhido({ path: meme, url: prep.value.url, tipo: prep.value.tipo, durationSec: prep.value.durationSec })
   }
-  // So em dev: o teste abre a janela sem o dialogo de arquivo do Windows.
+  // O teste e o Claude (por CDP, no app instalado) abrem a janela sem o dialogo de arquivo do Windows.
   useEffect(() => {
-    if (!import.meta.env.DEV) return
     Reflect.set(window, 'dangaiPausa', abrir)
     return () => {
       Reflect.deleteProperty(window, 'dangaiPausa')
