@@ -20,6 +20,12 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.29.0',
+    itens: [
+      'Vídeo com você: a legenda não fica mais um instante no lugar errado quando a tela troca (só você, dividida, só anime). Cada palavra já aparece no lugar da tela em que ela fica.',
+    ],
+  },
+  {
     versao: '2.28.0',
     itens: [
       'Gravação que já vem tratada: o “Pular” da etapa de Áudio agora usa o som exatamente como você deixou (estéreo, mesmo volume, sem efeito nenhum e a 100%) e leva direto para o roteiro.',
