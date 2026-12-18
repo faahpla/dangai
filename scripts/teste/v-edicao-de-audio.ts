@@ -29,6 +29,8 @@ import {
   moverPerto,
   moverTrechos,
   novaEdicao,
+  cadeiaSemTratamento,
+  semTratamento,
   silenciosDoSinal,
   sobAgulha,
   sobrepoe,
@@ -301,6 +303,22 @@ console.log('a mistura das faixas (o audio que sai)')
   conferir('cortar sem tirar nada: a onda segue inteira na emenda', [round(emendado[em(0.5) - 1]!), round(emendado[em(0.5)]!)], [0.5, 0.5])
   const pulo = montarMix({ principal: voz }, [tr(0, 0, 0, 0.4), tr(0.4, 0, 0.6, 1)])
   conferir('emenda com pedaco tirado: desce e sobe', round(pulo[em(0.4)]!), 0)
+}
+
+/*
+ * "JA VEM TRATADO" (18/12): o Pular desliga tudo e volta a 100%, e so a gravacao
+ * inteira, sem corte, sai sem passar pelo mono e pelo teto.
+ */
+{
+  const comPadrao = novaEdicao('C:/gravacao.mov', 10, { ...CADEIA_PADRAO, velocidade: 110 })
+  conferir('o padrao dele nao e "sem tratamento"', semTratamento(comPadrao), false)
+  const pulada = { ...comPadrao, cadeia: cadeiaSemTratamento(comPadrao.cadeia) }
+  conferir('pular: tudo desligado e a 100%', [semTratamento(pulada), fatorDaVelocidade(pulada.cadeia)], [true, 1])
+  conferir('pular nao apaga os ajustes, so desliga', pulada.cadeia.compressor.limiarDb, CADEIA_PADRAO.compressor.limiarDb)
+  const cortada = { ...pulada, trechos: cortarEm(pulada.trechos, 4) }
+  conferir('cortar no meio sem tirar nada ainda e a gravacao inteira? nao: sao dois trechos', semTratamento(cortada), false)
+  const ganho = { ...pulada, trechos: pulada.trechos.map((t) => ({ ...t, ganhoDb: 3 })) }
+  conferir('volume mexido no trecho: tem tratamento', semTratamento(ganho), false)
 }
 
 async function efeitosDosTrechos(): Promise<void> {

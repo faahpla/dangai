@@ -58,6 +58,8 @@ Clipe com mais de 45 s entra com um endereço provisório (`prepararPorTras` em 
 fica pronta, sem passo de Ctrl+Z; o render espera (`clipesProntos`). O primeiro "Pronto" só grava o som: o rosto é cortado por trás
 (`src/store/rosto-por-tras.ts`) e só a montagem e a Edição esperam (`esperarRosto`); o corte cede o processador ao Whisper.
 Não decodificar pela placa de vídeo: ela ignora a rotação do celular e o rosto sai deitado.
+**Já vem tratado (2.28):** o "Pular" desliga a cadeia e volta a 100% (`cadeiaSemTratamento`); a gravação inteira sem corte sai do arquivo como veio,
+sem mono nem teto (`semTratamento` em `concluirEdicao`). "Sempre" (`audioJaTratado`) pula a etapa ao soltar a gravação.
 
 ## O painel do que está escolhido (2.27)
 

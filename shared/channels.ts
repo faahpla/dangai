@@ -755,6 +755,8 @@ export interface PublicSettings {
   somDoPan: string
   /** O barulhinho quando o render termina. */
   somAoRenderizar: boolean
+  /** Soltar uma gravacao pula a etapa de Audio: ela ja vem tratada. */
+  audioJaTratado: boolean
   /** Chave da Anthropic: so se existe e os quatro ultimos caracteres. */
   hasApiKey: boolean
   apiKeyHint: string
@@ -803,6 +805,7 @@ export interface SettingsPatch {
   pastaDeProjetos?: string
   somDoPan?: string
   somAoRenderizar?: boolean
+  audioJaTratado?: boolean
   curvePresets?: { nome: string; pontos: [number, number, number, number] }[]
   captionStyle?: Record<string, unknown>
   cadeiaDeAudio?: Record<string, unknown>

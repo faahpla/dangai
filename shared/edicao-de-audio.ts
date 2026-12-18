@@ -278,6 +278,44 @@ export function novaEdicao(bruto: string, duracaoBruta: number, cadeia: CadeiaDe
   }
 }
 
+/**
+ * "JA VEM TRATADO" (18/12): "esses videos gravados com o meu rosto eu vou deixar
+ * ja pronto, tratado... pra nao ter conflito no tratamento do audio". A cadeia
+ * com tudo desligado e a 100%: e o que o "Pular" usa.
+ */
+export function cadeiaSemTratamento(c: CadeiaDeAudio): CadeiaDeAudio {
+  return {
+    ...c,
+    isolarVoz: { ...c.isolarVoz, ligado: false },
+    nivelar: { ...c.nivelar, ligado: false },
+    eq: { ...c.eq, ligado: false },
+    compressor: { ...c.compressor, ligado: false },
+    plugins: c.plugins.map((p) => ({ ...p, ligado: false })),
+    velocidade: 100,
+    normalizar: { ...c.normalizar, ligado: false },
+  }
+}
+
+/**
+ * A gravacao inteira, como veio: nenhum efeito, 100%, sem corte nem regravacao.
+ * Ai o "Pronto" so tira o som do arquivo, sem passar por mono nem pelo teto.
+ */
+export function semTratamento(edicao: Pick<EdicaoDeAudio, 'cadeia' | 'correcoes' | 'trechos' | 'duracaoBruta'>): boolean {
+  const c = edicao.cadeia
+  const algumLigado =
+    c.isolarVoz.ligado || c.nivelar.ligado || c.eq.ligado || c.compressor.ligado || c.normalizar.ligado || c.plugins.some((p) => p.ligado)
+  if (algumLigado || fatorDaVelocidade(c) !== 1 || edicao.correcoes.length > 0 || edicao.trechos.length !== 1) return false
+  const t = edicao.trechos[0]!
+  return (
+    fonteDo(t) === FONTE_PRINCIPAL &&
+    t.de <= 0.001 &&
+    t.ate >= edicao.duracaoBruta - 0.001 &&
+    Math.abs(t.em) <= 0.001 &&
+    t.ganhoDb === 0 &&
+    !t.efeito
+  )
+}
+
 /** Os tempos que esta edicao daria no "Pronto" (so o que mexe no tempo: cortes, lugar, velocidade). */
 export function temposDa(edicao: Pick<EdicaoDeAudio, 'trechos' | 'cadeia'>): TemposDaSaida {
   return {

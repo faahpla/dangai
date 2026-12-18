@@ -64,8 +64,8 @@ const PAGINAS_DO_NUCLEO: Pagina[] = [
     id: "sons",
     rotulo: "Sons",
     icone: Volume2,
-    sobre: "Os efeitos que entram nas transições e o aviso de render pronto.",
-    secoes: ["sons", "som-do-pan", "som-do-render"],
+    sobre: "Os efeitos que entram nas transições, o aviso de render pronto e a etapa de Áudio.",
+    secoes: ["sons", "som-do-pan", "som-do-render", "etapa-do-audio"],
   },
   {
     id: "pastas",
@@ -490,6 +490,17 @@ export function Settings() {
                         // Ligar ja toca: ele ouve o que escolheu.
                         if (ligado) tocarSomDePronto();
                       }}
+                    />
+                  </Cartao>
+
+                  <Cartao secao="etapa-do-audio" titulo="Quando eu soltar a minha gravação">
+                    <Escolha
+                      opcoes={[
+                        [false, "Abrir a etapa de Áudio"],
+                        [true, "Pular: o áudio já vem tratado"],
+                      ]}
+                      valor={settings?.audioJaTratado ?? false}
+                      onChange={(pular) => void save({ audioJaTratado: pular })}
                     />
                   </Cartao>
                 </>

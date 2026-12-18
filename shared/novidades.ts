@@ -20,6 +20,13 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.28.0',
+    itens: [
+      'Gravação que já vem tratada: o “Pular” da etapa de Áudio agora usa o som exatamente como você deixou (estéreo, mesmo volume, sem efeito nenhum e a 100%) e leva direto para o roteiro.',
+      'Marque “Sempre”, ao lado do Pular, e toda gravação que você soltar já pula a etapa de Áudio sozinha. A mesma escolha fica em Configurações > Sons. Para tratar o som de um vídeo, é só clicar em “Áudio” na barra de cima.',
+    ],
+  },
+  {
     versao: '2.27.0',
     itens: [
       'Painel do bloco em abas, sem rolar: Quadro (quem aparece, enquadramento e zoom), Movimento (câmera livre, ritmo e velocidade) e Efeitos. Um assunto por vez, e a aba continua a mesma quando você passa para outro bloco. Textos, motions, imagens e camadas de ajuste também ganharam as abas deles.',

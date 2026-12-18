@@ -104,6 +104,8 @@ export interface Settings {
   somDoPan: string | null
   /** O barulhinho quando o render termina. Ligado por padrao. */
   somAoRenderizar: boolean
+  /** As gravacoes dele ja vem tratadas: soltar uma pula a etapa de Audio (18/12). Desligado por padrao. */
+  audioJaTratado: boolean
   /**
    * Curvas de movimento que ele guardou.
    *
@@ -209,6 +211,7 @@ const DEFAULTS: Settings = {
   pastaDeProjetos: '',
   somDoPan: null,
   somAoRenderizar: true,
+  audioJaTratado: false,
   curvePresets: [],
   captionPresets: [],
   bins: [],
@@ -450,6 +453,7 @@ export function getSettingsForRenderer(): Omit<Settings, 'anthropicApiKey' | 'ge
     pastaDeProjetos: settings.pastaDeProjetos,
     somDoPan: settings.somDoPan ?? somDoPanPadrao(),
     somAoRenderizar: settings.somAoRenderizar,
+    audioJaTratado: settings.audioJaTratado,
     curvePresets: settings.curvePresets,
     captionStyle: settings.captionStyle,
     cadeiaDeAudio: settings.cadeiaDeAudio,
@@ -508,6 +512,7 @@ function coerce(raw: unknown): Settings {
     pastaDeProjetos: typeof value['pastaDeProjetos'] === 'string' ? value['pastaDeProjetos'] : '',
     somDoPan: typeof value['somDoPan'] === 'string' ? value['somDoPan'] : null,
     somAoRenderizar: value['somAoRenderizar'] !== false,
+    audioJaTratado: value['audioJaTratado'] === true,
     curvePresets: curvasSalvas(value['curvePresets']),
     // Conferido do outro lado, pelo schema do contract: aqui so passa adiante
     // um objeto, e um campo estranho vira o padrao em vez de derrubar o app.

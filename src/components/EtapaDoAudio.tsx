@@ -644,16 +644,19 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
           {exportando ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} strokeWidth={1.5} />}
           {exportando ? 'Exportando...' : 'Exportar áudio'}
         </button>
-        <button
-          type="button"
-          onClick={() => void fecharPlugin().then(() => pular())}
-          disabled={busy !== null}
-          title="Usar a gravação como está, sem cortes nem efeitos"
-          className="flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-[12px] text-ink-3 transition-colors hover:text-ink disabled:opacity-40"
-        >
-          <SkipForward size={13} strokeWidth={1.5} />
-          Pular
-        </button>
+        <div className="flex items-center gap-2 rounded-sm border border-line bg-elevated py-1 pl-1 pr-2.5">
+          <button
+            type="button"
+            onClick={() => void fecharPlugin().then(() => pular())}
+            disabled={busy !== null}
+            title="O áudio já vem tratado: a gravação entra como está, sem efeito nenhum e a 100%, e você segue para o roteiro"
+            className="flex items-center gap-1.5 rounded-sm px-2.5 py-0.5 text-[12px] text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:opacity-40"
+          >
+            <SkipForward size={13} strokeWidth={1.5} />
+            Pular
+          </button>
+          <SemprePular />
+        </div>
         <button
           type="button"
           onClick={() => void fecharPlugin().then(() => concluir())}
@@ -2014,5 +2017,42 @@ function Plugins({
       </Botaozinho>
       {erro && <p className="text-[11px] leading-relaxed text-danger">{erro}</p>}
     </Grupo>
+  )
+}
+
+/**
+ * "SEMPRE PULAR" (18/12): as gravacoes dele ja vem tratadas. Marcado, soltar a
+ * proxima gravacao vai direto para o roteiro (ver abrirEtapaDoAudio). O mesmo
+ * botao mora nas Configuracoes > Sons.
+ */
+function SemprePular() {
+  const [ligado, setLigado] = useState<boolean | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void window.dangai.getSettings().then((r) => {
+      if (vivo && r.ok) setLigado(r.value.audioJaTratado)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
+  if (ligado === null) return null
+  return (
+    <label
+      className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-3 hover:text-ink-2"
+      title="Suas gravações já vêm tratadas: soltar a próxima pula esta etapa e vai direto para o roteiro. Para voltar aqui, clique em Áudio na barra de cima"
+    >
+      <input
+        type="checkbox"
+        checked={ligado}
+        onChange={(e) => {
+          const novo = e.target.checked
+          setLigado(novo)
+          void window.dangai.saveSettings({ audioJaTratado: novo })
+        }}
+        className="accent-[var(--color-accent)]"
+      />
+      Sempre
+    </label>
   )
 }

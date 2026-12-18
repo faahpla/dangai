@@ -202,7 +202,8 @@ export interface ProjectState {
   enquadrarRostoSozinho: () => Promise<void>
   refreshRosto: () => Promise<void>
   /** Abre a etapa de audio. Com `bruto`, comeca a edicao dessa gravacao (com `video`, o rosto junto). */
-  abrirEtapaDoAudio: (bruto?: string, video?: string | null) => Promise<void>
+  /** `soltou`: veio do gesto de soltar a gravacao (so ai o "Sempre pular" vale). */
+  abrirEtapaDoAudio: (bruto?: string, video?: string | null, soltou?: boolean) => Promise<void>
   fecharEtapaDoAudio: () => void
   /** Muda a edicao (cortes ou efeitos) -- um passo de Ctrl+Z. */
   mudarEdicaoDeAudio: (mudar: (atual: EdicaoDeAudio) => EdicaoDeAudio) => void
@@ -1524,7 +1525,7 @@ export const useProject = create<ProjectState>((set, get) => ({
      * nenhuma, e o proprio "Pronto" (que entra por aqui sem gesto) tambem nao.
      */
     if (audio && images.length === 0 && origem && narracaoNova) {
-      await get().abrirEtapaDoAudio(audio.path, rostoDaGravacao?.caminho ?? null)
+      await get().abrirEtapaDoAudio(audio.path, rostoDaGravacao?.caminho ?? null, true)
       return
     }
     if (!audio || images.length === 0) return

@@ -1,4 +1,4 @@
-import { cadeiaDeAudioSchema, CADEIA_PADRAO, novaEdicao, temposDa, FONTE_PRINCIPAL, type CadeiaDeAudio, type EdicaoDeAudio } from '@shared/edicao-de-audio'
+import { cadeiaDeAudioSchema, cadeiaSemTratamento, CADEIA_PADRAO, novaEdicao, temposDa, FONTE_PRINCIPAL, type CadeiaDeAudio, type EdicaoDeAudio } from '@shared/edicao-de-audio'
 import { avisar } from '../aviso'
 import { avisarParados, cortarRostoPorTras, esquecerRostoPorTras } from '../rosto-por-tras'
 import { assarRosto } from './rosto'
@@ -17,13 +17,19 @@ async function cadeiaDele(): Promise<CadeiaDeAudio> {
   return salva?.success ? salva.data : CADEIA_PADRAO
 }
 
+/** Ele marcou "Sempre pular": as gravacoes dele ja vem tratadas. */
+async function jaVemTratado(): Promise<boolean> {
+  const r = await window.dangai.getSettings()
+  return r.ok && r.value.audioJaTratado
+}
+
 export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEtapaDoAudio => ({
   /*
    * A ETAPA DE AUDIO: "quando eu importar pro Dangai quero uma timeline para a
    * edicao do audio". Com `bruto`, uma gravacao nova (com a cadeia que ele
    * salvou como padrao); sem, volta a edicao que o projeto ja tem.
    */
-  abrirEtapaDoAudio: async (bruto, video) => {
+  abrirEtapaDoAudio: async (bruto, video, soltou) => {
     if (bruto) {
       const atual = get().edicaoDeAudio
       // Soltar de novo a MESMA gravacao continua a edicao dela, nao comeca outra.
@@ -44,6 +50,15 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
     // Ele filmou falando: o rosto entra junto, casado com o som.
     if (video) await get().juntarVideoDaGravacao(video)
     if (!get().edicaoDeAudio) return
+    /*
+     * "SEMPRE PULAR" (18/12): a gravacao que ele acabou de soltar ja vem tratada,
+     * e segue direto para o roteiro. A etapa continua na barra de cima.
+     */
+    if (bruto && soltou && (await jaVemTratado())) {
+      avisar('Pulei a etapa de Áudio: sua gravação entrou como está. Para tratar o som, clique em "Áudio" na barra de cima.', 9000)
+      await get().pularEtapaDoAudio()
+      return
+    }
     set({ etapaDoAudio: true, etapaDoRoteiro: false, libraryOpen: false })
   },
 
@@ -127,30 +142,23 @@ export const fatiaDaEtapaDoAudio = (set: SetProjeto, get: GetProjeto): FatiaDaEt
     if (!montado) await get().irParaEtapa('cenas')
   },
 
-  /** Usar a gravacao como esta: fecha a etapa e segue para o roteiro. */
+  /**
+   * PULAR: "esses videos gravados com o meu rosto eu vou deixar ja pronto,
+   * tratado e quero so as etapas seguintes". A gravacao entra como ele deixou:
+   * nenhum efeito, a 100% (antes a velocidade do padrao dele continuava), e o som
+   * sai do arquivo sem mono nem teto (ver semTratamento). Corte que ele ja fez
+   * aqui fica: foi gesto dele.
+   */
   pularEtapaDoAudio: async () => {
-    /*
-     * Com o rosto, "usar como esta" ainda precisa tirar o som e a imagem do
-     * arquivo dele: e o Pronto sem efeito nenhum.
-     */
-    const comVideo = get().edicaoDeAudio
-    if (comVideo?.video) {
-      const c = comVideo.cadeia
-      get().mudarEdicaoDeAudio((e) => ({
-        ...e,
-        cadeia: {
-          ...c,
-          isolarVoz: { ...c.isolarVoz, ligado: false },
-          nivelar: { ...c.nivelar, ligado: false },
-          eq: { ...c.eq, ligado: false },
-          compressor: { ...c.compressor, ligado: false },
-          plugins: c.plugins.map((p) => ({ ...p, ligado: false })),
-          normalizar: { ...c.normalizar, ligado: false },
-        },
-      }))
+    const edicao = get().edicaoDeAudio
+    if (edicao?.video) {
+      // Com o rosto, ainda e preciso tirar o som e a imagem do arquivo dele: e o Pronto sem efeito nenhum.
+      get().mudarEdicaoDeAudio((e) => ({ ...e, cadeia: cadeiaSemTratamento(e.cadeia) }))
       await get().concluirEtapaDoAudio()
       return
     }
+    // So o som: a narracao do video ja e a propria gravacao, como veio.
+    if (edicao && get().audio?.path === edicao.bruto) get().mudarEdicaoDeAudio((e) => ({ ...e, cadeia: cadeiaSemTratamento(e.cadeia) }))
     set({ etapaDoAudio: false })
     if (get().audio) await get().irParaEtapa('roteiro')
   },

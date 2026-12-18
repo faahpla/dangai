@@ -24,6 +24,7 @@ import {
   FONTE_PRINCIPAL,
   fonteDo,
   limiteDaIa,
+  semTratamento,
   silenciosDoSinal,
   type EdicaoDeAudio,
   type EfeitoDoTrecho,
@@ -704,11 +705,22 @@ export async function silenciosDaGravacao(
  * arquivo com esse nome que nao seja o desta edicao nunca e sobrescrito.
  */
 export async function concluirEdicao(edicao: EdicaoDeAudio, onProgress: (m: string) => void): Promise<string> {
-  const pronto = await renderizarEdicao(edicao, true, onProgress, true)
   const pasta = dirname(edicao.bruto)
   const nome = basename(edicao.bruto, extname(edicao.bruto))
   let saida = edicao.saida && dirname(edicao.saida) === pasta ? edicao.saida : join(pasta, `${nome} (editado).wav`)
   for (let k = 2; existsSync(saida) && saida !== edicao.saida; k++) saida = join(pasta, `${nome} (editado ${k}).wav`)
+  /*
+   * JA VEM TRATADO (o "Pular"): o som sai do arquivo como ele deixou -- os
+   * canais, a taxa e o volume dele. O caminho normal passa tudo por mono e pelo
+   * teto de -1 dB, e isso seria mexer num audio que ele ja tratou.
+   */
+  if (semTratamento(edicao)) {
+    onProgress('Tirando o som da gravação, sem mexer nele...')
+    await rodarFfmpeg(['-i', edicao.bruto, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s24le', `${saida}.part.wav`])
+    renameSync(`${saida}.part.wav`, saida)
+    return saida
+  }
+  const pronto = await renderizarEdicao(edicao, true, onProgress, true)
   copyFileSync(pronto.arquivo, saida)
   return saida
 }
