@@ -176,6 +176,13 @@ const video: VideoDaGravacao = { caminho: 'C:/g/eu.mp4', desloc: 0.5, largura: 1
   confere('os lugares por bloco', com.scenes.map((c) => c.lugar).join() === 'nenhum,cheio,baixo,cheio', com.scenes.map((c) => c.lugar).join())
   confere('o rosto entra no video', com.rosto?.url === 'r.mp4' && com.rosto.presenca.length === 1)
   confere('a legenda desce quando so ele aparece', (com.captions[0]!.y ?? 1) < 0.3, String(com.captions[0]!.y))
+  // bloco que nasce 1 quadro antes do corte (2 s = quadro 48) e vive depois dele: vai para a tela de depois
+  const adiantada = [{ text: 'JA', from: 47, durationInFrames: 12, words: [{ text: 'JA', from: 47, durationInFrames: 12 }] }]
+  const ad = toRenderProps(plano, imagens, adiantada as never, null as never, undefined, undefined, 8, undefined, undefined, undefined, undefined, { ...rosto, url: 'r.mp4' })
+  confere('a legenda que adianta 1 quadro vai para o lugar da tela nova', (ad.captions[0]!.y ?? 1) < 0.3, String(ad.captions[0]!.y))
+  const naVelha = [{ text: 'FIM', from: 40, durationInFrames: 10, words: [{ text: 'FIM', from: 40, durationInFrames: 10 }] }]
+  const nv = toRenderProps(plano, imagens, naVelha as never, null as never, undefined, undefined, 8, undefined, undefined, undefined, undefined, { ...rosto, url: 'r.mp4' })
+  confere('a que mora quase toda na tela velha fica nela', nv.captions[0]!.y === undefined, String(nv.captions[0]!.y))
   confere('a duracao do video nao muda', com.rosto?.total === sem.scenes.reduce((n, c) => n + c.durationInFrames, 0))
   confere('a capa vale mesmo em outra pasta', ehCapaDoRosto('D:\\outra\\eu (rosto).jpg', rosto))
   confere('anime com "so eu" volta atras sem perder a cena', lugarDoBloco({ rosto: 'cheio' }, 'a.mp4', rosto) === 'cheio' && lugarDoBloco({}, 'a.mp4', rosto) === 'nenhum')

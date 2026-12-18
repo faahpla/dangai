@@ -888,14 +888,28 @@ export function toRenderProps(
 
   /*
    * A LEGENDA SAI DE CIMA DO ROSTO: a dele mora no meio da tela, que num video
-   * de gente falando e a boca. Cada bloco de legenda decide a altura pelo lugar
-   * em que COMECA -- mudar no meio da frase seria a legenda pulando.
+   * de gente falando e a boca. Cada bloco de legenda fica num lugar so (mudar no
+   * meio dele seria a legenda pulando): o da tela em que ele PASSA MAIS TEMPO.
+   * Pelo quadro em que comeca, o bloco que nasce 1 quadro antes do corte (a
+   * legenda adianta a palavra) ficava a palavra inteira no lugar da tela velha:
+   * em cima do rosto, ou na emenda de uma tela que ja nao e dividida.
    */
   const legendas = untieWordStarts(captions)
   const meiaLinha = (CAPTION_FONT_SIZE * captionScale * 1.15) / 2 / quadro.height
   const legendasNoLugar = rosto
     ? legendas.map((b) => {
-        const t = trechosDeRosto.find((x) => b.from < x.ate)
+        const fim = b.from + b.durationInFrames
+        let t: (typeof trechosDeRosto)[number] | undefined
+        let melhor = 0
+        for (const x of trechosDeRosto) {
+          const junto = Math.min(fim, x.ate) - Math.max(b.from, x.de)
+          // empate fica com a tela que vem: e para ela que o olho vai no corte
+          if (junto > 0 && junto >= melhor) {
+            melhor = junto
+            t = x
+          }
+        }
+        t ??= trechosDeRosto.find((x) => b.from < x.ate)
         const meio = t ? legendaComRosto(t.lugar, rosto, aspectoDoQuadro) : null
         return meio === null ? b : { ...b, y: 1 - meio - meiaLinha }
       })
