@@ -172,6 +172,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   const fontesDoPc = useProject((s) => s.fontesDoPc)
   // (2.25) As cenas congeladas chegam depois do clipe: o preview se refaz com elas.
   const urlsDoAnime = useUrlsDoAnime((s) => s.urls)
+  const lista = useProject((s) => s.quadro)
   /*
    * So a imagem que esta sendo ENQUADRADA AGORA toca o original, com o foco
    * recortando ao vivo; assim que o recorte novo fica pronto ela volta a copia
@@ -236,6 +237,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
               sobreposicoes.filter((o) => !faixasMudas.video.includes(o.faixa)),
               fontes,
               fontesDoPc,
+              lista,
             ),
             // O enquadramento do bloco escolhido muda o preview AO VIVO.
             focoAoVivo,
@@ -305,6 +307,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
       fontes,
       fontesDoPc,
       urlsDoAnime,
+      lista,
     ],
   )
 

@@ -155,6 +155,7 @@ const bridge: DangaiBridge = {
     ipcRenderer.invoke(IPC.toggleFavorite, id) as Promise<IpcResult<string[]>>,
 
   listSfx: () => ipcRenderer.invoke(IPC.listSfx) as Promise<IpcResult<string[]>>,
+  somPronto: (som) => ipcRenderer.invoke(IPC.somPronto, som),
 
   openSfxDir: () => ipcRenderer.invoke(IPC.openSfxDir) as Promise<IpcResult<null>>,
 
@@ -165,6 +166,8 @@ const bridge: DangaiBridge = {
 
   fontesDoPc: () => ipcRenderer.invoke(IPC.fontesDoPc) as Promise<IpcResult<FamiliaDeFonteDoPc[]>>,
 
+  continuacaoDaCena: (path) => ipcRenderer.invoke(IPC.continuacaoDaCena, path),
+  montarCenaQueFala: (narracao, pedacos) => ipcRenderer.invoke(IPC.montarCenaQueFala, narracao, pedacos),
   narracaoComPausa: (caminho, em, duracao) =>
     ipcRenderer.invoke(IPC.narracaoComPausa, caminho, em, duracao) as Promise<IpcResult<string>>,
 

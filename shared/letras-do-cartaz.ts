@@ -111,6 +111,10 @@ function desenhar(c: string, h: number): GlifoAlto | null {
     case ',': return { largura: T, formas: [horario([[0, h - B], [T, h - B], [T, h], [T * 0.4, h + 13], [0, h + 13], [4, h]])] }
     case ':': return { largura: T, formas: [ret(0, h - B, T, h), ret(0, m - q, T, m + q)] }
     case '+': return { largura: 40, formas: [ret(0, m - q, 40, m + q), ret(20 - q, m - 20, 20 + q, m + 20)] }
+    case '=': return { largura: 44, formas: [ret(0, m - 18, 44, m - 18 + B), ret(0, m + 18 - B, 44, m + 18)] }
+    case '×': return { largura: 46, formas: [horario([[0, m - 23], [12, m - 23], [46, m + 23], [34, m + 23]]), horario([[34, m - 23], [46, m - 23], [12, m + 23], [0, m + 23]])] }
+    case '÷': return { largura: 44, formas: [ret(0, m - q, 44, m + q), ret(22 - q, m - 28, 22 + q, m - 28 + B), ret(22 - q, m + 28 - B, 22 + q, m + 28)] }
+    case '¥': return feito(w, E(0, m - B), D(0, m - B), ie(m), id(m), M(m - B, h), H(m + 8, 3, w - 3), H(m + 14 + B, 3, w - 3))
     case '/': return { largura: 34, formas: [horario([[34 - T, 0], [34, 0], [T, h], [0, h]])] }
     case '%': return { largura: 62, formas: [ret(0, 0, 26, 26), ret(36, h - 26, 62, h), horario([[44, 0], [60, 0], [18, h], [2, h]])] }
     case '$': return feito(w, se(8), sd(8), E(B + 8, m - q), H(m - q, 5, w - 5), D(m + q, h - B - 8), ie(h - 8), id(h - 8), M(-6, 10), M(h - 10, h + 6))
@@ -135,7 +139,7 @@ function acento(c: string, w: number, h: number): Forma[] {
 }
 
 const soAlta = (texto: string): string[] =>
-  texto.replace(/[’‘]/g, "'").replace(/[—–]/g, '-').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR').split('')
+  texto.replace(/[’‘]/g, "'").replace(/[—–−]/g, '-').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR').split('')
 
 export interface LetraAlta {
   x: number

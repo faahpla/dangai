@@ -1,3 +1,4 @@
+import { cabeDosLados } from '@shared/lugar-do-personagem'
 import { useId, useMemo } from 'react'
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion'
 import { Cartaz, Muro, Olhar, Perfil, Retrato } from './AnimeCartazes'
@@ -168,7 +169,11 @@ function Manga({ c }: { c: Cena }) {
   const esq = Math.min(...u.map((x) => x[0]))
   const dir = Math.max(...u.map((x) => x[0]))
   const passa = c.deitado ? 0 : H * 0.08
-  const p = img.recorte ? porNaTela(c, img, { x: esq, y: topo - passa, w: dir - esq, h: H - topo + passa }) : null
+  const solto = img.recorte ? porNaTela(c, img, { x: esq, y: topo - passa, w: dir - esq, h: H - topo + passa }, 1, false, 1, { janela: { x: esq, y: 0, w: dir - esq, h: H - m } }) : null
+  // Mais largo que o quadro, ele nao sai por cima: os lados cortariam o cabelo em linha reta.
+  const livre = solto !== null && cabeDosLados(solto, esq, dir, 0.12)
+  const noQuadro = { x: esq, y: topo, w: dir - esq, h: H - m - topo }
+  const p = livre ? solto : img.recorte ? porNaTela(c, img, noQuadro, 1, false, 1, { janela: noQuadro }) : null
   const fim = ultimo * 2 + 1
   const linhas = quebradas(c.titulo, c.deitado ? 20 : 17, 4)
   const largo = Math.max(...linhas.map(larguraDe), 1)
@@ -202,11 +207,12 @@ function Manga({ c }: { c: Cena }) {
       })}
       {p && c.d > fim && (
         // Ele sai do quadro por cima, e fica preso embaixo e dos lados.
-        <AbsoluteFill style={{ clipPath: poligono([[esq, -50], [dir, -50], [dir, H - m], [esq, H - m]]) }}>
+        <AbsoluteFill style={{ clipPath: poligono(livre ? [[esq, -50], [dir, -50], [dir, H - m], [esq, H - m]] : u) }}>
           <Personagem c={c} img={img} p={p} desde={fim + 1} de={[0, 80 * k]} sombra={{ x: 16 * k, y: 12 * k, cor: c.tinta }} />
         </AbsoluteFill>
       )}
       <Folha c={c}>
+        {p && !livre && c.d > fim && <path d={caminhoDe(u, c.linha, 2 * k)} fill="none" stroke={c.tinta} strokeWidth={9 * k} />}
         {c.jp && <Letreiro c={c} texto={c.jp} x={c.deitado ? W * 0.95 : W * 0.92} y={c.deitado ? H * 0.07 : H * 0.575} altura={Math.min((c.deitado ? 108 : 116) * k, (H * 0.36) / Math.max(1, c.jp.length))} cor={c.papel} emPe ancora="fim" desde={fim + 3} contorno={0.09} torto={5} />}
         {c.d >= fim + 4 && (
           <>
@@ -250,7 +256,7 @@ function Palavra({ c }: { c: Cena }) {
   const pisca = desde === 0 && (ultima === 0 || ultima === horas.length - 1)
   return (
     <AbsoluteFill style={{ backgroundColor: pisca ? c.papel : c.cor }}>
-      <AbsoluteFill style={{ backgroundColor: pisca ? c.papel : c.cor, transform: `translateY(${(tranco * k).toFixed(1)}px) scale(${1 + (pose(desde, [0.06, 0.025, 0.01, 0]) ?? 0)})` }}>
+      <AbsoluteFill style={{ backgroundColor: pisca ? c.papel : c.cor, transform: `translateY(${(tranco * k).toFixed(1)}px) scale(${1 + (pose(desde, [0.07, 0.04, 0.022, 0.01, 0]) ?? 0)})` }}>
         {img && (
           <AbsoluteFill style={{ mixBlendMode: 'multiply', filter: pisca ? 'invert(1)' : undefined }}>
             <Quadro c={c} img={img} forma={telaToda(c)} zoom={1.1 + c.d * 0.004} reticula />
@@ -290,10 +296,19 @@ function Duelo({ c }: { c: Cena }) {
     const forma: P[] = c.deitado ? (s < 0 ? [[0, 0], a, b, [0, H]] : [a, [W, 0], [W, H], b]) : s < 0 ? [[0, 0], [W, 0], b, a] : [a, b, [W, H], [0, H]]
     const area = c.deitado ? { x: s < 0 ? 0 : W * 0.46, y: H * 0.04, w: W * 0.54, h: H * 0.96 } : { x: 0, y: s < 0 ? H * 0.02 : H * 0.42, w: W, h: H * (s < 0 ? 0.54 : 0.58) }
     const cor = s < 0 ? c.cor : c.cor2
-    const p = img?.recorte ? porNaTela(c, img, area, 1.02, s > 0) : null
+    // A metade dele, ate onde a diagonal chega mais longe: o corte some atras dela.
+    const metade = c.deitado ? { x: s < 0 ? 0 : W * 0.42, y: 0, w: W * 0.58, h: H } : { x: 0, y: s < 0 ? 0 : H * 0.44, w: W, h: H * 0.56 }
+    const p = img?.recorte ? porNaTela(c, img, area, 1.02, s > 0, 1, { janela: metade }) : null
     const anda = junta * (c.deitado ? W : H) * 0.5 * s
     return (
-      <AbsoluteFill style={{ transform: c.deitado ? `translateX(${anda.toFixed(1)}px)` : `translateY(${anda.toFixed(1)}px)` }}>
+      <AbsoluteFill
+        style={
+          junta < 0
+            ? // O encontrao: a metade cresce para o meio, presa na borda. Andando, abria uma fresta atras dela.
+              { transform: c.deitado ? `scaleX(${1 - junta})` : `scaleY(${1 - junta})`, transformOrigin: c.deitado ? (s < 0 ? '0 50%' : '100% 50%') : s < 0 ? '50% 0' : '50% 100%' }
+            : { transform: c.deitado ? `translateX(${anda.toFixed(1)}px)` : `translateY(${anda.toFixed(1)}px)` }
+        }
+      >
         <AbsoluteFill style={{ clipPath: poligono(forma), backgroundColor: cor }}>
           {p && img ? (
             <>
@@ -382,7 +397,7 @@ function PostoDaLista({ c }: { c: Cena }) {
           </Folha>
           {img && (
             <AbsoluteFill style={{ clipPath: `path('${d}')` }}>
-              <Quadro c={c} img={img} forma={[[x0 - 30 * k, y0], [x0 + largura * e + 40 * k, y0], [x0 + largura * e + 40 * k, y0 + alto], [x0 - 30 * k, y0 + alto]]} filtro="duo" zoom={1.5 + c.d * 0.004} />
+              <Quadro c={c} img={img} forma={[[x0 - 12 * e, y0], [x0 + (largura + 12) * e, y0], [x0 + (largura + 12) * e, y0 + alto], [x0 - 12 * e, y0 + alto]]} filtro="duo" zoom={1.5 + c.d * 0.004} />
             </AbsoluteFill>
           )}
         </AbsoluteFill>
@@ -408,7 +423,11 @@ function Episodio({ c }: { c: Cena }) {
   const cx = c.deitado ? W * 0.7 : W * 0.5
   const cy = c.deitado ? H * 0.52 : H * 0.36
   const s = pose(c.d, [0.2, 0.9, 1.04, 1]) ?? 1
-  const p = img?.recorte ? porNaTela(c, img, { x: cx - raio, y: cy - raio * 1.25, w: raio * 2, h: raio * 2.25 }) : null
+  const solto = img?.recorte ? porNaTela(c, img, { x: cx - raio, y: cy - raio * 1.25, w: raio * 2, h: raio * 2.25 }, 1, false, 1, { janela: { x: cx - raio, y: 0, w: raio * 2, h: cy + raio } }) : null
+  // So passa do sol quem cabe entre os lados dele; o resto fica dentro, inteiro na roda.
+  const passaDoSol = solto !== null && cabeDosLados(solto, cx - raio, cx + raio, 0.14)
+  const noSol = { x: cx - raio, y: cy - raio, w: raio * 2, h: raio * 2 }
+  const p = passaDoSol ? solto : img?.recorte ? porNaTela(c, img, noSol, 1, false, 1, { janela: noSol }) : null
   const util = W * (c.deitado ? 0.41 : 0.88)
   const { linhas, corpo: livre, entre } = encher(c.titulo, util, H * (c.deitado ? 0.5 : 0.25))
   const corpo = Math.min(livre, 230 * k)
@@ -429,7 +448,7 @@ function Episodio({ c }: { c: Cena }) {
       <Degrade c={c} cor={c.cor} de={[W * 0.95, H * 1.1]} ate={[W * 0.6, H * 0.66]} />
       {p && img ? (
         // Preso no sol por baixo, livre por cima: a cabeca passa da borda.
-        <AbsoluteFill style={{ clipPath: `path('M${cx - raio} ${cy}V-200H${cx + raio}V${cy}A${raio} ${raio} 0 0 1 ${cx - raio} ${cy}Z')` }}>
+        <AbsoluteFill style={{ clipPath: passaDoSol ? `path('M${cx - raio} ${cy}V-200H${cx + raio}V${cy}A${raio} ${raio} 0 0 1 ${cx - raio} ${cy}Z')` : poligono(sol) }}>
           <Personagem c={c} img={img} p={p} desde={3} de={[0, 120 * k]} filtro="cel" contorno={c.tinta} vida={1.4} />
         </AbsoluteFill>
       ) : (

@@ -4,7 +4,9 @@ import { cenasParaOlhar, cenasRepetidas, conferirQuadros, conferirSincronia, con
 import { duracaoDoTrecho, medidasDo } from '@shared/contract'
 import { EFEITO_ATE_SEC, encaixarNoCorte, volumeQueNaoCobreAVoz } from '@shared/encaixar-som'
 import type { Aviso, AvisoTipo } from '@shared/preflight'
+import { relogio } from '@shared/quadro'
 import { medidaPronta, medir, useMedidas } from './medida-do-som'
+import { useMedidor } from './medidor'
 import { useProject } from './project'
 
 /**
@@ -58,6 +60,7 @@ export function useAvisosDoConferir(): Aviso[] {
   const narracao = useProject((s) => s.audio?.path ?? null)
   const olhou = useConferir((s) => s.olhou !== null && s.olhou === narracao)
   const medidas = useMedidas((s) => s.porArquivo)
+  const medidor = useMedidor()
   return useMemo(() => {
     if (!plan || !olhou) return []
     const m = medidasDo(formato)
@@ -70,12 +73,14 @@ export function useAvisosDoConferir(): Aviso[] {
       ),
       ...cenasRepetidas(plan.scenes, images, capa),
       ...conferirSons(
-        trilhas.filter((t) => duracaoDoTrecho(t) <= EFEITO_ATE_SEC).map((t) => ({ ...t, medida: medidas[t.path] })),
+        // (2.31) O som da cena que fala nao cobre ninguem: a narracao esta parada ali, e ele ja saiu na altura certa.
+        trilhas.filter((t) => duracaoDoTrecho(t) <= EFEITO_ATE_SEC && !images.some((i) => i.path === t.path)).map((t) => ({ ...t, medida: medidas[t.path] })),
         plan.scenes,
       ),
       ...conferirSincronia(plan.scenes, captions, transcript),
+      ...(medidor?.avisos ?? []).map((a): Aviso => ({ tipo: 'ritmo', texto: `${relogio(a.de)}: ${a.texto}`, scene: Math.max(0, plan.scenes.findIndex((c) => a.de + 0.01 >= c.start && a.de + 0.01 < c.end)) })),
     ]
-  }, [plan, images, capa, formato, trilhas, captions, transcript, vistos, olhou, medidas])
+  }, [plan, images, capa, formato, trilhas, captions, transcript, vistos, olhou, medidas, medidor])
 }
 
 /** Quais avisos tem conserto de um clique, e o que ele faz. */

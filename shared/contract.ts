@@ -3,6 +3,8 @@ import { efeitosSchema } from './efeitos'
 import { marcaNoVideoSchema } from './marca-dagua'
 import { graoSchema } from './grao'
 import { motionDoClipeSchema } from './motion'
+import { clipeDoQuadroSchema, quadroNaTelaSchema } from './quadro'
+import { paginaSchema } from './pagina'
 import { cartaoSchema } from './cartao'
 import { acabamentoSchema } from './acabamento'
 import { enquadramentoDoRostoSchema, lugarDoRostoSchema, rostoDoProjetoSchema } from './rosto'
@@ -1665,7 +1667,8 @@ export function segundosDoClipe(c: { velocidade?: number | null | undefined }, s
  * do mesmo tamanho no em pe e no deitado.
  */
 const corHexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/)
-export const ANIMACOES_DO_TEXTO = ['nenhuma', 'digitar', 'palavras', 'pop'] as const
+/** (2.31) 'fala' acende cada palavra na hora da voz, 'uma' mostra uma de cada vez e 'batida' entra grande e assenta. */
+export const ANIMACOES_DO_TEXTO = ['nenhuma', 'digitar', 'palavras', 'pop', 'fala', 'uma', 'batida'] as const
 export type AnimacaoDoTexto = (typeof ANIMACOES_DO_TEXTO)[number]
 export const textoDoClipeSchema = z.object({
   conteudo: z.string().max(4000).default('Texto'),
@@ -1691,6 +1694,16 @@ export const textoDoClipeSchema = z.object({
   entrelinha: z.number().min(0.7).max(2).default(1.1),
   /** Como o texto aparece: de uma vez, letra a letra, palavra a palavra, ou crescendo. */
   animacao: z.enum(ANIMACOES_DO_TEXTO).default('nenhuma'),
+  /** (2.31) A letra: a fonte escolhida, a limpa (Inter) ou a GIGANTE, a do Dangai que estica sem engordar. */
+  letra: z.enum(['fonte', 'limpa', 'alta']).default('fonte'),
+  /** (2.31) So na gigante: a altura do texto, em fracao da altura do video. */
+  altura: z.number().min(0.08).max(1).default(0.62),
+  /** (2.31) O brilho em volta da letra, na cor dela. */
+  brilho: z.number().min(0).max(1).default(0),
+  /** (2.31) A cor das palavras entre *asteriscos*. Ausente = asterisco e so um asterisco. */
+  corDoDestaque: corHexSchema.optional(),
+  /** (2.31) Quanto a cena apaga atras do texto. 1 = tela preta. */
+  tela: z.number().min(0).max(1).default(0),
 })
 export type TextoDoClipe = z.infer<typeof textoDoClipeSchema>
 export const TEXTO_PADRAO: TextoDoClipe = textoDoClipeSchema.parse({})
@@ -1705,6 +1718,10 @@ export const sobreposicaoSchema = z.object({
   texto: textoDoClipeSchema.optional(),
   /** (2.24) A cena de motion de um clipe 'motion' (shared/motion.ts): sem arquivo, como o texto. */
   motion: motionDoClipeSchema.optional(),
+  /** (2.31) So no motion 'quadro': qual item da lista acende aqui. A lista mora no projeto. */
+  quadro: clipeDoQuadroSchema.optional(),
+  /** (2.31) So no motion 'pagina': a pagina de explicacao, inteira (shared/pagina.ts). */
+  pagina: paginaSchema.optional(),
   /** (2.24) O clipe como um cartao: cantos, sombra, perspectiva e balanco. Ausente = colado, como sempre. */
   cartao: cartaoSchema.optional(),
   /** (2.24) Rastro de movimento entre os quadros-chave, 0 a 1. Ausente = sem. */
@@ -2042,6 +2059,10 @@ export const renderPropsSchema = z.object({
         /** (2.21) O texto e a fonte dele ja resolvida (null = a Komika que vem no app). */
         texto: textoDoClipeSchema.nullable().default(null),
         motion: motionDoClipeSchema.nullable().default(null),
+        /** (2.31) O quadro da lista como ele esta neste clipe, ja resolvido. */
+        quadro: quadroNaTelaSchema.nullable().default(null),
+        /** (2.31) A pagina de explicacao, com as fotos no endereco desta sessao. */
+        pagina: paginaSchema.nullable().default(null),
         /** (15/12) A hora de cada palavra do motion "na fala" (falaDoMotion), ja resolvida. */
         fala: z.object({ titulo: z.array(z.number()).nullable(), itens: z.array(z.number()).nullable() }).nullable().default(null),
         cartao: cartaoSchema.nullable().default(null),
@@ -2281,6 +2302,11 @@ export const trechoDeAudioSchema = z.object({
    * ducking" em vez de derrubar o projeto.
    */
   ducking: duckingSchema.nullable().optional().catch(undefined),
+  /**
+   * (2.31) O som PRESO num texto: anda com ele e sai com ele. `depois` = quanto o
+   * som comeca depois do texto (negativo = antes). Ausente = som solto.
+   */
+  presoA: z.object({ id: z.string(), depois: z.number() }).optional().catch(undefined),
   /** Dados de modulo deste trecho. Ver modulosSchema. */
   modulos: modulosSchema,
 })

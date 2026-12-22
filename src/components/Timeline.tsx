@@ -1,9 +1,15 @@
 import { patchDoTransform, transformNaAgulha } from '@/store/transform-do-clipe'
 import { TrechoDoMeme } from './TrechoDoMeme'
+import { CenaQueFala } from './CenaQueFala'
+import { blocoQueFala } from '@/store/mescla'
+import { MenuDaBarra } from './MenuDaBarra'
+import { JanelaDoQuadro } from './QuadroDaLista'
+import { BotaoDeExplicar, JanelaDaPagina } from './PaginaDeExplicacao'
 import { BotaoDeMotion } from './GaleriaDeMotion'
+import { BotaoDaMusica, BotaoDoTexto } from './BotoesDaMescla'
 import { rotuloDoClipe } from '@/modulos/ganchos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Columns2, Laugh, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Columns2, Laugh, MessageSquareQuote, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
 import { FaixaDaTela } from './FaixaDaTela'
 import { EFEITO_ATE_SEC, estaloDoTrecho } from '@shared/encaixar-som'
@@ -809,6 +815,8 @@ export function Timeline() {
 
   return (
     <section className="@container flex min-h-0 flex-1 flex-col gap-2">
+      <JanelaDoQuadro />
+      <JanelaDaPagina />
       {/*
         A BARRA DA LINHA DO TEMPO: o play e o tempo na esquerda (o play morava
         na barra de cima, longe do tempo que ele anda), o clipe escolhido no
@@ -821,10 +829,12 @@ export function Timeline() {
             <>
               <BotaoDaFerramenta />
               <Divisoria />
-              <BotaoDeTexto />
+              <BotaoDoTexto />
               <BotaoDeMotion />
+              <BotaoDeExplicar />
               <BotaoDeAjuste />
               <BotaoDaPausa />
+              <BotaoDaMusica />
               <span className="mr-3" />
             </>
           )}
@@ -2127,28 +2137,6 @@ function BotaoDeAjuste() {
 }
 
 /**
- * (2.21) O TEXTO LIVRE, no clique (ou T): entra na agulha, por cima de tudo, e
- * ja escolhido -- o painel dele abre no meio para escrever.
- */
-function BotaoDeTexto() {
-  const add = useProject((s) => s.addTexto)
-  const pode = useProject((s) => s.audio !== null && s.render === null)
-  const dica = dicaDoAtalho('texto')
-  return (
-    <button
-      type="button"
-      disabled={!pode}
-      onClick={() => add()}
-      title={`Texto: um título ou destaque escrito por cima do vídeo, na agulha${dica ? ` (${dica})` : ''}`}
-      className={botaoDaBarra()}
-    >
-      <Type size={14} strokeWidth={1.5} />
-      <span className="nome-do-botao">Texto</span>
-    </button>
-  )
-}
-
-/**
  * A PAUSA PARA O MEME (02/12): na agulha, escolhe o meme -- a narracao para,
  * o meme toca por cima com o som dele, e o video volta de onde parou. Ver
  * store/projeto/pausa.ts.
@@ -2158,6 +2146,8 @@ function BotaoDaPausa() {
   const busy = useProject((s) => s.busy)
   // O meme escolhido, esperando o trecho (a janela TrechoDoMeme).
   const [escolhido, setEscolhido] = useState<{ path: string; url: string; tipo: 'video' | 'image'; durationSec: number } | null>(null)
+  // (2.31) O bloco que vai falar, com a janela aberta.
+  const [fala, setFala] = useState<{ indice: number; path: string; inicio: number } | null>(null)
   const abrir = async (meme: string): Promise<void> => {
     const prep = await window.dangai.prepararSobreposicao(meme)
     if (!prep.ok || prep.value.tipo === 'som') {
@@ -2165,6 +2155,16 @@ function BotaoDaPausa() {
       return
     }
     setEscolhido({ path: meme, url: prep.value.url, tipo: prep.value.tipo, durationSec: prep.value.durationSec })
+  }
+  const escolherMeme = async (): Promise<void> => {
+    const r = await window.dangai.pickFiles()
+    const meme = r.ok
+      ? r.value.find((c) => {
+          const t = classifyFile(c)
+          return t === 'video' || t === 'image'
+        })
+      : undefined
+    if (meme) await abrir(meme)
   }
   // O teste e o Claude (por CDP, no app instalado) abrem a janela sem o dialogo de arquivo do Windows.
   useEffect(() => {
@@ -2189,23 +2189,34 @@ function BotaoDaPausa() {
         }}
       />
     )}
-    <button
-      type="button"
+    {fala && <CenaQueFala indice={fala.indice} path={fala.path} inicioDoClipe={fala.inicio} aoFechar={() => setFala(null)} />}
+    <MenuDaBarra
+      id="pausa"
+      nome="Pausa"
       disabled={busy !== null}
-      onClick={async () => {
-        const r = await window.dangai.pickFiles()
-        const meme = r.ok ? r.value.find((c) => {
-          const t = classifyFile(c)
-          return t === 'video' || t === 'image'
-        }) : undefined
-        if (meme) await abrir(meme)
-      }}
-      title="Pausa para meme: na agulha, a narração para, o meme toca por cima (com o som dele) e o vídeo volta de onde parou. As legendas e as cenas depois andam junto. Ctrl+Z desfaz."
-      className={botaoDaBarra('normal')}
-    >
-      <Laugh size={14} strokeWidth={1.5} />
-      <span className="nome-do-botao">Pausa p/ meme</span>
-    </button>
+      dica="A narração espera: para um meme, ou para o anime tocar com o som dele"
+      icone={<MessageSquareQuote size={14} strokeWidth={1.5} />}
+      itens={[
+        {
+          id: 'cena',
+          nome: 'Deixar a cena falar',
+          dica: 'No fim do bloco da agulha, o anime continua com o som dele',
+          amostra: <MessageSquareQuote size={16} strokeWidth={1.5} className="text-white" />,
+          fazer: () => {
+            const b = blocoQueFala()
+            if ('erro' in b) useProject.setState({ error: b.erro })
+            else setFala(b)
+          },
+        },
+        {
+          id: 'meme',
+          nome: 'Pausa para meme',
+          dica: 'Na agulha, um vídeo ou uma imagem sua toca por cima',
+          amostra: <Laugh size={16} strokeWidth={1.5} className="text-white" />,
+          fazer: () => void escolherMeme(),
+        },
+      ]}
+    />
     </>
   )
 }

@@ -20,6 +20,19 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.31.0',
+    itens: [
+      'O render não trava mais o computador: glitch e zoom com a camada de cor por cima gastavam memória demais. Agora saem leves, com a mesma imagem. E, se um pedaço parar no meio, o Dangai percebe e refaz sozinho, em vez de ficar preso no mesmo número.',
+      'Transição de papel: o rasgo vai de ponta a ponta, sem a faixa que aparecia em cima e embaixo.',
+      'Personagem recortado nunca mais aparece com a cabeça ou o corpo cortado reto no meio da tela: o lado que o anime corta sai sempre pela borda. Projeto antigo se ajusta ao abrir.',
+      'Deixar a cena falar (menu Pausa): a narração para e o anime toca sozinho, com o som e a legenda dele.',
+      'Parar a música (tecla P): silêncio da agulha até a frase acabar. A música volta sozinha, ainda casada com os cortes.',
+      'Texto na palavra (menu Texto): Gigante enche a tela na hora em que a palavra é dita, Brilho acende a frase junto com a voz, e Frase no preto e Máquina são para os momentos de peso.',
+      'Menu Explicar: o Quadro da lista mostra os itens do vídeo e acende um por um, e a Página de explicação mostra os poderes, quem se liga com quem ou a conta na tela, cada item na hora em que você fala.',
+      'Aba Vídeo: o Equilíbrio avisa quando tem arte demais, som demais ou cena parada, e os capítulos do YouTube saem prontos para copiar.',
+    ],
+  },
+  {
     versao: '2.30.0',
     itens: [
       'Tela de edição redesenhada: os assuntos (Bloco, Legendas, Estilo, Transição, Sons e Vídeo) ficam numa barra ao lado, e cada painel usa a largura toda, sem buraco e sem rolar. Em Configurações > Aparência você escolhe os botões com ícone e nome ou só com o ícone.',

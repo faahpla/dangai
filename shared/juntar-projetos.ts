@@ -1,6 +1,7 @@
 import { REGRAS_DA_LEGENDA_PADRAO, sceneSchema, VIDEO_FPS, type CaptionBlock, type RegrasDaLegenda, type Scene, type Word } from './contract'
 import { buildCaptions } from './legendas'
 import { PROJECT_FILE_VERSION, type FileReference, type ProjectFile } from './project-file'
+import { MAX_ITENS } from './quadro'
 
 /**
  * JUNTAR PROJETOS: os videos de ~30 s (Shorts, Reels) viram um de 60 s+ (o
@@ -118,6 +119,8 @@ export function juntarProjetos(
   const trilhas: ProjectFile['trilhas'] = []
   const sobreposicoes: ProjectFile['sobreposicoes'] = []
   const sfxManual: ProjectFile['sfxManual'] = []
+  // O quadro da lista e um por video: as listas das partes viram uma, na ordem.
+  const itensDoQuadro: NonNullable<ProjectFile['quadro']>['itens'] = []
   const marcadores: ProjectFile['marcadores'] = []
   let frasesAntes = 0
   const faixaDosSons = faixaDosSonsDeLigacao(partes)
@@ -192,7 +195,7 @@ export function juntarProjetos(
     const limite = l ? inicios[i + 1]! : Infinity
     const frase = l?.tipo === 'frase' ? l.duracao : 0
     for (const x of f.trilhas) {
-      const movida = { ...x, id: id(x.id), at: x.at + off }
+      const movida = { ...x, id: id(x.id), at: x.at + off, ...(x.presoA ? { presoA: { ...x.presoA, id: id(x.presoA.id) } } : {}) }
       const cabe = caberAte(seguirSobAFrase(movida, fim, frase), limite)
       if (cabe) trilhas.push(cabe)
     }
@@ -201,11 +204,12 @@ export function juntarProjetos(
     // As camadas param no fim da narracao da parte (o que passava dele nunca
     // apareceu), sem fade a mais.
     for (const x of f.sobreposicoes) {
-      const movida = { ...x, id: id(x.id), at: x.at + off }
+      const movida = { ...x, id: id(x.id), at: x.at + off, ...(x.quadro?.item ? { quadro: { ...x.quadro, item: id(x.quadro.item) } } : {}) }
       const daCor = x.tipo === 'ajuste' ? cobrirAFraseAntes(movida, off, p.duracao, fraseAntes) : movida
       const cabe = caberAte(daCor, l ? fim : Infinity, { folga: 0.05, fade: false })
       if (cabe) sobreposicoes.push(cabe)
     }
+    itensDoQuadro.push(...(f.quadro?.itens ?? []).map((x) => ({ ...x, id: id(x.id) })))
     sfxManual.push(...f.sfxManual.map((x) => ({ ...x, id: id(x.id), at: x.at + off })))
     marcadores.push(...(f.marcadores ?? []).map((m) => ({ ...m, id: id(m.id), at: m.at + off })))
 
@@ -323,6 +327,7 @@ export function juntarProjetos(
       audio: primeiro.faixasMudas.audio.filter((f) => partes.every((p) => p.file.faixasMudas.audio.includes(f))),
     },
     cenasTrancadas: false,
+    quadro: itensDoQuadro.length > 0 ? { ...partes.find((p) => p.file.quadro)!.file.quadro!, itens: itensDoQuadro.slice(0, MAX_ITENS) } : undefined,
     // O gancho abre o video novo; o fechamento e o do ultimo.
     endText: ultimo.endText,
     endSec: ultimo.endSec,

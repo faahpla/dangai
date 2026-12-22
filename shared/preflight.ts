@@ -50,6 +50,8 @@ export type AvisoTipo =
   | 'som-alto'
   | 'som-fora-do-corte'
   | 'fora-da-fala'
+  // (2.31) O equilibrio do video inteiro: ver shared/medidor.ts.
+  | 'ritmo'
 
 export interface Aviso {
   tipo: AvisoTipo
@@ -214,6 +216,7 @@ export const GRUPOS_DE_AVISO: Record<AvisoTipo, { titulo: string; importante: bo
   'som-alto': { titulo: 'Som mais alto que a voz', importante: true, ordem: 7 },
   'som-fora-do-corte': { titulo: 'Som fora do corte', importante: false, ordem: 8 },
   'fora-da-fala': { titulo: 'Imagem, legenda e voz desencontradas', importante: false, ordem: 9 },
+  ritmo: { titulo: 'Equilíbrio do vídeo', importante: false, ordem: 9.5 },
   'bloco-curto': { titulo: 'Blocos curtos (passam como flash)', importante: false, ordem: 10 },
   'legenda-comprida': { titulo: 'Legendas compridas (encolhem para caber)', importante: false, ordem: 11 },
   'legenda-desligada': { titulo: 'Legendas desligadas', importante: false, ordem: 12 },

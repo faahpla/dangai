@@ -113,7 +113,7 @@ type Clipe = ReturnType<typeof useProject.getState>['sobreposicoes'][number]
 const fimDe = (o: SobreposicaoSalva): number => o.at + (o.usarSec ?? o.durationSec - o.inicioSec)
 const cruza = (o: SobreposicaoSalva, at: number, ate: number): boolean => at < fimDe(o) - 1e-6 && ate > o.at + 1e-6
 
-function clipeSemArquivo(prefixo: string, resto: Partial<Clipe> & Pick<Clipe, 'fileName' | 'tipo' | 'faixa' | 'at' | 'usarSec'>): Clipe {
+export function clipeSemArquivo(prefixo: string, resto: Partial<Clipe> & Pick<Clipe, 'fileName' | 'tipo' | 'faixa' | 'at' | 'usarSec'>): Clipe {
   return {
     id: `${prefixo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     path: '',

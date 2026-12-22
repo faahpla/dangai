@@ -65,8 +65,7 @@ export function ControlesDoGrao() {
         />
       </Linha>
       <p className="text-[10px] leading-snug text-ink-3">
-        Vale para o vídeo todo, por baixo da legenda e da marca. O próximo projeto já nasce com este grão. Na prévia
-        pequena o grão quase some: confira em tela cheia (F) ou com o zoom da prévia.
+        O próximo projeto já nasce com este grão. Na prévia pequena ele quase some: confira em tela cheia (F).
       </p>
     </div>
   )

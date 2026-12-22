@@ -1,3 +1,4 @@
+import { cabeDosLados, sumirNoPe } from '@shared/lugar-do-personagem'
 import { useMemo } from 'react'
 import { AbsoluteFill, Img } from 'remotion'
 import { canaisDe, limita, misturar, pose, quebradas, type ImagemDoAnime } from '@shared/anime'
@@ -138,13 +139,7 @@ function assentar(img: ImagemDoAnime, a: { x: number; y: number; w: number; h: n
   const ih = img.altura * e
   const ix = limita(a.x + a.w * mira.x - img.rosto.x * iw, a.x + a.w - iw, a.x)
   const iy = limita(a.y + a.h * mira.y - img.rosto.y * ih, a.y + a.h - ih, a.y)
-  return { ix, iy, iw, ih, p: { x: ix + img.caixa.x * iw, y: iy + img.caixa.y * ih, w: img.caixa.w * iw, h: img.caixa.h * ih, espelho: false, some: false } }
-}
-
-/** Ate onde (%) a testa cortada pode se dissolver sem chegar nos olhos. */
-function testa(img: ImagemDoAnime): number {
-  const rosto = (img.rosto.y - img.caixa.y - (img.tamanhoDoRosto * 0.34 * img.largura) / img.altura) / img.caixa.h
-  return limita(rosto * 100, 9, 38)
+  return { ix, iy, iw, ih, p: { x: ix + img.caixa.x * iw, y: iy + img.caixa.y * ih, w: img.caixa.w * iw, h: img.caixa.h * ih, espelho: false } }
 }
 
 /** Quantas vezes ampliar a placa para o rosto ocupar `fracao` da largura de um quadro. */
@@ -174,10 +169,11 @@ export function Cartaz({ c }: { c: Cena }) {
   const entre = 26 * k
   const cada = (alto - entre * (linhas.length - 1)) / linhas.length
   const jp = oJapones(c)
-  const p = img?.recorte ? porNaTela(c, img, deitado ? { x: W * 0.2, y: H * 0.16, w: W * 0.6, h: H * 0.86 } : { x: 0, y: H * 0.3, w: W, h: H * 0.7 }, 1, false, 0.62) : null
-  const pe = p && img?.toca.b ? p.y + p.h : Infinity
+  const p = img?.recorte ? porNaTela(c, img, deitado ? { x: W * 0.2, y: H * 0.16, w: W * 0.6, h: H * 0.86 } : { x: 0, y: H * 0.3, w: W, h: H * 0.7 }, 1, false, 0.62, { tapado: ['b'] }) : null
+  // Quem foi cortado embaixo e nao chega ao pe da pagina some antes de mostrar o corte.
+  const pe = p && img ? sumirNoPe(img, p, H) : null
   // A faixa que interrompe a letra, com o japones dentro: so com uma linha de titulo.
-  const faixa = jp && linhas.length === 1 && !deitado ? { y: topo + alto * (p?.some ? 0.13 : 0.2), h: Math.min(alto * 0.15, (larg * 0.62) / Math.max(1, [...jp].length)) + 34 * k } : null
+  const faixa = jp && linhas.length === 1 && !deitado ? { y: topo + alto * 0.2, h: Math.min(alto * 0.15, (larg * 0.62) / Math.max(1, [...jp].length)) + 34 * k } : null
   const abre = pose(c.d - 7, [0.3, 0.8, 1]) ?? 0
   return (
     <AbsoluteFill style={{ background: `linear-gradient(${c.papel} ${deitado ? 8 : 24}%, ${misturar(c.cor, c.papel, 0.25)} 56%, ${misturar(c.cor, fundo, 0.55)} 78%, ${fundo} 97%)` }}>
@@ -200,9 +196,8 @@ export function Cartaz({ c }: { c: Cena }) {
         </AbsoluteFill>
       )}
       {p && img && (
-        // Quem foi cortado embaixo e nao chega ao pe da pagina some antes de mostrar o corte.
-        <AbsoluteFill style={pe < H ? { maskImage: `linear-gradient(#000 ${((pe / H) * 100 - 18).toFixed(1)}%, transparent ${((pe / H) * 100 - 1).toFixed(1)}%)`, WebkitMaskImage: `linear-gradient(#000 ${((pe / H) * 100 - 18).toFixed(1)}%, transparent ${((pe / H) * 100 - 1).toFixed(1)}%)` } : undefined}>
-          <Personagem c={c} img={img} p={p} desde={3} de={[0, H * 0.07]} contorno={null} filtro="banho" calmo vida={0.5} some={testa(img)} />
+        <AbsoluteFill style={pe ? { maskImage: pe, WebkitMaskImage: pe } : undefined}>
+          <Personagem c={c} img={img} p={p} desde={3} de={[0, H * 0.07]} contorno={null} filtro="banho" calmo vida={0.5} />
         </AbsoluteFill>
       )}
       <AbsoluteFill style={{ background: `linear-gradient(transparent 60%, ${fundo}cc 84%, ${fundo} 98%)` }} />
@@ -268,7 +263,7 @@ export function Perfil({ c }: { c: Cena }) {
   const larg = deitado ? W * 0.55 : W * 0.89
   const topo = H * (deitado ? 0.16 : 0.12) + (temAcentoEmCima(c.titulo) ? 40 * k : 0)
   const alto = H * (deitado ? 0.76 : 0.5)
-  const p = img?.recorte ? porNaTela(c, img, deitado ? { x: W * 0.03, y: H * (img.toca.c ? 0.28 : 0.05), w: W * 0.57, h: H * (img.toca.c ? 0.74 : 0.97) } : { x: 0, y: H * (img.toca.c ? 0.22 : 0.055), w: W, h: H * (img.toca.c ? 0.455 : 0.62) }, 1, false, 0.62) : null
+  const p = img?.recorte ? porNaTela(c, img, deitado ? { x: W * 0.03, y: H * 0.05, w: W * 0.57, h: H * 0.97 } : { x: 0, y: H * 0.055, w: W, h: H * 0.62 }, 1, false, 0.62, { tapado: ['b'] }) : null
   const jp = oJapones(c)
   const linhas = quebradas(c.apoio, deitado ? 30 : 26, 3)
   const yTexto = deitado ? H * 0.2 : H * 0.655
@@ -285,6 +280,8 @@ export function Perfil({ c }: { c: Cena }) {
     { img, zoom: 1, foco: img.rosto },
   ] : []
   const some = `linear-gradient(#000 ${deitado ? 60 : 50}%, transparent ${deitado ? 100 : 69}%)`
+  // Ele some antes do texto, e sempre antes de onde o quadro do anime o cortou.
+  const pe = (p && img && sumirNoPe(img, p, H, H * (deitado ? 1 : 0.69), deitado ? 0.3 : 0.19)) || some
   return (
     <AbsoluteFill style={{ backgroundColor: c.papel }}>
       {!p && img && (
@@ -312,8 +309,8 @@ export function Perfil({ c }: { c: Cena }) {
         </g>
       </Folha>
       {p && img && (
-        <AbsoluteFill style={{ maskImage: some, WebkitMaskImage: some }}>
-          <Personagem c={c} img={img} p={p} desde={2} de={[0, H * 0.05]} contorno={null} filtro="pb" calmo vida={0.6} some={testa(img)} />
+        <AbsoluteFill style={{ maskImage: pe, WebkitMaskImage: pe }}>
+          <Personagem c={c} img={img} p={p} desde={2} de={[0, H * 0.05]} contorno={null} filtro="pb" calmo vida={0.6} />
         </AbsoluteFill>
       )}
       {retratos.map((r, i) => {
@@ -531,13 +528,16 @@ export function Retrato({ c }: { c: Cena }) {
   const { W, H, k } = c
   const img = c.a
   const m = c.deitado ? { x: W * 0.12, y: H * 0.2, w: W * 0.36, h: H * 0.62 } : { x: W * 0.14, y: H * 0.235, w: W * 0.66, h: H * 0.42 }
-  const sai = Boolean(img?.recorte && !img.toca.c)
   // A cabeca passa da moldura: a cena cresce ate sobrar chao embaixo quando ela sobe.
   const passa = m.h * 0.15
   const base = img ? Math.max(m.w / img.largura, m.h / img.altura) * img.altura : 1
   const topo = img ? img.caixa.y + 26 / img.altura : 0
-  const zoom = img ? Math.max(Math.min(1.9 * c.aproximar, perto(c, img, m, 0.34)), sai ? (m.h + passa) / (1 - topo) / base : 1) : 1
-  const a = img ? assentar(img, m, zoom, { x: 0.5, y: 0.4 }) : null
+  const naFoto = (solto: boolean): ReturnType<typeof assentar> | null =>
+    img && assentar(img, m, Math.max(Math.min(1.9 * c.aproximar, perto(c, img, m, 0.34)), solto ? (m.h + passa) / (1 - topo) / base : 1), { x: 0.5, y: 0.4 })
+  // Cortado de um lado, ou mais largo que a moldura, a cabeca de fora mostraria o corte: ele fica dentro dela.
+  const solto = img?.recorte && !img.toca.c && !img.toca.e && !img.toca.d ? naFoto(true) : null
+  const sai = Boolean(solto && cabeDosLados(solto.p, m.x, m.x + m.w, 0.08))
+  const a = sai ? solto : naFoto(false)
   const desce = a && sai ? m.y - passa - (a.iy + topo * a.ih) : 0
   const p = a && { ...a.p, y: a.p.y + desce }
   const abre = pose(c.d - 1, [0.12, 0.5, 0.9, 1]) ?? 0

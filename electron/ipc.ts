@@ -166,10 +166,13 @@ import { analyze } from './services/transcribe'
 import { generateMetadata } from './services/metadata'
 import { iaDisponivel, testarGemini } from './services/llm'
 import { getSettings, getSettingsForRenderer, saveSettings } from './services/settings'
-import { ensureSfxDir, listSfx, sfxDir } from './services/sfx'
+import { ensureSfxDir, listSfx, sfxDir, somPronto } from './services/sfx'
+import type { SomPronto } from '../shared/texto'
 import { caminhoDaFonte, ensureFontesDir, fontesDir, listFontes } from './services/fontes'
 import { fontesDoPc } from './services/fontes-do-pc'
 import { narracaoComPausa } from './services/pausa'
+import { continuacaoDaCena, montarCenaQueFala } from './services/cena-fala'
+import type { ContinuacaoDaCena, PedacoDaCena } from '../shared/cena-fala'
 import {
   ampliarVideoPronto,
   cancelarUpscale,
@@ -533,6 +536,7 @@ export function registerIpc(): void {
   handle<[string], string[]>(IPC.toggleFavorite, async (id) => toggleFavorite(id))
 
   handle<[], string[]>(IPC.listSfx, async () => listSfx())
+  handle<[SomPronto], string>(IPC.somPronto, async (som) => somPronto(som))
 
   handle<[], null>(IPC.openSfxDir, async () => {
     ensureSfxDir()
@@ -555,6 +559,8 @@ export function registerIpc(): void {
     })),
   )
 
+  handle<[string], ContinuacaoDaCena>(IPC.continuacaoDaCena, (path) => continuacaoDaCena(path, publish))
+  handle<[string, readonly PedacoDaCena[]], { path: string; durationSec: number }>(IPC.montarCenaQueFala, (narracao, pedacos) => montarCenaQueFala(narracao, pedacos))
   handle<[string, number, number], string>(IPC.narracaoComPausa, (caminho, em, duracao) => narracaoComPausa(caminho, em, duracao))
 
   handle<[], null>(IPC.openFontesDir, async () => {

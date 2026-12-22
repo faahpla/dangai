@@ -1,5 +1,7 @@
 import { Bookmark, ChevronDown } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { medidasDo } from '@shared/contract'
+import { capitulosDo, relogio, textoDosCapitulos, type Capitulo } from '@shared/quadro'
 import { formatTimecode, useProject } from '@/store/project'
 import { dicaDoAtalho, useAtalhos, type Acao } from '@/store/atalhos'
 import { usePainel } from '@/store/painel'
@@ -9,7 +11,8 @@ import { EscolherNaBiblioteca } from './EscolherNaBiblioteca'
 import { ControlesDoGrao } from './Grao'
 import { COR_DO_MARCADOR } from './Marcadores'
 import { MarcaDoVideo } from './MarcaDoVideo'
-import { Coluna, Colunas, Grupo } from './painel'
+import { MedidorDoVideo } from './MedidorDoVideo'
+import { Botaozinho, Coluna, Colunas, Grupo } from './painel'
 import { RostoNoVideoTodo } from './RostoEdit'
 
 /**
@@ -35,6 +38,9 @@ export function VisaoGeral() {
   // Num Long Form (centenas de cenas) a fila nao diz nada e custa caro: so abre se ele pedir.
   const aberta = fila ?? (cabe && quantas <= 150)
 
+  const capitulos = useCapitulos()
+  const longo = useProject((s) => s.formato === 'long')
+
   if (quantas === 0) return <EscolherNaBiblioteca />
 
   const atalhos = (
@@ -56,19 +62,22 @@ export function VisaoGeral() {
     <div ref={ref} className="enter flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       <Colunas>
         <Coluna>
+          <MedidorDoVideo />
           <Grupo titulo="Grão de filme" dica="Textura de cinema por cima do vídeo inteiro (por baixo da legenda e da marca)">
             <ControlesDoGrao />
           </Grupo>
-          {emDuas && <ResumoDoVideo />}
+          {/* No video deitado o lugar e do equilibrio: a coluna cabe sem rolar. */}
+          {emDuas && !longo && <ResumoDoVideo />}
         </Coluna>
         <Coluna>
           <RostoNoVideoTodo />
           <MarcaDoVideo />
           <ListaDeMarcadores />
-          {emDuas && atalhos}
+          {emDuas && (capitulos ? <Capitulos {...capitulos} /> : atalhos)}
         </Coluna>
         <Coluna>
           {!emDuas && <ResumoDoVideo />}
+          {!emDuas && capitulos && <Capitulos {...capitulos} />}
           {!emDuas && atalhos}
         </Coluna>
       </Colunas>
@@ -168,5 +177,53 @@ function Dica({ acao, tecla, texto }: { acao?: Acao; tecla?: string; texto: stri
       </kbd>
       {texto}
     </span>
+  )
+}
+
+/** (2.31) Os capitulos do video longo: os itens do quadro da lista, ou os marcadores com nome. */
+function useCapitulos(): { linhas: readonly Capitulo[]; falta: string | null } | null {
+  const quadro = useProject((s) => s.quadro)
+  const clipes = useProject((s) => s.sobreposicoes)
+  const marcadores = useProject((s) => s.marcadores)
+  const duracao = useProject((s) => s.audio?.durationSec ?? 0)
+  const longo = useProject((s) => s.formato === 'long')
+  return useMemo(() => {
+    if (!longo) return null
+    const { capitulos, falta } = capitulosDo(quadro, clipes, marcadores, duracao)
+    return capitulos.length > 0 ? { linhas: capitulos, falta } : null
+  }, [quadro, clipes, marcadores, duracao, longo])
+}
+
+function Capitulos({ linhas, falta }: { linhas: readonly Capitulo[]; falta: string | null }) {
+  const [copiado, setCopiado] = useState(false)
+  return (
+    <Grupo
+      titulo={`Capítulos do YouTube · ${linhas.length}`}
+      dica="Saem do quadro da lista (ou dos marcadores com nome). Cole na descrição do vídeo."
+      acao={
+        <Botaozinho
+          onClick={() => {
+            void window.dangai.copyText(textoDosCapitulos(linhas))
+            setCopiado(true)
+            window.setTimeout(() => setCopiado(false), 1400)
+          }}
+          title="Copiar para colar na descrição"
+        >
+          {copiado ? 'Copiado' : 'Copiar'}
+        </Botaozinho>
+      }
+    >
+      <ol className="flex max-h-[112px] flex-col gap-0.5 overflow-y-auto" data-capitulos>
+        {linhas.map((c) => (
+          <li key={`${c.at}-${c.nome}`}>
+            <button type="button" onClick={() => useProject.getState().setPlayhead(c.at)} title="Levar a agulha até lá" className="flex w-full items-baseline gap-2 rounded-sm px-1 text-left text-[12px] leading-snug text-ink-2 hover:text-ink">
+              <span className="tnum w-9 shrink-0 text-right text-ink-3">{relogio(c.at)}</span>
+              <span className="truncate">{c.nome}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {falta && <p className="text-[11px] leading-snug text-ink-3">{falta}</p>}
+    </Grupo>
   )
 }

@@ -180,6 +180,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
           get().sobreposicoes.filter((o) => !get().faixasMudas.video.includes(o.faixa)),
           get().fontes,
           get().fontesDoPc,
+          get().quadro,
         ),
         undefined,
         // Sem o arquivo do rosto, o video sairia com fotos no lugar dele.

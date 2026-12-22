@@ -56,8 +56,10 @@ export function ClipeDeVideo({
    * NO PLAYER, O MEIO DO QUADRO. Parado, o <video> vai para o instante exato em
    * que o quadro comeca -- e uma conta que da 1,99999 em vez de 2 mostra o quadro
    * de tras. Meio quadro adiante cai sempre dentro do certo.
+   * (2.31) Em camera lenta os instantes caem no meio dos quadros, e meio quadro a mais
+   * punha a previa um desenho na frente do MP4: ali vai so o bastante para a conta.
    */
-  const meio = getRemotionEnvironment().isRendering ? 0 : 0.5
+  const meio = getRemotionEnvironment().isRendering ? 0 : velocidade === 1 ? 0.5 : 0.05
   return (
     <OffthreadVideo
       src={src}

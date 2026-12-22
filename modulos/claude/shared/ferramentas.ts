@@ -288,6 +288,23 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'mescla',
+    description:
+      'As funcoes do Long Form, pelas mesmas acoes dos botoes do Dangai (2.31): "simples quando conta, editado quando explica, silencio quando pesa". ' +
+      'Mande TODOS os passos numa lista; "em" = segundos no video ou as PALAVRAS que ele diz ali (vez = qual ocorrencia). Tipos: ' +
+      'texto {em, jeito: gigante (1 palavra/numero) | brilho (frase que explica) | preto (frase que pesa) | maquina (momento triste), texto?}; ' +
+      'parar-musica {em, ate?} (sem ate: ate a frase acabar); voltar-musica {em}; ' +
+      'quadro {titulo, itens: [{nome, em?}], abertura?, comSom?} (acha na fala onde cada item da lista entra); ' +
+      'pagina {em, uso: poderes (1-6 itens) | ligacao (1-3, com elo) | conta (2-6, itens "+300", "x2", "=1200"), nome, itens: [{nome, elo?}], cor?, comSom?}; ' +
+      'cena-fala {em, ver?, de?, ate?, escrever?, textos?: [traducao de cada fala do trecho], musica: para | baixa} (o anime fala no fim do bloco; ver: true so lista as falas; empurra o resto do video). ' +
+      'A resposta diz onde cada um caiu e o equilibrio do video (avisos de som demais, arte demais, cena parada, sem respiro). Lista vazia: so mede. Desfaz a lista inteira com "desfazer".',
+    inputSchema: {
+      type: 'object',
+      properties: { passos: { type: 'array', items: { type: 'object' }, description: 'Os passos, cada um com "tipo".' } },
+      required: ['passos'],
+    },
+  },
+  {
     name: 'listar_faixas',
     description: 'Os sons (musica, efeitos) e as imagens por cima do projeto aberto: id, arquivo, instante, duracao, volume, faixa.',
     inputSchema: { type: 'object', properties: {} },

@@ -248,6 +248,21 @@ ok('a cena da frase e a escolhida na Biblioteca', comCena.images[daPonte.imageIn
 ok('o projeto juntado passa pelo schema do arquivo', projectFileSchema.safeParse(f).success && projectFileSchema.safeParse(comCena).success)
 ok('o audio e o da narracao juntada', f.audio.path === 'D:/junto.wav')
 
+console.log('\n== o quadro da lista das partes vira um')
+const lista = (nome: string) => ({ titulo: nome, cor: '#ffc400', itens: [{ id: 'i1', nome: `${nome} 1`, imagem: null }, { id: 'i2', nome: `${nome} 2`, imagem: null }] })
+const doQuadro = { ...corDe(4), id: 'q', tipo: 'motion' as const, at: 3, quadro: { item: 'i2', em: 0.6 } }
+const comLista = juntarProjetos(
+  [
+    { file: { ...a, quadro: lista('A'), sobreposicoes: [doQuadro] }, duracao: 30 },
+    { file: { ...b, quadro: lista('B'), sobreposicoes: [doQuadro] }, duracao: 28 },
+  ],
+  [frase],
+  audio,
+).file
+ok('os itens das duas, na ordem, sem id repetido', comLista.quadro!.itens.map((i) => i.nome).join() === 'A 1,A 2,B 1,B 2' && new Set(comLista.quadro!.itens.map((i) => i.id)).size === 4)
+ok('cada clipe continua acendendo o item dele', comLista.sobreposicoes.map((o) => comLista.quadro!.itens.find((i) => i.id === o.quadro?.item)?.nome).join() === 'A 2,B 2')
+ok('sem lista, o campo nao aparece', juntarProjetos([{ file: a, duracao: 30 }, { file: b, duracao: 28 }], [frase], audio).file.quadro === undefined)
+
 console.log('\n== o que nao da')
 let erro = ''
 try {

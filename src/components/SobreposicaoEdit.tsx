@@ -16,6 +16,8 @@ import { AnimeEdit } from './AnimeEdit'
 import { ehDeAnime } from '@shared/anime'
 import { ehClean } from '@shared/clean'
 import { CleanEdit } from './CleanEdit'
+import { ListaNoPainel } from './QuadroDaLista'
+import { PaginaNoPainel } from './PaginaDeExplicacao'
 import { CartaoEdit } from './CartaoEdit'
 import { tipoDaSelecao, usePainel } from '@/store/painel'
 
@@ -57,6 +59,9 @@ export function SobreposicaoEdit({ id }: { id: string }) {
 
   // O texto livre e a cena de motion nao tem arquivo: nada de preencher nem espelhar.
   const ehTexto = o.tipo === 'texto' || o.tipo === 'motion'
+
+  if (o.quadro) return <ListaNoPainel o={o} />
+  if (o.pagina) return <PaginaNoPainel key={o.id} o={o} />
 
   // (2.26) O clean mexe na cena inteira: giro, fade e transicao do clipe nao tem em que pegar.
   if (o.motion && ehClean(o.motion.modelo)) {
@@ -106,7 +111,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
         (17/12) UM ASSUNTO POR ABA, como no bloco (ver store/painel). O texto e o
         motion abrem no que eles dizem, e a posicao fica na segunda aba.
       */}
-      {secao === 'quadro' && o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} />}
+      {(secao === 'quadro' || secao === 'estilo') && o.tipo === 'texto' && <TextoEdit o={o} alvos={alvos} parte={secao} />}
       {secao === 'quadro' && o.tipo === 'motion' && (o.motion && ehDeAnime(o.motion.modelo) ? <AnimeEdit key={o.id} o={o} motion={o.motion} /> : <MotionEdit o={o} alvos={alvos} />)}
       {secao === (ehTexto ? 'movimento' : 'quadro') && (
       <>

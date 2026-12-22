@@ -6,7 +6,9 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import sharp from 'sharp'
 import type { InferenceSession } from 'onnxruntime-node'
-import { imagemDoAnimeSchema, limita, limparMancha, medirMancha, type CenaDeAnimePronta, type EstadoDoRecorte, type ImagemDoAnime } from '@shared/anime'
+import { imagemDoAnimeSchema, limita, limparMancha, medirMancha, semFantasma, type CenaDeAnimePronta, type EstadoDoRecorte, type ImagemDoAnime } from '@shared/anime'
+import { FOLGA_DO_RECORTE } from '@shared/lugar-do-personagem'
+import { acharCabecas } from './cabecas'
 import { probeClip } from './clips'
 import { comConversaoHdr } from './cor-hdr'
 import { detectFace } from './faces'
@@ -28,9 +30,9 @@ const MODELO_BYTES = 176_069_933
 /** O lado que o modelo espera. */
 const LADO = 1024
 /** A folga em volta do recorte: e onde o contorno de tinta cabe. */
-const FOLGA = 26
+const FOLGA = FOLGA_DO_RECORTE
 /** Sobe quando o jeito de recortar muda: os arquivos velhos deixam de valer. */
-const VERSAO = 4
+const VERSAO = 9
 const DIAS_PARADOS = 60
 
 let base: string | null = null
@@ -148,7 +150,9 @@ async function mancha(placa: string, W: number, H: number): Promise<Uint8Array> 
   soltarDepois()
   const menor = Buffer.alloc(w * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) menor[y * w + x] = Math.round(Math.max(0, Math.min(1, saida[(y + py) * LADO + x + px]!)) * 255)
-  const limpa = Buffer.from(limparMancha(menor, w, h))
+  const inteira = limparMancha(semFantasma(menor, w, h), w, h)
+  // De novo, so com o que e firme: o fio de fumaca que ele viu pela metade virava um risco pontilhado.
+  const limpa = Buffer.from(limparMancha(inteira, w, h, 0.002, 200))
   const grande = await sharp(limpa, { raw: { width: w, height: h, channels: 1 } }).resize(W, H, { fit: 'fill', kernel: 'cubic' }).toColourspace('b-w').raw().toBuffer()
   // A beirada meio transparente traz a cor do fundo velho junto: aperta um pouco.
   return Uint8Array.from(grande, (v) => Math.max(0, Math.min(255, (v - 60) * 2.2)))
@@ -233,6 +237,9 @@ async function acharRosto(placa: string, img: ImagemDoAnime): Promise<Rosto> {
   if (direto && dentro(direto.centroX, direto.centroY)) {
     return { rosto: { x: direto.centroX, y: direto.centroY }, tamanhoDoRosto: limita(Math.sqrt(direto.area * W * H) / W, 0.02, 1) }
   }
+  // (2.31) De lado, de cima, de capuz: o detector de cabeca ve o que o de rosto nao ve.
+  const cabeca = (await acharCabecas([placa]))[0]?.filter((k) => dentro(k.x + k.w / 2, k.y + k.h / 2)).sort((a, b) => b.w * b.h - a.w * a.h)[0]
+  if (cabeca) return { rosto: { x: cabeca.x + cabeca.w / 2, y: cabeca.y + cabeca.h * 0.58 }, tamanhoDoRosto: limita(cabeca.w * 0.72, 0.02, 1) }
   if (!recorte) return { rosto: { x: 0.5, y: 0.4 }, tamanhoDoRosto: 0.2 }
   const cw = caixa.w * W
   const ch = caixa.h * H
@@ -334,6 +341,33 @@ export async function prepararCenaDeAnime(origem: string, instante: number, comR
   })
 }
 
+/** (2.31) Projeto de antes: os lados cortados eram so os que encostavam na borda do quadro. */
+const medidos = new Map<string, ImagemDoAnime['toca'] | null>()
+async function medirDeNovo(imagem: ImagemDoAnime): Promise<ImagemDoAnime> {
+  const { recorte, largura: W, altura: H, caixa } = imagem
+  if (!recorte) return imagem
+  if (!medidos.has(recorte)) {
+    try {
+      const { data, info } = await sharp(recorte).extractChannel(3).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true })
+      const x0 = Math.round(caixa.x * W)
+      const y0 = Math.round(caixa.y * H)
+      const a = new Uint8Array(W * H)
+      for (let y = 0; y < info.height; y++) {
+        const Y = y + y0
+        if (Y < 0 || Y >= H) continue
+        for (let x = Math.max(0, -x0); x < info.width && x + x0 < W; x++) a[Y * W + x + x0] = data[y * info.width + x]!
+      }
+      medidos.set(recorte, medirMancha(a, W, H)?.toca ?? null)
+    } catch {
+      medidos.set(recorte, null)
+    }
+  }
+  const m = medidos.get(recorte)
+  const t = imagem.toca
+  // Nunca solta um lado que ja estava marcado.
+  return m ? { ...imagem, toca: { c: t.c || m.c, b: t.b || m.b, e: t.e || m.e, d: t.d || m.d } } : imagem
+}
+
 /**
  * As imagens de um projeto reaberto: so publica. Arquivo que sumiu (outro PC,
  * faxina) e refeito do clipe; o rosto que ele marcou a mao continua.
@@ -342,7 +376,7 @@ export async function abrirCenaDeAnime(imagem: ImagemDoAnime): Promise<CenaDeAni
   const arquivos = [imagem.placa, imagem.recorte, imagem.contorno].filter(Boolean)
   if (arquivos.every((c) => existsSync(c))) {
     arquivos.forEach(usado)
-    return publicada(imagem)
+    return publicada(await medirDeNovo(imagem))
   }
   const nova = await prepararCenaDeAnime(imagem.origem, imagem.instante, Boolean(imagem.recorte))
   return { ...nova, imagem: { ...nova.imagem, rosto: imagem.rosto, tamanhoDoRosto: imagem.tamanhoDoRosto } }

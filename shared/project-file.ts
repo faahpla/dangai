@@ -3,6 +3,7 @@ import { edicaoDeAudioSchema } from './edicao-de-audio'
 import { lugarDoRostoSchema, rostoDoProjetoSchema } from './rosto'
 import { resumoNoProjetoSchema } from './resumo-de-manga'
 import { graoSchema } from './grao'
+import { quadroDaListaSchema } from './quadro'
 import {
   captionBlockSchema,
   ESTILO_DA_FONTE_PADRAO,
@@ -331,6 +332,8 @@ export const projectFileSchema = z.object({
   cenasTrancadas: z.boolean().default(false),
   /** (2.21) Os marcadores da linha do tempo. Default para projeto antigo abrir igual. */
   marcadores: z.array(marcadorSchema).default([]),
+  /** (2.31) Os itens do quadro da lista. Ausente = o video nao tem lista. */
+  quadro: quadroDaListaSchema.nullable().optional().catch(null),
   /** Cama de musica. Com default para projeto salvo antes dela existir abrir igual. */
   music: referenceSchema.nullable().default(null),
   musicGainDb: z.number().default(MUSIC_GAIN_DB_DEFAULT),

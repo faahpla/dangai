@@ -5,6 +5,8 @@ import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
 import { aplicarPreparo } from '@/store/preparo'
 import { startAutosave } from '@/store/autosave'
+import { startSomPreso } from '@/store/texto-na-palavra'
+import { alternarMusica } from '@/store/musica'
 import { desfazer, refazer, startUndo } from '@/store/undo'
 import { aplicarEstiloGuardado, startEstiloLegenda } from '@/store/estilo-legenda'
 import { carregarBins } from '@/store/bins'
@@ -184,6 +186,8 @@ export function App() {
   // Antes de qualquer coisa mexer no estado, como o autosave: os dois observam
   // o documento e precisam ver a primeira edicao da sessao.
   useEffect(() => startUndo(), [])
+  // Depois do Ctrl+Z: o som que segue o texto entra no mesmo passo.
+  useEffect(() => startSomPreso(), [])
   /*
    * O estilo de legenda guardado vale como ponto de partida, e dai em diante o
    * que ele deixar vira o padrao do proximo video. Aplicar ANTES de o
@@ -418,7 +422,7 @@ export function App() {
        */
       const mexeNoProjeto: readonly string[] = [
         'tocar', 'quadroAnterior', 'quadroSeguinte', 'corteAnterior', 'corteSeguinte', 'inicio', 'fim',
-        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'motion', 'marcador',
+        'cortar', 'excluir', 'desfazer', 'refazer', 'abrir', 'selecao', 'texto', 'pararMusica', 'motion', 'marcador',
         'marcadorAnterior', 'marcadorSeguinte', 'telaEu', 'telaDividida', 'telaAnime',
       ]
       if (rendering && mexeNoProjeto.includes(acao)) return
@@ -485,6 +489,9 @@ export function App() {
         }
         case 'texto':
           if (store.audio) store.addTexto()
+          break
+        case 'pararMusica':
+          alternarMusica()
           break
         case 'motion':
           abrirGaleria()

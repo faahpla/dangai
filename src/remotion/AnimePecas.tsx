@@ -1,3 +1,4 @@
+import { ladosCortados, porNaTela, type Posto } from '@shared/lugar-do-personagem'
 import { Fragment, useMemo } from 'react'
 import { AbsoluteFill, Img } from 'remotion'
 import { canaisDe, limita, misturar, pose, quebradas, type ImagemDoAnime, type ModeloDeAnime } from '@shared/anime'
@@ -177,54 +178,13 @@ export function Letreiro({
   )
 }
 
-/** O lugar do personagem no quadro. */
-export interface Posto {
-  x: number
-  y: number
-  w: number
-  h: number
-  espelho: boolean
-  /** O alto da cabeca veio cortado e apareceria reto na tela: ele some aos poucos ali. */
-  some: boolean
-}
-
-/**
- * Poe o recorte numa area. Quem foi cortado pela borda do quadro original tem
- * de encostar na borda da tela: senao ele flutua sem perna. `rostoAte` e a
- * altura (fracao da tela) de que o rosto nao passa: abaixo dela mora o letreiro.
- */
-export function porNaTela(c: Cena, img: ImagemDoAnime, area: { x: number; y: number; w: number; h: number }, zoom = 1, espelho = false, rostoAte = 1): Posto {
-  const asp = (img.caixa.w * img.largura) / (img.caixa.h * img.altura)
-  const { c: alto, b, e, d } = img.toca
-  const [esq, dir] = espelho ? [d, e] : [e, d]
-  const folga = 30 * c.k
-  // Cortado no alto (a testa encosta na borda): comeca fora da tela, se a area chega la em cima.
-  const y0 = alto && area.y < c.H * 0.14 ? -folga : area.y
-  const ate = area.y + area.h + (b ? folga : 0)
-  // A altura manda. Inteiro, ele cabe na largura; cortado pela borda, pode passar dela: o rosto fica no meio.
-  const inteiro = !alto && !esq && !dir
-  const w = limita((ate - y0) * zoom * asp, esq && dir ? area.w * 1.06 : area.w * 0.72, area.w * (inteiro ? 1.3 : 2.5))
-  const h = w / asp
-  const rx = limita((img.rosto.x - img.caixa.x) / img.caixa.w, 0, 1)
-  const fx = espelho ? 1 - rx : rx
-  const mira = limita(0.6 + (w / area.w - 1) * 0.8, 0.6, 1)
-  let x = area.x + area.w / 2 - w * (mira * fx + (1 - mira) * 0.5)
-  if (esq) x = Math.min(x, area.x - folga)
-  if (dir) x = Math.max(x, area.x + area.w - w + folga)
-  if (esq && dir) x = limita(x, area.x + area.w - w + folga, area.x - folga)
-  const solto = b ? ate - h : alto ? y0 : area.y + (area.h - h) / 2
-  const rostoY = solto + ((img.rosto.y - img.caixa.y) / img.caixa.h) * h
-  const y = solto - limita(rostoY - c.H * rostoAte, 0, c.H * 0.2)
-  return { x, y, w, h, espelho, some: alto && y > 0 }
-}
+export { porNaTela, type Posto }
 
 /** Onde o rosto dele cai na tela. */
 export function rostoNaTela(img: ImagemDoAnime, p: Posto): P {
   const fx = (img.rosto.x - img.caixa.x) / img.caixa.w
   return [p.x + (p.espelho ? 1 - fx : fx) * p.w, p.y + ((img.rosto.y - img.caixa.y) / img.caixa.h) * p.h]
 }
-
-const dissolve = (ate: number): string => `linear-gradient(transparent 2%, #000 ${ate}%)`
 
 export type Filtro = 'cel' | 'tinta' | 'duo' | 'silhueta' | 'pb' | 'banho'
 
@@ -240,7 +200,6 @@ export function Personagem({
   vida = 1,
   calmo = false,
   fino = false,
-  some = 11,
 }: {
   c: Cena
   img: ImagemDoAnime
@@ -257,8 +216,6 @@ export function Personagem({
   calmo?: boolean
   /** O contorno encostado nele, fino. */
   fino?: boolean
-  /** Ate onde (%) a testa cortada se dissolve. */
-  some?: number
 }) {
   const i = c.d - desde
   const s = pose(i, calmo ? [1.03, 1.012, 1.004, 1] : [1.22, 1.04, 0.985, 1])
@@ -266,6 +223,10 @@ export function Personagem({
   const vem = pose(i, calmo ? [1, 0.5, 0.2, 0.06, 0] : [1, 0.18, -0.05, 0]) ?? 0
   const devagar = 1 + Math.max(0, i - 3) * 0.0022 * vida
   const vira = p.espelho ? 'scaleX(-1)' : ''
+  // Vindo de fora, o lado cortado viria junto e apareceria: por esse eixo ele nao anda.
+  const cortes = ladosCortados(img, p.espelho)
+  const vemX = cortes.e || cortes.d ? 0 : de[0]
+  const vemY = cortes.c ? 0 : de[1]
   const mancha = (cor: string, dx = 0, dy = 0): React.ReactNode => (
     <div
       style={{
@@ -278,8 +239,7 @@ export function Personagem({
     <div
       style={{
         position: 'absolute', left: p.x, top: p.y, width: p.w, height: p.h, transformOrigin: '50% 62%',
-        ...(p.some ? { maskImage: dissolve(some), WebkitMaskImage: dissolve(some) } : {}),
-        transform: `translate(${(de[0] * vem).toFixed(1)}px, ${(de[1] * vem).toFixed(1)}px) scale(${(s * devagar).toFixed(4)})`,
+        transform: `translate(${(vemX * vem).toFixed(1)}px, ${(vemY * vem).toFixed(1)}px) scale(${(s * devagar).toFixed(4)})`,
       }}
     >
       {/* A imagem de verdade garante que a mascara ja carregou antes de o quadro sair. */}

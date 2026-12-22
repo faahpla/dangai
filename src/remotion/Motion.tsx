@@ -6,6 +6,10 @@ import { ehDeAnime, PAGINA_DO_MODELO, type ModeloDeAnime } from '@shared/anime'
 import { CenaDeAnime } from './Anime'
 import { cleanTemLugar, ehClean, type ModeloClean } from '@shared/clean'
 import { PecaClean } from './Clean'
+import { Quadro } from './Quadro'
+import type { QuadroNaTela } from '@shared/quadro'
+import { Pagina } from './Pagina'
+import type { Pagina as PaginaDoClipe } from '@shared/pagina'
 import {
   circuloAMao,
   corDeCima,
@@ -865,7 +869,7 @@ function Capitulo({ c }: { c: Contexto }) {
   )
 }
 
-const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime | ModeloClean>, (p: { c: Contexto }) => React.ReactNode> = {
+const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime | ModeloClean | 'quadro' | 'pagina'>, (p: { c: Contexto }) => React.ReactNode> = {
   ficha: Ficha,
   titulo: Titulo,
   numero: Numero,
@@ -885,7 +889,7 @@ const quadroDoDesenho = (frame: number, passos: number): number => (passos > 1 ?
  * clipe (em % a partir do centro): so escurece em volta do texto, e as linhas
  * de acao apontam para ele -- o rosto dele, na outra metade, fica claro.
  */
-export function FundoDoMotion({ motion: m, duracao, x = 0, y }: { motion: MotionDoClipe; duracao: number; x?: number; y: number }) {
+export function FundoDoMotion({ motion: m, quadro = null, pagina = null, duracao, x = 0, y }: { motion: MotionDoClipe; quadro?: QuadroNaTela | null; pagina?: PaginaDoClipe | null; duracao: number; x?: number; y: number }) {
   const frame = useCurrentFrame()
   const { width: W, height: H } = useVideoConfig()
   const total = duracao / VIDEO_FPS
@@ -895,6 +899,8 @@ export function FundoDoMotion({ motion: m, duracao, x = 0, y }: { motion: Motion
   const pontos = useMemo(() => (m.fundo === 'reticula' ? reticulaDeManga(W, H, cx, cy) : ''), [m.fundo, W, H, cx, cy])
   // A cena de anime ja e a tela inteira.
   if (ehDeAnime(m.modelo)) return null
+  if (m.modelo === 'quadro') return quadro ? <Quadro quadro={quadro} duracao={duracao} /> : null
+  if (m.modelo === 'pagina') return pagina ? <Pagina pagina={pagina} duracao={duracao} /> : null
   if (ehClean(m.modelo)) return <PecaClean motion={{ ...m, modelo: m.modelo }} duracao={duracao} x={x} y={y} />
   if (m.modelo === 'capitulo') {
     /*
@@ -981,6 +987,7 @@ export function MotionNoVideo(p: PropsDoMotion) {
       </AbsoluteFill>
     )
   }
+  if (m.modelo === 'quadro' || m.modelo === 'pagina') return null
   if (!ehDeAnime(m.modelo)) return <MotionDeTexto {...p} />
   if (p.fonte) carregarFonte(p.fonte.family, p.fonte.url)
   return (

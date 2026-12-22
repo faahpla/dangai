@@ -35,6 +35,10 @@ export const MODELOS_DE_MOTION = [
   ...MODELOS_DE_ANIME,
   // (2.26) O dia a dia: a cena abre espaco para o texto, e continua tocando (shared/clean.ts).
   ...MODELOS_CLEAN,
+  // (2.31) O quadro da lista: os itens moram no projeto (shared/quadro.ts), e nao aparece na galeria.
+  'quadro',
+  // (2.31) A pagina de explicacao: tudo dela mora no clipe (shared/pagina.ts), e tambem nao aparece na galeria.
+  'pagina',
 ] as const
 export type ModeloDeMotion = (typeof MODELOS_DE_MOTION)[number]
 
@@ -314,6 +318,22 @@ export const INFO_DO_MODELO: Record<ModeloDeMotion, InfoDoModelo> = {
     campos: { titulo: 'O que é', apoio: 'Detalhe (opcional)', extra: null },
     exemplo: { titulo: 'Repare aqui', apoio: '', escurecer: 0 },
     dur: 2.4,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  quadro: {
+    nome: 'Quadro da lista',
+    dica: 'Todos os itens apagados; o da vez acende e vira a cena',
+    campos: { titulo: 'Título', apoio: null, extra: null },
+    exemplo: { titulo: 'Quadro da lista', apoio: '', escurecer: 0, sair: false },
+    dur: 2.4,
+    y: { vertical: 0, horizontal: 0 },
+  },
+  pagina: {
+    nome: 'Página de explicação',
+    dica: 'Uma arte que se monta junto com a fala',
+    campos: { titulo: 'Título', apoio: null, extra: null },
+    exemplo: { titulo: 'Página de explicação', apoio: '', escurecer: 0, sair: false },
+    dur: 5,
     y: { vertical: 0, horizontal: 0 },
   },
 }

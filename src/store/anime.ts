@@ -112,6 +112,27 @@ async function pedir(q: Quadro | null, recortar: boolean): Promise<ImagemDoAnime
   return r.value.imagem
 }
 
+// (2.31) As fotos do quadro da lista usam os mesmos arquivos (src/store/quadro.ts).
+/** A cena deste ponto do video (ou de um arquivo e um instante), congelada. `so` = nao procurar a mais perto. */
+export async function fotoDaCenaEm(t: number | { origem: string; instante: number }, so = false): Promise<ImagemDoAnime | null> {
+  return pedir(typeof t !== 'number' ? { ...t, bloco: -1 } : so ? quadroEm(t) : quadroPerto(t), false)
+}
+export const imagemComUrl = (img: ImagemDoAnime | null): ImagemDoAnime | null => comUrl(img, useUrlsDoAnime.getState().urls)
+/** O personagem sem o fundo. null = sem o modelo de recorte, ou nao achou ninguem. */
+export async function recortarImagem(img: ImagemDoAnime): Promise<ImagemDoAnime | null> {
+  if (!useRecorte.getState().pronto && !(await lerRecorte())) return null
+  const r = await window.dangai.prepararCenaDeAnime(img.origem, img.instante, true)
+  if (!r.ok || !r.value.imagem.recorte) return null
+  guardarUrls(r.value.urls)
+  return r.value.imagem
+}
+export async function abrirImagem(img: ImagemDoAnime): Promise<ImagemDoAnime> {
+  const r = await window.dangai.abrirCenaDeAnime(img)
+  if (!r.ok) return img
+  guardarUrls(r.value.urls)
+  return r.value.imagem
+}
+
 /** As duas cenas que um motion criado em `t` usa. */
 export async function cenasDe(t: number, recortar: boolean): Promise<{ a: ImagemDoAnime | null; b: ImagemDoAnime | null }> {
   // As duas escolhidas ja: o projeto pode mudar enquanto a primeira fica pronta.

@@ -10,8 +10,8 @@ import { useProject, type ProjectState } from './project'
  * A secao e lembrada por TIPO de coisa escolhida: quem esta enquadrando um
  * bloco atras do outro continua no Quadro, e o texto novo abre no texto.
  */
-export type Secao = 'quadro' | 'movimento' | 'efeitos'
-export type TipoDaSelecao = 'bloco' | 'clipe' | 'texto' | 'motion' | 'clean' | 'ajuste'
+export type Secao = 'quadro' | 'estilo' | 'movimento' | 'efeitos'
+export type TipoDaSelecao = 'bloco' | 'clipe' | 'texto' | 'motion' | 'clean' | 'quadro' | 'pagina' | 'ajuste'
 
 export const SECOES: Readonly<Record<TipoDaSelecao, readonly { id: Secao; nome: string; dica: string }[]>> = {
   bloco: [
@@ -25,7 +25,8 @@ export const SECOES: Readonly<Record<TipoDaSelecao, readonly { id: Secao; nome: 
     { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar (círculo, marca-texto...) e censurar' },
   ],
   texto: [
-    { id: 'quadro', nome: 'Texto', dica: 'O que está escrito, a letra e o estilo' },
+    { id: 'quadro', nome: 'Texto', dica: 'O que está escrito, a letra, o jeito e o som' },
+    { id: 'estilo', nome: 'Aparência', dica: 'Contorno, sombra, brilho, fundo e como ele aparece' },
     { id: 'movimento', nome: 'Posição', dica: 'Posição, movimento e transição' },
     { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar e censurar' },
   ],
@@ -35,6 +36,8 @@ export const SECOES: Readonly<Record<TipoDaSelecao, readonly { id: Secao; nome: 
     { id: 'efeitos', nome: 'Efeitos', dica: 'Apontar e censurar' },
   ],
   clean: [{ id: 'quadro', nome: 'Motion', dica: 'O modelo, o que está escrito e a aparência' }],
+  quadro: [{ id: 'quadro', nome: 'Lista', dica: 'O item que acende, a foto dele e o som' }],
+  pagina: [{ id: 'quadro', nome: 'Página', dica: 'O que está escrito, quando cada um entra, as fotos e o som' }],
   ajuste: [
     { id: 'quadro', nome: 'Cor', dica: 'Luz, cor, curvas e presets' },
     { id: 'movimento', nome: 'Acabamento', dica: 'Acabamento de cinema e transform' },
@@ -47,6 +50,8 @@ export function tipoDaSelecao(s: ProjectState): TipoDaSelecao | null {
   if (s.clipeSelecionado?.tipo === 'video') {
     const o = s.sobreposicoes.find((x) => x.id === s.clipeSelecionado?.id)
     if (o) {
+      if (o.motion?.modelo === 'quadro') return 'quadro'
+      if (o.pagina) return 'pagina'
       if (o.tipo === 'motion') return o.motion && ehClean(o.motion.modelo) ? 'clean' : 'motion'
       return o.tipo === 'texto' || o.tipo === 'ajuste' ? o.tipo : 'clipe'
     }
@@ -69,7 +74,7 @@ export const usePainel = create<{
   mostrarFila: (fila: boolean) => void
 }>((set) => ({
   aba: null,
-  secoes: { bloco: 'quadro', clipe: 'quadro', texto: 'quadro', motion: 'quadro', clean: 'quadro', ajuste: 'quadro' },
+  secoes: { bloco: 'quadro', clipe: 'quadro', texto: 'quadro', motion: 'quadro', clean: 'quadro', quadro: 'quadro', pagina: 'quadro', ajuste: 'quadro' },
   /*
    * A FILA DE CENAS (as miniaturas em ordem, de arrastar para reordenar): ela
    * repetia a faixa Cenas da linha do tempo e, no Long Form, mostrava 10 de

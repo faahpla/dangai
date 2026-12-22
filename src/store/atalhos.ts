@@ -34,6 +34,7 @@ export const ACOES = [
   { id: 'telaDividida', nome: 'Tela: dividida, daqui em diante', grupo: 'Você no vídeo', padrao: ['2'] },
   { id: 'telaAnime', nome: 'Tela: só o anime, daqui em diante', grupo: 'Você no vídeo', padrao: ['3'] },
   { id: 'texto', nome: 'Texto novo na agulha', grupo: 'Edição', padrao: ['T'] },
+  { id: 'pararMusica', nome: 'Parar a música na agulha (de novo volta)', grupo: 'Edição', padrao: ['P'] },
   { id: 'motion', nome: 'Motion e climas (a galeria)', grupo: 'Edição', padrao: ['Shift+T'] },
   { id: 'marcador', nome: 'Marcador na agulha (de novo tira)', grupo: 'Edição', padrao: ['M'] },
   { id: 'ferramentaSelecao', nome: 'Ferramenta de seleção (laco nas faixas)', grupo: 'Edição', padrao: ['V'] },

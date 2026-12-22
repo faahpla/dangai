@@ -394,6 +394,14 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
       }
       return [texto(conferenciaEmTexto(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume })))]
     }
+    case 'mescla': {
+      const passos = Array.isArray(args['passos']) ? (args['passos'] as Record<string, unknown>[]) : []
+      const muda = passos.some((p) => p['ver'] !== true)
+      const antes = muda ? await projetoAberto() : null
+      const r = await pedirAJanela<{ feitos: { ok: boolean }[] }>('mescla', { passos }, 600_000)
+      if (antes && r.feitos.some((f) => f.ok)) lembrar(antes.caminho, antes.arquivo)
+      return [json(r)]
+    }
     case 'dividir_cena': {
       const pedido = args as unknown as PedidoDeDivisao
       if (typeof pedido.cena !== 'number' || (typeof pedido.em !== 'number' && typeof pedido.em !== 'string')) {

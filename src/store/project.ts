@@ -378,6 +378,8 @@ export interface ProjectState {
   velocidadeDosClipes: (ids: readonly string[], velocidade: number) => void
   /** (2.21) Os marcadores da linha do tempo (tecla M). */
   marcadores: import('@shared/project-file').Marcador[]
+  /** (2.31) Os itens do quadro da lista (src/store/quadro.ts). */
+  quadro: import('@shared/quadro').QuadroDaLista | null
   /**
    * A FAIXA DE CENAS TRANCADA, como o cadeado do editor: arrastar cortes,
    * cortar no C, excluir e inserir bloco pela linha do tempo ficam parados.
@@ -664,6 +666,13 @@ export interface ProjectState {
    * Um passo de Ctrl+Z. Ver store/projeto/pausa.ts.
    */
   inserirPausaParaMeme: (meme: string, trecho?: { inicioSec: number; duracaoSec: number }) => Promise<void>
+  /** (2.31) No fim do bloco a narracao espera e a cena toca com o som dela. `falas` = o que vira texto (vazio = nada). */
+  deixarACenaFalar: (o: {
+    indice: number
+    pedacos: readonly import('@shared/cena-fala').PedacoDaCena[]
+    falas: readonly import('@shared/cena-fala').FalaDaCena[]
+    musica: 'para' | 'baixa'
+  }) => Promise<void>
   toggleSfx: () => void
   /** Texto e duracao dos cards de abertura e fechamento. */
   setCard: (qual: 'hook' | 'end', patch: { text?: string; seconds?: number }) => void
@@ -764,7 +773,8 @@ export interface ProjectState {
    * (2.21) O TEXTO LIVRE: um clipe de texto na agulha, numa faixa de video por
    * cima das outras. Nasce com a fonte da legenda e ja escolhido.
    */
-  addTexto: (patch?: Partial<import('@shared/contract').TextoDoClipe>) => void
+  /** Devolve o id do clipe. `onde` (2.31): o tempo certo, quando o texto vem da fala. */
+  addTexto: (patch?: Partial<import('@shared/contract').TextoDoClipe>, onde?: { at?: number; dur?: number; semLegenda?: boolean }) => string
   /** (2.21) Poe um marcador na agulha; se ja houver um ali, tira. */
   alternarMarcador: () => void
   ajustarMarcador: (id: string, patch: Partial<Omit<import('@shared/project-file').Marcador, 'id'>>) => void
@@ -1172,6 +1182,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   faixasMudas: { video: [], audio: [] },
   faixasTrancadas: { video: [], audio: [] },
   marcadores: [],
+  quadro: null,
   cenasTrancadas: false,
   clipeSelecionado: null,
   outrosClipes: [],
@@ -1796,6 +1807,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       faixasMudas: { video: [], audio: [] },
       faixasTrancadas: { video: [], audio: [] },
       marcadores: [],
+      quadro: null,
       cenasTrancadas: false,
       clipeSelecionado: null,
       outrosClipes: [],

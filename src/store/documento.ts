@@ -45,6 +45,7 @@ export const CAMPOS = [
   'faixasMudas',
   'faixasTrancadas',
   'marcadores',
+  'quadro',
   'cenasTrancadas',
   'sfxEnabled',
   'music',

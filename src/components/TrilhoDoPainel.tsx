@@ -1,4 +1,4 @@
-import { ArrowLeftRight, AudioLines, Captions, Clapperboard, Film, Palette, SlidersHorizontal, Sparkles, SquarePen, Type, WandSparkles, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, AudioLines, Captions, Clapperboard, GalleryHorizontalEnd, Film, Lightbulb, Palette, SlidersHorizontal, Sparkles, SquarePen, Type, WandSparkles, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/store/project'
 import { SECOES, tipoDaSelecao, usePainel, verAba, verSecao, verSelecao, type TipoDaSelecao } from '@/store/painel'
 
@@ -26,6 +26,8 @@ const DA_SELECAO: Readonly<Record<TipoDaSelecao, { nome: string; icone: LucideIc
   texto: { nome: 'Texto', icone: Type },
   motion: { nome: 'Motion', icone: WandSparkles },
   clean: { nome: 'Motion', icone: WandSparkles },
+  quadro: { nome: 'Lista', icone: GalleryHorizontalEnd },
+  pagina: { nome: 'Página', icone: Lightbulb },
   ajuste: { nome: 'Ajuste', icone: SlidersHorizontal },
 }
 

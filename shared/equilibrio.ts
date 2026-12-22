@@ -33,6 +33,8 @@ export function pesoDe(c: Pick<ClipeNaTela, 'tipo' | 'motion'>): Peso | null {
   return ehDeAnime(m) || m === 'capitulo' ? 'forte' : 'medio'
 }
 
+const ehExplicacao = (c: ClipeNaTela): boolean => c.motion?.modelo === 'quadro' || c.motion?.modelo === 'pagina'
+
 export interface Regras {
   /** Um momento forte a cada tantos segundos de video. */
   cada: number
@@ -87,6 +89,8 @@ export function equilibrioDo(
   grandes.forEach((c, i) => {
     const antes = grandes[i - 1]
     if (!antes) return
+    // (2.31) O quadro da lista e a pagina de explicacao andam juntos: quanto tempo seguido, quem cobra e o medidor.
+    if (ehExplicacao(antes) && ehExplicacao(c)) return
     const folga = c.at - (antes.at + antes.dur)
     if (folga < -0.05) avisar(c, `Duas letras grandes ao mesmo tempo: esta e “${nomeDo(antes)}”.`)
     else if (folga < r.entreLetras) avisar(c, folga < 0.1 ? `Entra colado em “${nomeDo(antes)}”, sem respiro.` : `Só ${seg(folga)} depois de “${nomeDo(antes)}”. O olho ainda está lendo a outra.`)

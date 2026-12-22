@@ -1,4 +1,6 @@
 import { reabrirImagens } from '../anime'
+import { reabrirQuadro } from '../quadro'
+import { reabrirPaginas } from '../pagina'
 import { classifyFile } from '@shared/channels'
 import {
   duracaoDoTrecho,
@@ -338,6 +340,8 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
   refreshSobreposicoes: async () => {
     const atuais = get().sobreposicoes
     if (atuais.length === 0) return
+    void reabrirQuadro()
+    void reabrirPaginas()
     const soDeSom: typeof atuais = []
     const repostos = await Promise.all(
       atuais.map(async (o) => {
@@ -455,7 +459,9 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
     if (tipo === 'audio') {
       const t = get().trilhas.find((x) => x.id === id)
       if (!t) return null
-      set((state) => ({ trilhas: [...state.trilhas, { ...t, id: novoId }], projectDirty: true }))
+      // A copia de um som preso num texto e um som solto: quem segue o texto continua um so.
+      const { presoA: _solto, ...copia } = t
+      set((state) => ({ trilhas: [...state.trilhas, { ...copia, id: novoId }], projectDirty: true }))
     } else {
       const o = get().sobreposicoes.find((x) => x.id === id)
       if (!o) return null
@@ -607,11 +613,11 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
   removerMarcador: (id) =>
     set((state) => ({ marcadores: state.marcadores.filter((m) => m.id !== id), projectDirty: true })),
 
-  addTexto: (patch) => {
+  addTexto: (patch, onde) => {
     const { playhead, audio, sobreposicoes, captionFont } = get()
     const fimDoVideo = audio?.durationSec ?? playhead + 3
-    const at = Math.max(0, Math.min(playhead, Math.max(0, fimDoVideo - 0.5)))
-    const dur = Math.max(0.5, Math.min(3, fimDoVideo - at))
+    const at = Math.max(0, Math.min(onde?.at ?? playhead, Math.max(0, fimDoVideo - 0.5)))
+    const dur = Math.max(0.5, Math.min(onde?.dur ?? 3, fimDoVideo - at))
     /*
      * POR CIMA DE TUDO o que ja toca ali: a faixa logo acima da mais alta que
      * cruza o trecho. Uma camada de ajuste por cima tingiria o texto.
@@ -643,6 +649,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       espelhar: false,
       fadeInSec: 0,
       fadeOutSec: 0,
+      ...(onde?.semLegenda ? { semLegenda: true } : {}),
       url: '',
     }
     set((state) => ({
@@ -653,6 +660,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
       binsOpen: false,
       projectDirty: true,
     }))
+    return nova.id
   },
 
   cortarClipeNaAgulha: () => {

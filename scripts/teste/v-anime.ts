@@ -119,12 +119,16 @@ function ok(nome: string, certo: boolean, extra: unknown = ''): void {
   const caixa = (x0: number, y0: number, w: number, h: number): void => {
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) a[y * W + x] = 255
   }
-  caixa(60, 30, 50, 70)
+  // Cabeca, ombros e corpo: gente faz curva, e o que e reto conta como cortado (v-recorte-sem-corte).
+  caixa(78, 30, 14, 4)
+  caixa(70, 34, 30, 26)
+  caixa(60, 60, 50, 10)
+  caixa(64, 70, 42, 30)
   caixa(5, 5, 4, 4)
-  a[30 * W + 59] = 30
+  a[30 * W + 77] = 30
   const limpa = limparMancha(a, W, H)
   ok('o cisco solto sai, o personagem fica', limpa[6 * W + 6] === 0 && limpa[60 * W + 80] === 255)
-  ok('a beirada macia dele fica', limpa[30 * W + 59] === 30)
+  ok('a beirada macia dele fica', limpa[30 * W + 77] === 30)
   const m = medirMancha(limpa, W, H)
   ok('a caixa e a borda que o corta', m?.x === 60 && m.y === 30 && m.w === 50 && m.h === 70 && m.toca.b && !m.toca.c && !m.toca.e && !m.toca.d, m)
   ok('ninguem na cena: sem recorte', medirMancha(new Uint8Array(W * H), W, H) === null && medirMancha(new Uint8Array(W * H).fill(255), W, H) === null)

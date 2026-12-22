@@ -21,7 +21,7 @@ import { Captions } from './Captions'
 import { legendaNaTela } from '@shared/motion'
 import { Cards } from './Card'
 import { Transicionada, type Ponta } from './Transition'
-import { TextoNoVideo } from './Texto'
+import { FundoDoTexto, TextoNoVideo } from './Texto'
 import { FundoDoMotion, MotionNoVideo } from './Motion'
 import { AtrasDoClean } from './Clean'
 import { alturaNaCena, cenaDoClean, ehClean } from '@shared/clean'
@@ -482,7 +482,13 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
       {/* (2.24) O que fica atras do motion: do tamanho do quadro, parado. */}
       {o.tipo === 'motion' && o.motion && (
         <AbsoluteFill style={{ opacity: o.opacidade * fade }}>
-          <FundoDoMotion motion={ehClean(o.motion.modelo) ? { ...o.motion, tamanho: o.motion.tamanho * v.escala } : o.motion} duracao={o.durationInFrames} x={v.x} y={v.y} />
+          <FundoDoMotion motion={ehClean(o.motion.modelo) ? { ...o.motion, tamanho: o.motion.tamanho * v.escala } : o.motion} quadro={o.quadro} pagina={o.pagina} duracao={o.durationInFrames} x={v.x} y={v.y} />
+        </AbsoluteFill>
+      )}
+      {/* (2.31) A cena apagada atras do texto. */}
+      {o.tipo === 'texto' && o.texto && o.texto.tela > 0 && (
+        <AbsoluteFill style={{ opacity: o.opacidade * fade }}>
+          <FundoDoTexto texto={o.texto} />
         </AbsoluteFill>
       )}
       <Rastro vx={((depois.x - antes.x) / 100) * W * o.rastro} vy={((depois.y - antes.y) / 100) * H * o.rastro}>
@@ -502,7 +508,7 @@ function Sobreposicao({ o }: { o: RenderProps['sobreposicoes'][number] }) {
                 {o.tipo === 'motion' && o.motion ? (
                   <MotionNoVideo id={o.id} motion={o.motion} fala={o.fala} duracao={o.durationInFrames} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
                 ) : o.tipo === 'texto' && o.texto ? (
-                  <TextoNoVideo id={o.id} texto={o.texto} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
+                  <TextoNoVideo id={o.id} texto={o.texto} fala={o.fala?.titulo} duracao={o.durationInFrames} fonte={o.fonteDoTexto} negritoSintetico={o.negritoSintetico} italicoSintetico={o.italicoSintetico} />
                 ) : o.tipo === 'video' ? (
                   <ClipeDeVideo
                     src={o.url}

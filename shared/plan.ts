@@ -1,4 +1,6 @@
+import type { QuadroNaTela } from './quadro'
 import { falaDoMotion } from './motion'
+import { falaDoTexto, seguePalavra } from './texto'
 import type { PalavraDita } from './estilo-do-motion'
 import { boundariesFrom, pickCuts } from './rhythm'
 import { fonteDaCamera } from './camera'
@@ -454,6 +456,8 @@ export function toRenderProps(
     fonteDoTexto?: { family: string; url: string } | null
     negritoSintetico?: boolean
     italicoSintetico?: boolean
+    /** (2.31) O quadro da lista como ele esta neste clipe. */
+    quadroNaTela?: QuadroNaTela | null
   })[] = [],
   /**
    * FOCO AO VIVO: as imagens (por id) que tocam o ORIGINAL e recortam na
@@ -509,7 +513,14 @@ export function toRenderProps(
         negritoSintetico: o.tipo === 'texto' || o.tipo === 'motion' ? (o.negritoSintetico ?? false) : false,
         italicoSintetico: o.tipo === 'texto' || o.tipo === 'motion' ? (o.italicoSintetico ?? false) : false,
         motion: o.tipo === 'motion' ? (o.motion ?? null) : null,
-        fala: o.tipo === 'motion' && o.motion ? falaDoMotion(o.motion, o.at, toca, palavras) : null,
+        quadro: o.quadroNaTela ?? null,
+        pagina: o.pagina ?? null,
+        fala:
+          o.tipo === 'motion' && o.motion
+            ? falaDoMotion(o.motion, o.at, toca, palavras)
+            : o.tipo === 'texto' && o.texto && seguePalavra(o.texto.animacao)
+              ? { titulo: falaDoTexto(o.texto, o.at, toca, palavras), itens: null }
+              : null,
         cartao: o.tipo === 'video' || o.tipo === 'image' ? (o.cartao ?? null) : null,
         rastro: o.rastro ?? 0,
         ...(o.tipo === 'ajuste' && o.acabamento ? { acabamento: o.acabamento } : {}),

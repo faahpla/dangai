@@ -5,6 +5,8 @@ import { fotografar, type Documento } from '@/store/documento'
 import { desfazer, fecharPassoAgora, refazer } from '@/store/undo'
 import { semSujar } from '@/store/quiet'
 import { aplicarEstiloSemVirarPadrao } from '@/store/estilo-legenda'
+import { fazerMescla } from '@/store/mescla'
+import type { PassoDaMescla, ResultadoDaMescla } from '@shared/mescla'
 import { ouvir, type EventosDoNucleo } from './ganchos'
 import { useModulos } from './lista'
 import type { ModuloPublico } from '@shared/modulos'
@@ -117,6 +119,13 @@ export interface Nucleo {
    */
   travarTranscript(travado: boolean): void
 
+  /**
+   * (2.31) As funcoes do Long Form pedidas em lista (texto na palavra, quadro,
+   * pagina, parar a musica, deixar a cena falar), pelas mesmas acoes dos botoes:
+   * cada passo e um Ctrl+Z. Lista vazia = so mede o equilibrio do video.
+   */
+  mescla(passos: readonly PassoDaMescla[]): Promise<ResultadoDaMescla>
+
   /** O Ctrl+Z e o Ctrl+Y do projeto. Devolvem se havia o que fazer. */
   desfazer(): boolean
   refazer(): boolean
@@ -182,6 +191,8 @@ export function criarNucleo(id: string): Nucleo {
     },
     aplicarEstiloDeLegenda: (estilo) => aplicarEstiloSemVirarPadrao(estilo, true),
     travarTranscript: (travado) => store().travarTranscript(travado),
+
+    mescla: (passos) => fazerMescla(passos),
 
     desfazer: () => desfazer(),
     refazer: () => refazer(),

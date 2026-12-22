@@ -72,11 +72,14 @@ export const IPC = {
   montagemDaInteira: 'images:montagem-da-inteira',
   readScript: 'script:read',
   listSfx: 'sfx:list',
+  somPronto: 'sfx:som-pronto',
   listFontes: 'fontes:list',
   /** (26/11) As familias de fonte instaladas no Windows, para a legenda. */
   fontesDoPc: 'fontes:pc',
   /** (02/12) A narracao com um silencio no meio: a pausa para o meme. */
   narracaoComPausa: 'audio:narracao-com-pausa',
+  continuacaoDaCena: 'cena-fala:continuacao',
+  montarCenaQueFala: 'cena-fala:montar',
   upscaleAssets: 'upscale:assets',
   upscaleVideoPronto: 'upscale:video-pronto',
   /** (16/11) Juntar projetos de ~30 s num video de 60 s+ (ver shared/juntar-projetos.ts). */
@@ -1034,6 +1037,8 @@ export interface DangaiBridge {
   }): Promise<IpcResult<ScriptBlocksResult>>
   /** Nomes dos arquivos de som na pasta de SFX em uso. */
   listSfx(): Promise<IpcResult<string[]>>
+  /** (2.31) O arquivo de um som que vem no app (o do texto na palavra). */
+  somPronto(som: import('./texto').SomPronto): Promise<IpcResult<string>>
   /** Abre a pasta de SFX no explorador, para o usuario largar os arquivos dele. */
   openSfxDir(): Promise<IpcResult<null>>
   /**
@@ -1055,6 +1060,10 @@ export interface DangaiBridge {
    * agora nao e tocada (o Ctrl+Z volta para ela).
    */
   narracaoComPausa(caminho: string, em: number, duracao: number): Promise<IpcResult<string>>
+  /** (2.31) A cena do bloco, as seguintes do mesmo episodio e o que eles dizem ali. So le. */
+  continuacaoDaCena(path: string): Promise<IpcResult<import('./cena-fala').ContinuacaoDaCena>>
+  /** (2.31) Junta os pedacos num video COM som, ao lado da narracao. */
+  montarCenaQueFala(narracao: string, pedacos: readonly import('./cena-fala').PedacoDaCena[]): Promise<IpcResult<{ path: string; durationSec: number }>>
   /** Abre a pasta de fontes no explorador. */
   openFontesDir(): Promise<IpcResult<null>>
   /**

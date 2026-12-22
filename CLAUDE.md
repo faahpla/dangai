@@ -90,12 +90,47 @@ Abrir uma série pela aba Mangás filtra a grade pelo tipo (`tipoDaEstante`), se
 `shared/ataque-da-fala.ts` acha onde o som da palavra sobe, e o alinhador e o whisper devolvem os tempos já ali (`transcript.noSom`). O bloco corta nesse ponto e a
 legenda da primeira palavra começa no mesmo quadro (`legendasDoPlano`). Tempo novo de palavra passa por aí; projeto antigo, por `ressincronizarLegendas`. Teste: `v-sincronia`.
 
+## A mescla do Long Form (2.31)
+
+"Simples quando conta, editado quando explica, silêncio quando pesa." Seis funções; as que põem coisa no vídeo saem da agulha e em um passo de Ctrl+Z:
+- **Deixar a cena falar** (menu Pausa): `shared/cena-fala.ts` + `electron/services/cena-fala.ts` montam "<narração> (cena N).mp4" com as cenas seguintes do episódio, o som
+  (do episódio inteiro quando ele está no PC) e a legenda dele. Entra um BLOCO de verdade, nunca um clipe por cima. O anime é gravado bem mais baixo que a voz:
+  o arquivo já sai 2 dB abaixo de `LUFS_DA_NARRACAO`, e a faixa fica em 0 dB. No último bloco a cena fecha o vídeo.
+- **Parar a música** (P): `shared/parar-musica.ts`. São dois pedaços do mesmo arquivo com um buraco, e a música continua contando por baixo: volta casada com os cortes.
+- **Texto na palavra** (menu Texto): `shared/texto.ts` (`JEITOS_DO_TEXTO`), `shared/letra-gigante.ts`. O som fica preso ao texto por `presoA` (`shared/som-preso.ts`). Número leva o que ele conta ("cinco minutos").
+- **Quadro da lista** (menu Explicar): `shared/quadro.ts` (a conta), `src/store/quadro.ts`, `src/remotion/Quadro.tsx`. A lista mora na raiz (`quadro`) e cada clipe só diz quem acende; o que já está aceso
+  sai dos clipes de antes. A foto é a cena que vem depois: o painel cresce até virar ela. Os capítulos do YouTube (aba Vídeo) saem daqui.
+- **Página de explicação** (menu Explicar): `shared/pagina.ts` (a conta), `src/store/pagina.ts`, `src/remotion/Pagina.tsx`. Uma peça, três usos: poderes, ligação e a conta na tela.
+  Cada item entra quando ele o diz; as fotos são as cenas que passam ali. A página nunca entra por cima de outra arte de tela cheia (`cheias`).
+- **Equilíbrio** (aba Vídeo e Conferir): `shared/medidor.ts`. Arte demais, som demais, cena parada, sem respiro. As réguas ficam ACIMA do máximo que ele já publicou (medidas em 123 projetos): mudou uma, meça de novo.
+
+As cinco primeiras também saem em lista, por `nucleo.mescla(passos)` (`shared/mescla.ts`, `src/store/mescla.ts`), que chama as MESMAS ações dos botões; é a ferramenta `mescla` do MCP. Função nova da mescla entra lá também.
+
+Testes: `v-mescla`, `v-cena-fala`, `v-quadro`, `v-pagina`, `v-medidor`. Dangai antigo não abre projeto com os textos novos.
+
+## O personagem cortado nunca aparece cortado (2.31)
+
+"Nunca em hipótese alguma": o quadro do anime corta a testa, o ombro ou o corpo de quase todo mundo, e o recorte posto em outro lugar deixava essa linha reta à mostra.
+Toda peça que usa recorte passa por `shared/lugar-do-personagem.ts`: o lado cortado (`imagem.toca`) sai pela borda da janela em que ele é desenhado, inclusive na entrada
+(por esse eixo ele não anda); se não dá, a peça usa a cena inteira. Desbotar o corte não vale. Quem passa da moldura por cima só passa se couber entre os lados (`cabeDosLados`).
+`medirMancha` também conta como cortado o que é reto longe da borda (a barra preta, deitado numa pedra), e projeto antigo é medido de novo ao abrir.
+`semFantasma` não deixa área meio transparente no recorte (a asa por onde a cor da página passava): cada uma fica inteira ou some. Teste: `v-recorte-sem-corte`, que falha se uma peça nova desenhar recorte por fora disso.
+
 ## Transições e cor do arquivo (2.30)
 
 `glitch` e `papel` usam texturas sorteadas uma vez (`src/remotion/texturas-da-transicao.ts`): nada de `Math.random` no quadro, senão a prévia e o MP4 discordam.
 Conferidas quadro a quadro contra o MP4. Dangai antigo não abre projeto com elas.
+No papel uma metade desce e a outra sobe: a folha cresce enquanto abre (`shared/papel.ts`), senão a borda reta dela aparece em cima e embaixo (2.31).
 **A cor:** o Remotion manda JPEG (BT.601) para o ffmpeg e diz que é 709; todo vídeo saía com o vermelho puxando para o laranja. `electron/services/cor-do-render.ts`
 troca o filtro, e `v-cor-do-render` falha se uma versão nova do Remotion mudar o texto dele.
+
+## O render não trava o PC (2.31)
+
+Zoom ou glitch com a camada de cor chegava a 24 GB num quadro e travava a máquina: eram os quatro reflexos do CSS encaixados que espelham a borda. No MP4 o espelho agora são cópias viradas da cena,
+só as que o quadro alcança (`shared/espelho.ts`, `Espelho` em `Transition.tsx`): até 2,1 GB por Chrome, a mesma imagem. Na prévia continuam os reflexos (leves lá, e o `<video>` não pode ser remontado).
+Nunca `-webkit-box-reflect` no MP4. Quantos Chromes: `quantosChromes` (`shared/trechos.ts`), que também olha a placa.
+Chrome morto não dá erro no Remotion: ele abre outro e fica avisando o mesmo progresso para sempre. `electron/services/vigia-do-render.ts` conta quadro NOVO; 90 s sem nenhum, o trecho cai, fica para o fim, sozinho,
+e o Chrome perdido é fechado. Testar com `DANGAI_RENDER_TESTE` (`silencioMs` curto) matando um Chrome no meio. Teste: `v-render-vigiado`.
 
 ## As cenas de anime (2.25)
 

@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { extname, join } from 'node:path'
+import type { SomPronto } from '../../shared/texto'
 import { getSettings } from './settings'
 
 /**
@@ -61,6 +62,16 @@ export function listSfx(): string[] {
   } catch {
     return []
   }
+}
+
+const PRONTOS: Readonly<Record<SomPronto, string>> = { impacto: 'impact.mp3', passagem: 'whoosh.mp3' }
+
+/** (2.31) O som que entra junto com o texto. E o do app, e nao o da pasta dele: aquele ele pode ter apagado. */
+export function somPronto(som: SomPronto): string {
+  const nome = PRONTOS[som]
+  const caminho = nome && bundledDir ? join(bundledDir, nome) : ''
+  if (!caminho || !existsSync(caminho)) throw new Error('O som do texto não veio com o app.')
+  return caminho
 }
 
 function isSound(name: string): boolean {

@@ -177,6 +177,11 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
       return reconhecer(p.args)
     case 'recap':
       return recap(p.args)
+    case 'mescla': {
+      const r = await n.mescla((Array.isArray(p.args['passos']) ? p.args['passos'] : []) as Parameters<Nucleo['mescla']>[0])
+      await semMudancaPendente(n)
+      return r
+    }
     default:
       throw new Error(`Acao desconhecida: ${String(p.acao)}`)
   }
