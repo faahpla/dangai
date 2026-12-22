@@ -8,6 +8,8 @@ import {
   useVideoConfig,
 } from 'remotion'
 import type { TransicaoResolvida, Transition } from '@shared/contract'
+import { SEM_VIZINHAS, vizinhasDaPose, type Vizinhas } from '@shared/espelho'
+import { folhaDoPapel } from '@shared/papel'
 import { ETAPAS_DA_FENDA, FAIXAS_DO_GLITCH, mapaDoGlitch, POSES_DO_GLITCH, rasgoDoPapel, type Rasgo } from './texturas-da-transicao'
 
 /**
@@ -305,6 +307,10 @@ const TAPS = 6
 /**
  * O filtro do borrao: radial (zoom, pela razao `r` entre as escalas) e/ou
  * direcional (pan, gaussiano em x e y).
+ *
+ * (2.31) EM DOIS FILTROS, um em cada <div> aninhada (`-1` por dentro, `-2` por
+ * fora). Num so, cada amostra da segunda passada pede o resultado da primeira, e
+ * o Chrome refaz a primeira a cada pedido: 2,1 s por quadro contra 1,3 s.
  */
 function FiltroDoBorrao({
   id,
@@ -326,23 +332,16 @@ function FiltroDoBorrao({
   // A folga em volta e onde o espelho entra no borrao.
   const folga = 25
   const d = Math.max(largura, altura)
-  const passos: React.ReactNode[] = []
+  let passos: React.ReactNode[] = []
+  const deDentro = passos
   let ultimo = 'SourceGraphic'
   const radial = Math.abs(Math.log(r)) > 0.004
 
+  const oMapa = (
+    <feImage key="mapa" href={mapa} x={0} y={0} width={largura} height={altura} preserveAspectRatio="none" result="mapa" />
+  )
   if (radial) {
-    passos.push(
-      <feImage
-        key="mapa"
-        href={mapa}
-        x={0}
-        y={0}
-        width={largura}
-        height={altura}
-        preserveAspectRatio="none"
-        result="mapa"
-      />,
-    )
+    passos.push(oMapa)
     /*
      * 36 amostras, de r^-0,5 a r^+0,5 (o rastro centrado no quadro), em duas
      * passadas: a primeira espalha em passos finos, a segunda repete o
@@ -393,32 +392,38 @@ function FiltroDoBorrao({
     }
     // A fina primeiro (sem o deslocamento de meio rastro), depois a grossa
     // centrada -- juntas cobrem r^-0,5 .. r^+0,5 em 36 passos iguais.
-    ultimo = passada(ultimo, 1, 'fina')
-    ultimo = passada(ultimo, TAPS, 'grossa')
+    passada(ultimo, 1, 'fina')
+    passos = [oMapa]
+    ultimo = passada('SourceGraphic', TAPS, 'grossa')
+  } else {
+    passos = []
   }
 
   if (sx > 0.3 || sy > 0.3) {
     passos.push(
       <feGaussianBlur key="dir" in={ultimo} stdDeviation={`${sx.toFixed(2)} ${sy.toFixed(2)}`} result="dir" />,
     )
-    ultimo = 'dir'
   }
 
+  const filtro = (nome: string, dele: React.ReactNode[]): React.ReactNode => (
+    <filter
+      id={nome}
+      x={`-${folga}%`}
+      y={`-${folga}%`}
+      width={`${100 + 2 * folga}%`}
+      height={`${100 + 2 * folga}%`}
+      filterUnits="objectBoundingBox"
+      primitiveUnits="userSpaceOnUse"
+      colorInterpolationFilters="sRGB"
+    >
+      {dele}
+    </filter>
+  )
   return (
     <svg width={0} height={0} style={{ position: 'absolute' }} aria-hidden>
       <defs>
-        <filter
-          id={id}
-          x={`-${folga}%`}
-          y={`-${folga}%`}
-          width={`${100 + 2 * folga}%`}
-          height={`${100 + 2 * folga}%`}
-          filterUnits="objectBoundingBox"
-          primitiveUnits="userSpaceOnUse"
-          colorInterpolationFilters="sRGB"
-        >
-          {passos}
-        </filter>
+        {radial && filtro(`${id}-1`, deDentro)}
+        {filtro(`${id}-2`, passos)}
       </defs>
     </svg>
   )
@@ -432,13 +437,16 @@ function FiltroDoGlitch({ id, mapa, desvio, cores, largura, altura }: { id: stri
   return (
     <svg width={0} height={0} style={{ position: 'absolute' }} aria-hidden>
       <defs>
-        <filter id={id} x="-25%" y="-25%" width="150%" height="150%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+        {/* Em dois, como o borrao: num so, as tres cores refaziam o deslocamento tres vezes. */}
+        <filter id={`${id}1`} x="-25%" y="-25%" width="150%" height="150%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           <feImage href={mapa} x={0} y={0} width={largura} height={altura} preserveAspectRatio="none" result="mapa" />
-          <feDisplacementMap in="SourceGraphic" in2="mapa" scale={desvio} xChannelSelector="R" yChannelSelector="G" result="fora" />
-          <feColorMatrix in="fora" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="so-r" />
+          <feDisplacementMap in="SourceGraphic" in2="mapa" scale={desvio} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id={`${id}2`} x="-25%" y="-25%" width="150%" height="150%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="so-r" />
           <feOffset in="so-r" dx={cores} dy={0} result="r" />
-          <feColorMatrix in="fora" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
-          <feColorMatrix in="fora" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="so-b" />
+          <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
+          <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="so-b" />
           <feOffset in="so-b" dx={-cores} dy={0} result="b" />
           <feBlend in="r" in2="g" mode="screen" result="rg" />
           <feBlend in="rg" in2="b" mode="screen" />
@@ -483,12 +491,17 @@ function RiscosDoGlitch({ pose, forca, altura }: { pose: number; forca: number; 
  * BeirasDoPapel): dentro do filtro, a previa ia a 70 ms por quadro. So o clipe
  * menor que a tela o leva aqui, para o papel ter o tamanho dele.
  */
-function FiltroDoPapel({ id, rasgo, dx, dy, largura, altura, beiras }: { id: string; rasgo: Rasgo; dx: number; dy: number; largura: number; altura: number; beiras: boolean }) {
-  const imagem = (href: string, result: string) => <feImage href={href} x={0} y={0} width={largura} height={altura} preserveAspectRatio="none" result={result} />
+function FiltroDoPapel({ id, rasgo, dx, dy, escala, largura, altura, beiras }: { id: string; rasgo: Rasgo; dx: number; dy: number; escala: number; largura: number; altura: number; beiras: boolean }) {
+  // O rasgo cresce com a folha, em volta do meio do quadro (ver shared/papel.ts).
+  const sobraX = (largura * (escala - 1)) / 2
+  const sobraY = (altura * (escala - 1)) / 2
+  const imagem = (href: string, result: string) => (
+    <feImage href={href} x={-sobraX} y={-sobraY} width={largura + 2 * sobraX} height={altura + 2 * sobraY} preserveAspectRatio="none" result={result} />
+  )
   return (
     <svg width={0} height={0} style={{ position: 'absolute' }} aria-hidden>
       <defs>
-        <filter id={id} x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+        <filter id={id} x="-8%" y="-8%" width="116%" height="116%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           {imagem(rasgo.esquerda, 'me')}
           {beiras && imagem(rasgo.beiraEsquerda, 'be')}
           {beiras && imagem(rasgo.beiraDireita, 'bd')}
@@ -521,9 +534,9 @@ function FiltroDoPapel({ id, rasgo, dx, dy, largura, altura, beiras }: { id: str
 }
 
 /** As duas beiras brancas, andando com as metades. */
-function BeirasDoPapel({ rasgo, dx, dy }: { rasgo: Rasgo; dx: number; dy: number }) {
+function BeirasDoPapel({ rasgo, dx, dy, escala }: { rasgo: Rasgo; dx: number; dy: number; escala: number }) {
   const beira = (src: string, x: number, y: number) => (
-    <AbsoluteFill style={{ backgroundImage: `url(${src})`, backgroundSize: '100% 100%', transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` }} />
+    <AbsoluteFill style={{ backgroundImage: `url(${src})`, backgroundSize: '100% 100%', transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${escala.toFixed(5)})` }} />
   )
   return (
     <>
@@ -563,11 +576,39 @@ function Luz({ cor, forca, fase }: { cor: string; forca: number; fase: number })
 }
 
 /**
- * Ladrilha a cena em espelho nas quatro direcoes quando `ativo`. A arvore e
- * sempre a mesma -- so o estilo liga e desliga --, entao o <video> de dentro
- * nunca e remontado.
+ * A cena em espelho nas bordas que ficariam descobertas.
+ *
+ * NA PREVIA, quatro reflexos do CSS um dentro do outro: a arvore e sempre a
+ * mesma -- so o estilo liga e desliga --, entao o <video> nunca e remontado.
+ *
+ * NO MP4 (2.31), copias viradas da cena, so as que aparecem. Os quatro
+ * reflexos encaixados eram o que travava o PC: com o borrao por cima, o Chrome
+ * refazia a cena dezenas de vezes e UM quadro passava de 8 GB; com as copias,
+ * o mesmo quadro usa 1,3 GB. La remontar nao faz mal: o quadro espera o clipe.
  */
-function Espelho({ ativo, children }: { ativo: boolean; children: React.ReactNode }) {
+function Espelho({ ativo, vizinhas, children }: { ativo: boolean; vizinhas: Vizinhas; children: React.ReactNode }) {
+  if (getRemotionEnvironment().isRendering) {
+    const { x, y } = ativo ? vizinhas : SEM_VIZINHAS
+    return (
+      <>
+        {y.flatMap((j) =>
+          x.map((i) => (
+            <div
+              key={`${i} ${j}`}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                overflow: ativo ? 'hidden' : undefined,
+                transform: i !== 0 || j !== 0 ? `translate(${i * 100}%, ${j * 100}%) scale(${i ? -1 : 1}, ${j ? -1 : 1})` : undefined,
+              }}
+            >
+              {children}
+            </div>
+          )),
+        )}
+      </>
+    )
+  }
   const camada = (reflexo: string, filho: React.ReactNode) => (
     <div style={{ position: 'absolute', inset: 0, WebkitBoxReflect: ativo ? reflexo : undefined }}>{filho}</div>
   )
@@ -661,8 +702,11 @@ export function Transicionada({
   // Bordas espelhadas sempre que o quadro pode ficar descoberto.
   const espelhar = !semEspelho && ponta !== null && (pose.s < 0.999 || Math.abs(pose.x) > 0.01 || Math.abs(pose.y) > 0.01 || comFiltro || ponta.tipo === 'glitch')
 
+  // Por dentro do resto, cada um na propria camada (ver FiltroDoBorrao).
+  const porDentro: (string | undefined)[] = [undefined, undefined, undefined]
+  if (radial) porDentro[0] = `url(#${id}-1)`
+  if (comFiltro) porDentro[1] = `url(#${id}-2)`
   const filtros: string[] = []
-  if (comFiltro) filtros.push(`url(#${id})`)
   if (zoomando && aoVivo) {
     const borda = (Math.max(width, height) / 2) * Math.abs(1 - 1 / r) * 0.16
     if (borda > 0.5) filtros.push(`blur(${Math.min(borda, 12).toFixed(1)}px)`)
@@ -673,17 +717,23 @@ export function Transicionada({
   const pGlitch = glitch ? deDoisEmDois(p, glitch.frames) + 1 / glitch.frames : 0
   const poseDoGlitch = glitch ? Math.floor((pGlitch * glitch.frames) / 2) % POSES_DO_GLITCH : 0
   const forcaDoGlitch = glitch ? Math.sin(Math.PI * limita(pGlitch)) ** 0.7 * (0.35 + 0.65 * glitch.intensidade) : 0
-  if (glitch) filtros.push(`url(#${id}-g)`)
+  if (glitch) {
+    // O desfoque da previa vem antes do glitch, como sempre: sobe junto para a camada de dentro.
+    porDentro[2] = [...filtros.splice(0), `url(#${id}-g1)`].join(' ')
+    filtros.push(`url(#${id}-g2)`)
+  }
+
+  // Ate onde o rastro (e o glitch) busca imagem fora do quadro: 3 sigmas do borrao, e o maior deslocamento.
+  const buscaDoGlitch = glitch ? Math.min(width, height) * 0.24 : 0
+  const vizinhas = espelhar ? vizinhasDaPose(pose, radial ? r : 1, (3 * sx + buscaDoGlitch) / width, (3 * sy + buscaDoGlitch) / height) : SEM_VIZINHAS
 
   // O PAPEL: quem rasga e a cena que sai. Na entrada do video, as metades FECHAM.
   const papel = rasgo && ponta?.tipo === 'papel' && (lado === 'sai' || ponta.borda) ? ponta : null
   const pPapel = papel ? deDoisEmDois(lado === 'sai' ? p : 1 - p, papel.frames) : 0
-  const abertura = papel ? aberturaDoPapel(pPapel) : 0
   const abriu = papel !== null && pPapel >= PAPEL_ABRE
   if (abriu) filtros.push(`url(#${id}-p)`)
-  // A folha abre ate a metade dela sair inteira da tela (a linha e torta: 0,4 a 0,6).
-  const papelX = width * (0.012 + 0.72 * abertura)
-  const papelY = height * 0.05 * abertura
+  const folha = folhaDoPapel(papel ? aberturaDoPapel(pPapel) : 0)
+  const escala = pose.s * folha.escala
   const etapaDaFenda = papel && !abriu && pPapel > 0 ? Math.min(ETAPAS_DA_FENDA - 1, Math.floor((pPapel / PAPEL_ABRE) * ETAPAS_DA_FENDA)) : -1
   if (pose.brilho < 0.999) filtros.push(`brightness(${pose.brilho.toFixed(3)})`)
   if (pose.brilho > 1.001) {
@@ -716,8 +766,9 @@ export function Transicionada({
         <FiltroDoPapel
           id={`${id}-p`}
           rasgo={rasgo}
-          dx={papelX}
-          dy={papelY}
+          dx={width * folha.x}
+          dy={height * folha.y}
+          escala={folha.escala}
           largura={width}
           altura={height}
           beiras={semEspelho}
@@ -735,22 +786,30 @@ export function Transicionada({
         />
       )}
       <AbsoluteFill style={{ filter: filtros.length > 0 ? filtros.join(' ') : undefined }}>
-        <AbsoluteFill
-          style={{
-            transform:
-              pose.s !== 1 || pose.x !== 0 || pose.y !== 0
-                ? `translate(${pose.x.toFixed(3)}%, ${pose.y.toFixed(3)}%) scale(${pose.s.toFixed(5)})`
-                : undefined,
-            transformOrigin: 'center center',
-          }}
-        >
-          <Espelho ativo={espelhar}>{children}</Espelho>
+        <AbsoluteFill style={{ filter: porDentro[2] }}>
+          <AbsoluteFill style={{ filter: porDentro[1] }}>
+            <AbsoluteFill style={{ filter: porDentro[0] }}>
+              <AbsoluteFill
+                style={{
+                  transform:
+                    escala !== 1 || pose.x !== 0 || pose.y !== 0
+                      ? `translate(${pose.x.toFixed(3)}%, ${pose.y.toFixed(3)}%) scale(${escala.toFixed(5)})`
+                      : undefined,
+                  transformOrigin: 'center center',
+                }}
+              >
+                <Espelho ativo={espelhar} vizinhas={vizinhas}>
+                  {children}
+                </Espelho>
+              </AbsoluteFill>
+            </AbsoluteFill>
+          </AbsoluteFill>
         </AbsoluteFill>
       </AbsoluteFill>
       {etapaDaFenda >= 0 && rasgo && (
         <AbsoluteFill style={{ backgroundImage: `url(${rasgo.fendas[etapaDaFenda]})`, backgroundSize: '100% 100%' }} />
       )}
-      {abriu && rasgo && !semEspelho && <BeirasDoPapel rasgo={rasgo} dx={papelX} dy={papelY} />}
+      {abriu && rasgo && !semEspelho && <BeirasDoPapel rasgo={rasgo} dx={width * folha.x} dy={height * folha.y} escala={folha.escala} />}
       {glitch && !semEspelho && <RiscosDoGlitch pose={poseDoGlitch} forca={forcaDoGlitch} altura={height} />}
       {ponta?.tipo === 'light' && <Luz cor={ponta.cor} forca={pose.luz} fase={p} />}
     </AbsoluteFill>

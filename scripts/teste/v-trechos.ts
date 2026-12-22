@@ -8,7 +8,7 @@
  * - a conta de inicio das cenas e a do Video.tsx (a transicao sobrepoe);
  * - a metade de baixo e o video da sobreposicao contam como clipe; foto nao.
  */
-import { trechosDoRender, usosDeClipe, type UsoDeClipe } from '../../shared/trechos.ts'
+import { quantosChromes, trechosDoRender, usosDeClipe, type UsoDeClipe } from '../../shared/trechos.ts'
 
 let falhas = 0
 const ok = (nome: string, c: boolean, d = ''): void => {
@@ -83,6 +83,14 @@ const misto = usosDeClipe({
   ],
 })
 ok('conta a metade de baixo e o meme; nao a foto nem o ajuste', misto.map((u) => u.url).sort().join() === 'baixo,meme')
+
+// Quantos Chromes ao mesmo tempo: processador, memoria e placa, o que apertar primeiro.
+const maquina = { processadores: 16, memoriaLivreGB: 18, placaLivreGB: 10 }
+ok('maquina do Faah: seis Chromes', quantosChromes(maquina) === 6)
+ok('sem saber da placa, ela nao limita', quantosChromes({ ...maquina, placaLivreGB: null }) === 6)
+ok('placa de 4 GB: menos Chromes', quantosChromes({ ...maquina, placaLivreGB: 3 }) === 2)
+ok('pouca memoria: menos Chromes', quantosChromes({ ...maquina, memoriaLivreGB: 7 }) === 2)
+ok('nunca menos de um', quantosChromes({ processadores: 2, memoriaLivreGB: 0.5, placaLivreGB: 0.2 }) === 1)
 
 if (falhas > 0) {
   console.log(`\n${falhas} falha(s)`)

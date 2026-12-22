@@ -8,6 +8,7 @@
  * - o clipe que entra por transicao recua o ponto de entrada na metade dela.
  */
 import { toRenderProps } from '../../shared/plan.ts'
+import { folhaDoPapel } from '../../shared/papel.ts'
 import { VIDEO_FPS, type ImageAsset, type ScenePlan, type Transition } from '../../shared/contract.ts'
 
 let falhas = 0
@@ -62,6 +63,16 @@ ok('nenhum outro bloco tem saida', s.slice(0, -1).every((x) => x.saida === null)
 // o Remotion recebe o ponto 15 quadros antes.
 const esperado = Math.round(5 * VIDEO_FPS) - 15
 ok('o ponto de entrada recua meia transicao', s[3]!.sourceStartFrames === esperado, `${s[3]!.sourceStartFrames} vs ${esperado}`)
+
+// O papel rasgado: uma metade desce e a outra sobe, e a borda da folha nunca pode entrar na tela.
+let descoberto = 0
+for (let i = 0; i <= 1000; i++) {
+  const f = folhaDoPapel(i / 1000)
+  // Meia folha para cada lado do meio: sobra em cima (a que desce) e embaixo (a que sobe).
+  if (f.escala / 2 - f.y < 0.5) descoberto++
+}
+ok('papel: a folha cobre o quadro de ponta a ponta enquanto abre', descoberto === 0, `${descoberto}`)
+ok('papel: comeca no tamanho da cena e termina fora da tela', folhaDoPapel(0).escala === 1 && folhaDoPapel(0).y === 0 && folhaDoPapel(1).x > 0.7)
 
 console.log(falhas === 0 ? '\nTUDO PASSOU' : `\n${falhas} FALHA(S)`)
 process.exit(falhas === 0 ? 0 : 1)

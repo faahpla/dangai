@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { nomearArquivosPublicados } from './media-server'
 import { corCerta } from './cor-do-render'
 import { clipesProntos } from './assets'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { availableParallelism, freemem, tmpdir } from 'node:os'
@@ -11,9 +11,10 @@ import type { RenderProgress, RenderProps } from '@shared/contract'
 import { MUSIC_FADE_IN_SEC, MUSIC_FADE_OUT_SEC, VIDEO_FPS } from '@shared/contract'
 import type { PontoDeGanho } from '@shared/ducking'
 import { LUFS_DA_NARRACAO } from '@shared/loudness'
-import { trechosDoRender, usosDeClipe } from '@shared/trechos'
+import { quantosChromes, trechosDoRender, usosDeClipe } from '@shared/trechos'
 import { makeWebpackOverride } from '../../remotion.webpack'
 import { ffmpegPath } from './ffmpeg-path'
+import { comVigia, fecharChromesPerdidos, TrechoParado } from './vigia-do-render'
 import { filtroDoEnvelope, filtroDoLimitador, picoVerdadeiro, PICO_MAXIMO_DBTP, TETO_DO_MIX_DBTP } from './mix'
 
 const COMPOSITION_ID = 'dangai'
@@ -248,6 +249,7 @@ export async function renderVideo(
       } catch (err) {
         const seguinte = jeitos[i + 1]
         if (cancelRequested || !seguinte) throw err
+        await fecharChromesPerdidos()
         console.warn(`[render] jeito ${i + 1} falhou, tentando o ${i + 2}:`, err)
         onProgress({ progress: 0, stage: 'rendering', message: seguinte.aviso })
       }
@@ -266,6 +268,7 @@ export async function renderVideo(
     onProgress({ progress: 1, stage: 'done', outputPath })
     return outputPath
   } catch (err) {
+    void fecharChromesPerdidos()
     // O Remotion aborta com a propria mensagem em ingles; traduzir para o tipo
     // do dominio aqui evita que ela chegue na interface.
     if (cancelRequested) throw new RenderCancelled()
@@ -321,19 +324,27 @@ async function renderizarInteiro(
   comGpu: boolean,
   andar: (fracao: number) => void,
 ): Promise<void> {
-  const { cancelSignal } = novaTentativa()
-  await renderMedia({
-    ...base,
-    outputLocation: saida,
-    frameRange: faixa,
-    cancelSignal,
-    chromiumOptions: comGpu ? { gl: 'angle' } : {},
-    timeoutInMilliseconds: comGpu ? 30_000 : 180_000,
-    // O ClipeDeVideo le isto: clipe pelo <OffthreadVideo>, como sempre foi.
-    envVariables: { DANGAI_CLIPE: 'extrator' },
-    onProgress: ({ progress }) => andar(progress),
-  })
+  const { cancelSignal, parar } = novaTentativa()
+  await comVigia({ silencioMs: comGpu ? SILENCIO_MAXIMO : 400_000, parar }, (quadrosProntos) =>
+    renderMedia({
+      ...base,
+      outputLocation: saida,
+      frameRange: faixa,
+      cancelSignal,
+      chromiumOptions: comGpu ? { gl: 'angle' } : {},
+      timeoutInMilliseconds: comGpu ? 30_000 : 180_000,
+      // O ClipeDeVideo le isto: clipe pelo <OffthreadVideo>, como sempre foi.
+      envVariables: { DANGAI_CLIPE: 'extrator' },
+      onProgress: ({ progress, renderedFrames, encodedFrames }) => {
+        quadrosProntos(renderedFrames + encodedFrames)
+        andar(progress)
+      },
+    }),
+  )
 }
+
+/** Sem um quadro novo por este tempo, o Chrome morreu (ver vigia-do-render.ts). O Remotion desiste de um quadro lento em 30 s. */
+const SILENCIO_MAXIMO = 90_000
 
 /** Quadros por trecho: 20 s. */
 const QUADROS_POR_TRECHO = Math.round(20 * VIDEO_FPS)
@@ -354,12 +365,21 @@ const CLIPES_POR_TRECHO = 12
  * Cada Chrome desenhando com o seu x264 come ~2,5 threads.
  *
  * E a memoria: cada um usa perto de 2 GB (o Chrome com os clipes do trecho,
- * ~1,5 GB, e o ffmpeg que codifica, ~0,6 GB). Sobrando pouca, vao menos.
+ * ~1,5 GB, e o ffmpeg que codifica, ~0,6 GB). Sobrando pouca, vao menos. A
+ * placa de video tambem conta (2.31): a conta mora em shared/trechos.ts.
  */
-function quantosAoMesmoTempo(): number {
-  const porProcessador = Math.floor(availableParallelism() / 2.5)
-  const porMemoria = Math.floor((freemem() / 2 ** 30 - 2) / 2.2)
-  return Math.max(1, Math.min(6, porProcessador, porMemoria))
+async function quantosAoMesmoTempo(): Promise<number> {
+  return quantosChromes({ processadores: availableParallelism(), memoriaLivreGB: freemem() / 2 ** 30, placaLivreGB: await placaLivre() })
+}
+
+/** Quanto sobra na placa NVIDIA, em GB. null = sem NVIDIA (ou sem resposta): nao da para saber. */
+function placaLivre(): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 3000 }, (erro, saida) => {
+      const mb = erro ? NaN : Number.parseFloat(String(saida))
+      resolve(Number.isFinite(mb) ? mb / 1024 : null)
+    })
+  })
 }
 
 /**
@@ -384,6 +404,10 @@ function quantosAoMesmoTempo(): number {
  *
  * Um trecho que falha tenta de novo uma vez, num Chrome novo; falhando de
  * novo, os outros param e o render passa para o jeito antigo.
+ *
+ * Um trecho PARADO (o Chrome dele morreu, ver vigia-do-render.ts) e outra coisa:
+ * quase sempre foi falta de memoria. Ele fica para o fim, sozinho, e o resto
+ * segue com um Chrome a menos.
  */
 async function renderizarEmTrechos(
   base: BaseDoRender,
@@ -395,7 +419,7 @@ async function renderizarEmTrechos(
   teste: AjustesDeTeste,
 ): Promise<void> {
   const total = faixa[1] - faixa[0] + 1
-  const aoMesmoTempo = teste.aoMesmoTempo ?? quantosAoMesmoTempo()
+  const aoMesmoTempo = teste.aoMesmoTempo ?? (await quantosAoMesmoTempo())
   const trechos = trechosDoRender(usosDeClipe(props), faixa, {
     quadros: QUADROS_POR_TRECHO,
     minimo: MENOR_TRECHO,
@@ -411,54 +435,81 @@ async function renderizarEmTrechos(
 
   const { cancelSignal, parar } = novaTentativa()
   const feito = new Array<number>(trechos.length).fill(0)
+  const parados: number[] = []
   let proximo = 0
+  let chromes = trabalhando
   let erro: unknown = null
+
+  const desenhar = async (n: number): Promise<void> => {
+    const trecho = trechos[n]!
+    const quadros = trecho.ate - trecho.de + 1
+    // O trecho tem o proprio cancelar: o vigia derruba so ele, e o Cancelar derruba todos.
+    const dele = makeCancelSignal()
+    cancelSignal(dele.cancel)
+    await comVigia({ silencioMs: teste.silencioMs ?? SILENCIO_MAXIMO, parar: dele.cancel }, (quadrosProntos) =>
+      renderMedia({
+        ...base,
+        outputLocation: trecho.arquivo,
+        frameRange: [trecho.de, trecho.ate],
+        cancelSignal: dele.cancelSignal,
+        chromiumOptions: { gl: 'angle' },
+        timeoutInMilliseconds: 30_000,
+        // Um Chrome por trecho e uma aba por Chrome: medido, mais abas no
+        // mesmo Chrome so enchiam a fila dele. Maquina pequena, um Chrome
+        // so: ai as abas voltam ao padrao do Remotion.
+        concurrency: trabalhando > 1 ? 1 : null,
+        // Com seis x264 ao mesmo tempo, o "medium" sozinho tomava um terco
+        // do tempo (16,9 s contra 12,1 s). O crf continua 18.
+        x264Preset: 'veryfast',
+        // O padrao e metade da memoria livre POR CHROME -- seis Chromes
+        // pediriam tres vezes a maquina.
+        // O minimo que o @remotion/media aceita: o trecho anda para frente,
+        // quadro guardado nao volta a ser usado.
+        mediaCacheSizeInBytes: 240 * 1024 * 1024,
+        onProgress: ({ progress, renderedFrames, encodedFrames }) => {
+          quadrosProntos(renderedFrames + encodedFrames)
+          feito[n] = progress * quadros
+          andar(feito.reduce((a, b) => a + b, 0) / total)
+        },
+      }),
+    )
+  }
 
   const trabalhador = async (): Promise<void> => {
     while (erro === null && !cancelRequested && proximo < trechos.length) {
       const n = proximo++
-      const trecho = trechos[n]!
-      const quadros = trecho.ate - trecho.de + 1
       for (let vez = 1; ; vez++) {
         try {
-          await renderMedia({
-            ...base,
-            outputLocation: trecho.arquivo,
-            frameRange: [trecho.de, trecho.ate],
-            cancelSignal,
-            chromiumOptions: { gl: 'angle' },
-            timeoutInMilliseconds: 30_000,
-            // Um Chrome por trecho e uma aba por Chrome: medido, mais abas no
-            // mesmo Chrome so enchiam a fila dele. Maquina pequena, um Chrome
-            // so: ai as abas voltam ao padrao do Remotion.
-            concurrency: trabalhando > 1 ? 1 : null,
-            // Com seis x264 ao mesmo tempo, o "medium" sozinho tomava um terco
-            // do tempo (16,9 s contra 12,1 s). O crf continua 18.
-            x264Preset: 'veryfast',
-            // O padrao e metade da memoria livre POR CHROME -- seis Chromes
-            // pediriam tres vezes a maquina.
-            // O minimo que o @remotion/media aceita: o trecho anda para frente,
-            // quadro guardado nao volta a ser usado.
-            mediaCacheSizeInBytes: 240 * 1024 * 1024,
-            onProgress: ({ progress }) => {
-              feito[n] = progress * quadros
-              andar(feito.reduce((a, b) => a + b, 0) / total)
-            },
-          })
+          await desenhar(n)
           break
         } catch (e) {
-          if (erro !== null || cancelRequested || vez === 2) {
+          const parado = e instanceof TrechoParado
+          // Mais de uma rodada inteira parada nao e azar: vai para o jeito antigo.
+          if (erro !== null || cancelRequested || vez === 2 || (parado && parados.length >= trabalhando)) {
             erro ??= e
             parar()
             return
           }
-          console.warn(`[render] trecho ${n + 1} (quadros ${trecho.de}-${trecho.ate}) falhou, de novo:`, e)
+          console.warn(`[render] trecho ${n + 1} (quadros ${trechos[n]!.de}-${trechos[n]!.ate}) ${parado ? 'parou, fica para o fim' : 'falhou, de novo'}:`, e)
           feito[n] = 0
+          if (!parado) continue
+          parados.push(n)
+          if (chromes <= 2) break
+          chromes--
+          return
         }
       }
     }
   }
   await Promise.all(Array.from({ length: trabalhando }, trabalhador))
+  if (parados.length > 0) await fecharChromesPerdidos()
+  for (const n of parados) {
+    if (erro !== null || cancelRequested) break
+    await desenhar(n).catch((e: unknown) => {
+      erro = e
+      parar()
+    })
+  }
   if (erro !== null) throw erro
   if (cancelRequested) throw new RenderCancelled()
 
@@ -1280,6 +1331,8 @@ interface AjustesDeTeste {
   frameRange?: [number, number]
   aoMesmoTempo?: number
   semMux?: boolean
+  /** Quanto silencio o vigia aceita, para testar o Chrome morto sem esperar 90 s. */
+  silencioMs?: number
   /** Comecar do jeito N (2 = o render de antes), para comparar. */
   jeito?: number
 }

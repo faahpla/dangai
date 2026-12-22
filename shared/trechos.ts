@@ -12,6 +12,21 @@
  * Puro de proposito: o teste (scripts/teste/v-trechos.ts) confere sem Remotion.
  */
 
+/**
+ * Quantos Chromes desenham ao mesmo tempo: o que couber no processador, na
+ * memoria e na placa de video (null = nao deu para ler, nao limita).
+ *
+ * Medido na maquina do Faah: ~2,5 threads e ~2 GB cada um. Na placa, um trecho
+ * comum usa 0,25 GB e um quadro de zoom ou glitch chega a 1,3 GB; cinco juntos
+ * num short cheio de transicao deram 0,75 GB cada. So aperta em placa pequena.
+ */
+export function quantosChromes({ processadores, memoriaLivreGB, placaLivreGB }: { processadores: number; memoriaLivreGB: number; placaLivreGB: number | null }): number {
+  const porProcessador = Math.floor(processadores / 2.5)
+  const porMemoria = Math.floor((memoriaLivreGB - 2) / 2.2)
+  const porPlaca = placaLivreGB === null ? Infinity : Math.floor((placaLivreGB - 1) / 0.75)
+  return Math.max(1, Math.min(6, porProcessador, porMemoria, porPlaca))
+}
+
 /** Um uso de clipe de video: do quadro `de` ao `ate`, inclusive. */
 export interface UsoDeClipe {
   url: string
