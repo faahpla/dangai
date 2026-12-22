@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { nomearArquivosPublicados } from './media-server'
+import { corCerta } from './cor-do-render'
 import { clipesProntos } from './assets'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -204,6 +205,8 @@ export async function renderVideo(
       // dos frames JPEG), que alguns decodificadores mostram com cor lavada.
       pixelFormat: 'yuv420p' as const,
       colorSpace: 'bt709' as const,
+      // O JPEG chega em BT.601, e o Remotion diz que e 709: ver cor-do-render.ts.
+      ffmpegOverride: corCerta,
     }
     const faixa: [number, number] = teste.frameRange ?? [0, request.durationInFrames - 1]
     const andar = progressoEspacado(onProgress)
