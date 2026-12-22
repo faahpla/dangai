@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { travaDeEixo } from './eixo'
 import { LocateFixed, ScanFace } from 'lucide-react'
 import { medidasDo, type Formato, type ImageAsset } from '@shared/contract'
+import { moverAJanela, tamanhoDaInteira, type ZoomDoBloco } from '@shared/mover-imagem'
 import { useProject } from '@/store/project'
 
 /**
@@ -23,6 +24,53 @@ export function proporcaoDoQuadro(formato: Formato): number {
  * sempre pegava o terco central -- que e onde o personagem menos costuma estar
  * num frame de anime.
  */
+/** Largura/altura da miniatura, que e a imagem como ela e (a inteira guarda as medidas da montagem). */
+const proporcoes = new Map<string, number>()
+export function proporcaoDaMiniatura(src: string | undefined): number | null {
+  if (!src) return null
+  const sabida = proporcoes.get(src)
+  if (sabida !== undefined) return sabida
+  const img = new Image()
+  img.onload = () => proporcoes.set(src, img.naturalWidth / Math.max(img.naturalHeight, 1))
+  img.src = src
+  if (img.complete && img.naturalHeight > 0) return img.naturalWidth / img.naturalHeight
+  return null
+}
+
+/**
+ * A imagem INTEIRA no lugar para onde ele esta levando, enquanto a mao anda: a
+ * montagem de verdade (ela sobre ela mesma borrada) e refeita quando ele solta.
+ */
+export function InteiraNoLugar({ image, quadro, zoom, espelhar = false }: { image: ImageAsset; quadro: number; zoom?: ZoomDoBloco; espelhar?: boolean }) {
+  const t = tamanhoDaInteira(proporcaoDaMiniatura(image.thumbnail) ?? quadro, quadro)
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden bg-black" style={{ transform: espelhar ? 'scaleX(-1)' : undefined }}>
+      <div
+        className="absolute inset-0"
+        style={
+          zoom && zoom.escala > 1
+            ? { transform: `scale(${zoom.escala})`, transformOrigin: `${zoom.origem.x * 100}% ${zoom.origem.y * 100}%` }
+            : undefined
+        }
+      >
+        <img src={image.thumbnail} alt="" draggable={false} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-55 blur-lg" />
+        <img
+          src={image.thumbnail}
+          alt=""
+          draggable={false}
+          className="absolute"
+          style={{
+            left: `${image.focusX * (1 - t.w) * 100}%`,
+            top: `${image.focusY * (1 - t.h) * 100}%`,
+            width: `${t.w * 100}%`,
+            height: `${t.h * 100}%`,
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
 /**
  * Onde este bloco cai na linha do tempo, e de que ponto do clipe ele parte.
  *
@@ -53,7 +101,7 @@ export function Framing({
    * do recorte mostra o que fica no quadro -- e arrastar o retangulo escolhe
    * para onde o zoom aponta.
    */
-  zoom?: { escala: number; origem: { x: number; y: number }; onOrigem: (o: { x: number; y: number }) => void }
+  zoom?: ZoomDoBloco & { onOrigem: (o: { x: number; y: number }) => void; onZoom: (z: ZoomDoBloco) => void }
   /**
    * A caixa nunca passa desta altura. Na largura da coluna, um clipe deitado
    * dava uns 230px e um print em pe passava de 600 -- o painel inteiro so para
@@ -129,14 +177,15 @@ export function Framing({
     [image.id, cropWidth, cropHeight, slackX, slackY, setImageFocus],
   )
 
-  if (!adjustable) {
+  if (!adjustable && !zoom) {
     return (
       <p className="text-[11px] leading-relaxed text-ink-3">
-        {image.kind === 'video' ? 'Este clipe' : 'Esta imagem'} já tem o formato do vídeo. Não
-        sobra nada para enquadrar.
+        {image.kind === 'video' ? 'Este clipe' : 'Esta imagem'} já tem o formato do vídeo. Use o zoom
+        abaixo para aproximar.
       </p>
     )
   }
+  if (!adjustable && zoom) return <SemFolga image={image} zoom={zoom} quadro={TARGET_RATIO} alturaMax={alturaMax} trecho={trecho} />
 
   return (
     <div className="flex flex-col gap-1">
@@ -256,6 +305,109 @@ export function Framing({
           </span>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * (2.30) O QUE JA TEM O FORMATO DO VIDEO: "eu nao tenho a liberdade de ajustar
+ * manualmente por que?". Aqui se arrasta o retangulo do que fica no quadro, e
+ * ele encolhe so o necessario (e a imagem que cresce, no video). A imagem
+ * inteira muda de lugar sobre o fundo dela.
+ */
+function SemFolga({
+  image,
+  zoom,
+  quadro,
+  alturaMax,
+  trecho,
+}: {
+  image: ImageAsset
+  zoom: ZoomDoBloco & { onZoom: (z: ZoomDoBloco) => void }
+  quadro: number
+  alturaMax: number
+  trecho?: TrechoNaTimeline
+}) {
+  const setImageFocus = useProject((s) => s.setImageFocus)
+  const commitImageFocus = useProject((s) => s.commitImageFocus)
+  const inteira = image.inteira === true
+  const lado = 1 / zoom.escala
+  const mexido = zoom.escala > 1.001 || (inteira && (image.focusX !== 0.5 || image.focusY !== 0.5))
+
+  const pegar = (event: React.PointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const caixa = event.currentTarget.getBoundingClientRect()
+    const x0 = event.clientX
+    const y0 = event.clientY
+    const inicio: ZoomDoBloco = { escala: zoom.escala, origem: zoom.origem }
+    const [fx0, fy0] = [image.focusX, image.focusY]
+    const t = tamanhoDaInteira(proporcaoDaMiniatura(image.thumbnail) ?? quadro, quadro)
+    const trava = travaDeEixo()
+    let moveu = false
+    const mover = (e: PointerEvent): void => {
+      if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) < 3) return
+      moveu = true
+      const d = trava(e.clientX - x0, e.clientY - y0, e.shiftKey)
+      const dx = d.dx / caixa.width
+      const dy = d.dy / caixa.height
+      if (inteira) setImageFocus(image.id, t.w < 0.999 ? fx0 + dx / (1 - t.w) : fx0, t.h < 0.999 ? fy0 + dy / (1 - t.h) : fy0)
+      else zoom.onZoom(moverAJanela(inicio, dx, dy))
+    }
+    const fim = (): void => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', fim)
+      window.removeEventListener('pointercancel', fim)
+      if (inteira && moveu) void commitImageFocus(image.id)
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', fim)
+    window.addEventListener('pointercancel', fim)
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        onPointerDown={pegar}
+        data-sem-folga
+        title={inteira ? 'Arraste a imagem para o lugar dela no quadro (com Shift, anda reto)' : 'Arraste o retângulo: ele encolhe só o necessário, e a imagem cresce no vídeo (com Shift, anda reto)'}
+        style={{ aspectRatio: `${quadro}`, width: `min(100%, ${Math.round(alturaMax * quadro)}px)` }}
+        className="relative mx-auto cursor-move select-none overflow-hidden rounded-sm border border-line bg-black"
+      >
+        {inteira ? (
+          <InteiraNoLugar image={image} quadro={quadro} />
+        ) : image.kind === 'video' && image.urlSource && trecho ? (
+          <QuadroDaAgulha src={image.urlSource} trecho={trecho} />
+        ) : (
+          <img src={image.thumbnail} alt="" className="pointer-events-none h-full w-full" draggable={false} />
+        )}
+        <div
+          className="pointer-events-none absolute border border-accent"
+          style={{
+            left: `${zoom.origem.x * (1 - lado) * 100}%`,
+            top: `${zoom.origem.y * (1 - lado) * 100}%`,
+            width: `${lado * 100}%`,
+            height: `${lado * 100}%`,
+            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        disabled={!mexido}
+        onClick={() => {
+          zoom.onZoom({ escala: 1, origem: { x: 0.5, y: 0.5 } })
+          if (inteira && (image.focusX !== 0.5 || image.focusY !== 0.5)) {
+            setImageFocus(image.id, 0.5, 0.5)
+            void commitImageFocus(image.id)
+          }
+        }}
+        title="Volta ao meio, em 100%"
+        className="-ml-1.5 flex items-center gap-1 self-start rounded-sm px-1.5 py-0.5 text-[11px] text-ink-3 transition-colors duration-150 hover:bg-white/[0.05] hover:text-ink-2 disabled:opacity-40"
+      >
+        <LocateFixed size={11} strokeWidth={1.5} />
+        Centralizar
+      </button>
     </div>
   )
 }

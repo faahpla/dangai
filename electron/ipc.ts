@@ -24,6 +24,7 @@ import {
   type TesteDoGemini,
   type TiraDaCena,
   type LegendasSincronizadas,
+  type TempoFalado,
   type ArquivoDaBin,
   classifyFile,
 } from '@shared/channels'
@@ -52,8 +53,9 @@ import {
   avisarPreparos,
   importImages,
   importImagesPulando,
+  montagemDaInteira,
   reframeImage,
-  rostoNosInstantes,
+  cabecasNosInstantes,
   type ImportFocus,
   type ImportSection,
 } from './services/assets'
@@ -91,6 +93,7 @@ import {
   gravarConfigDoMotor,
   lerNome,
   pastaDeSaida,
+  jaCortado,
   pastaDoAnime,
   responderBatismo,
   cortando,
@@ -149,6 +152,7 @@ import type {
   RespostaDoBatismo,
   EventoDoCorte,
   MotorDoAncut,
+  JaCortado,
   NomeLido,
   PedidoDeCorte,
   PedidoDeDownload,
@@ -177,7 +181,7 @@ import { inverterAsset } from './services/assets'
 import { caixaDoConteudo, prepararSobreposicao } from './services/sobreposicao'
 import { sondarVideoPronto, tiraDoClipe } from './services/clips'
 import { mesclarClipes, type ResultadoDaMescla } from './services/mesclar'
-import { alinharAoAudio } from './services/alinhador'
+import { alinharAoAudio, encostarNoAudio } from './services/alinhador'
 import { checkForUpdateNow, installUpdate } from './services/updater'
 import { handle } from './handle'
 import { montarRelatorio } from './services/registro'
@@ -188,6 +192,10 @@ import type { AudioEditado, DescricaoDoPlugin, FamiliaDeFonteDoPc, OndaDaGravaca
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios } from '@shared/edicao-de-audio'
 import type { RostoDoProjeto } from '@shared/rosto'
 import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from '@shared/anime'
+import { planosDasCenas, type PedidoDePlano } from './services/planos'
+import type { PlanoDaCena } from '@shared/plano-da-cena'
+import { quadrosParaConferir, type PedidoDeQuadro } from './services/conferir-quadros'
+import type { QuadroVisto } from '@shared/conferir'
 import { abrirCenaDeAnime, abrirLetraJaponesa, baixarRecorte, estadoDoRecorte, prepararCenaDeAnime } from './services/cena-de-anime'
 import { abrirRosto, copiaLeveDoRosto, enquadrarRostoSozinho, gravarRosto, videoDaGravacao } from './services/rosto'
 import { aprenderDoProjeto, perfilDoMeuJeito } from './services/meu-jeito'
@@ -228,16 +236,17 @@ export function registerIpc(): void {
       readonly string[],
       readonly ImportFocus[] | undefined,
       readonly (ImportSection | null)[] | undefined,
+      readonly (readonly string[])[] | undefined,
     ],
     ImageAsset[]
-  >(IPC.importImages, (paths, focus, sections) =>
+  >(IPC.importImages, (paths, focus, sections, citados) =>
     /*
      * O andamento vai pelo mesmo canal da analise: quem esta olhando a tela ve
      * uma frase mudando, e nao dois indicadores disputando o mesmo canto.
      */
     importImages(paths, focus, sections, (feitos, total) => {
       if (total > 1) broadcastAnalyze(`Preparando cena ${feitos} de ${total}...`)
-    }),
+    }, citados),
   )
 
   handle<[readonly string[]], { imagens: (ImageAsset | null)[]; erros: { indice: number; motivo: string }[] }>(
@@ -250,6 +259,7 @@ export function registerIpc(): void {
     },
   )
 
+  handle<[string, number, number], string>(IPC.montagemDaInteira, (path, x, y) => montagemDaInteira(path, x, y))
   handle<[ReframeArgs], string>(IPC.reframeImage, ({ id, path, focusX, focusY, inteira }) =>
     reframeImage(id, path, focusX, focusY, inteira === true),
   )
@@ -323,6 +333,11 @@ export function registerIpc(): void {
    * analise: so o alinhamento forcado sobre as palavras que ele ja tem. Os
    * avisos vao pelo mesmo canal da analise, que a barra ja mostra.
    */
+  handle<[string, TempoFalado[]], TempoFalado[]>(IPC.encostarNoSom, async (audioPath, palavras) => {
+    if (!existsSync(audioPath)) throw new Error('A narração não está mais no disco.')
+    return (await encostarNoAudio(audioPath, palavras)).map(({ start, end }) => ({ start, end }))
+  })
+
   handle<[string, string[]], LegendasSincronizadas>(
     IPC.sincronizarLegendas,
     async (audioPath, palavras) => {
@@ -692,7 +707,7 @@ export function registerIpc(): void {
   handle<
     [string, readonly number[]],
     ({ centroX: number; centroY: number; area: number } | null)[]
-  >(IPC.faceAt, (path, instantes) => rostoNosInstantes(path, instantes))
+  >(IPC.faceAt, (path, instantes) => cabecasNosInstantes(path, instantes))
 
   handle<[Formato], null>(IPC.setFormato, async (formato) => {
     definirFormato(formato)
@@ -749,6 +764,7 @@ export function registerIpc(): void {
   handle<[], MotorDoAncut>(IPC.ancutMotor, () => estadoDoMotor())
   handle<[string], NomeLido | null>(IPC.ancutLerNome, (video) => lerNome(String(video)))
   handle<[string], { pasta: string; existentes: string[] } | null>(IPC.ancutPastaDoAnime, (anime) => pastaDoAnime(String(anime ?? '')))
+  handle<[PedidoDeCorte], JaCortado | null>(IPC.ancutJaCortado, (pedido) => jaCortado(pedido))
   handle<[], string[]>(IPC.ancutEscolherVideos, async () => {
     const r = await dialog.showOpenDialog({
       title: 'Escolher os episódios para cortar',
@@ -1218,6 +1234,8 @@ export function registerIpc(): void {
   handle<[string, number, boolean], CenaDeAnimePronta>(IPC.prepararCenaDeAnime, (origem, instante, recortar) => prepararCenaDeAnime(origem, instante, recortar))
   handle<[ImagemDoAnime], CenaDeAnimePronta>(IPC.abrirCenaDeAnime, (imagem) => abrirCenaDeAnime(imagem))
   handle<[], string | null>(IPC.letraJaponesa, () => abrirLetraJaponesa())
+  handle<[readonly PedidoDeQuadro[]], (QuadroVisto | null)[]>(IPC.quadrosParaConferir, (pedidos) => quadrosParaConferir(pedidos))
+  handle<[readonly PedidoDePlano[]], (PlanoDaCena | null)[]>(IPC.planosDasCenas, (pedidos) => planosDasCenas(pedidos))
   handle<[], EstadoDoRecorte>(IPC.estadoDoRecorte, async () => estadoDoRecorte())
   handle<[], void>(IPC.baixarRecorte, () => {
     let ultimo = -1

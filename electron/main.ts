@@ -34,7 +34,9 @@ import { encerrarPreparos } from './services/clips'
 import { encerrarRosto } from './services/rosto'
 import { startUpdater } from './services/updater'
 import { configureWhisper, encerrarWhisper } from './services/whisper'
+import { configureCabecas } from './services/cabecas'
 import { configureFaces } from './services/faces'
+import { configurePlanos } from './services/planos'
 import { configureCenaDeAnime } from './services/cena-de-anime'
 import { ligarModulosNoInicio, prepararModulos, registrarIpcDosModulos, segurarSaida } from './modulos'
 import { MODULOS_DO_MAIN } from '../modulos/registro.main'
@@ -270,6 +272,9 @@ app.whenReady().then(async () => {
       ? join(process.resourcesPath, 'vision', 'anime-face.xml')
       : join(app.getAppPath(), 'assets', 'vision', 'anime-face.xml'),
   )
+  // (2.30) O detector de cabeca: o enquadramento, o close na Biblioteca e o Conferir.
+  configureCabecas(join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'assets'), 'vision', 'cabeca.onnx'))
+  configurePlanos(userData)
 
   configureRender({
     appPath: app.getAppPath(),

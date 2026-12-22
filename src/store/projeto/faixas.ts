@@ -15,10 +15,13 @@ import {
   MUSIC_FADE_IN_SEC,
   MUSIC_FADE_OUT_SEC,
 } from '@shared/contract'
-import { buildCaptions } from '@shared/plan'
 import { deslocarChaves } from '@shared/transform'
+import { EFEITO_ATE_SEC, encaixarNoCorte, volumeQueNaoCobreAVoz } from '@shared/encaixar-som'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
-import { clipesEscolhidos, ondaDoTrecho, reduzirPicos } from './apoio'
+import { avisar } from '../aviso'
+import { useIma } from '../layout'
+import { medir } from '../medida-do-som'
+import { clipesEscolhidos, legendasDoPlano, ondaDoTrecho, reduzirPicos } from './apoio'
 
 /** Do store do editor (ver ../project.ts): as faixas de video e de audio, os SFX e os clipes. */
 export type FatiaDasFaixas = Pick<ProjectState, 'addSfxAt' | 'addTrilhasAt' | 'levarSomParaAudio' | 'moveTrilha' | 'cortarFimDaTrilha' | 'cortarInicioDaTrilha' | 'ajustarTrilha' | 'removeTrilha' | 'refreshTrilhas' | 'addSobreposicoesAt' | 'moveSobreposicao' | 'cortarFimDaSobreposicao' | 'cortarInicioDaSobreposicao' | 'ajustarSobreposicao' | 'removeSobreposicao' | 'refreshSobreposicoes' | 'alternarMudo' | 'alternarTranca' | 'velocidadeDosClipes' | 'selecionarClipe' | 'alternarClipeNaSelecao' | 'definirSelecaoDeClipes' | 'removerClipesEscolhidos' | 'duplicarClipe' | 'clipeCopiado' | 'copiarClipe' | 'colarClipe' | 'removerFaixa' | 'addCamadaDeAjuste' | 'addTexto' | 'alternarMarcador' | 'ajustarMarcador' | 'removerMarcador' | 'cortarClipeNaAgulha' | 'refazerLegendasNaoEditadas' | 'migrarSonsAntigos' | 'refreshSfxManual' | 'moveSfx' | 'trimSfx' | 'setSfxGain' | 'removeSfx' | 'clearSfxManual'>
@@ -102,6 +105,32 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
         fadeOutSec: 0,
         ...ondaDoTrecho(r.value),
         url: r.value.url,
+      }
+      /*
+       * O EFEITO SE ENCAIXA SOZINHO (2.30): o estalo dele cai no corte perto de
+       * onde ele soltou, e o que entraria mais alto que a voz desce. So som curto,
+       * um de cada vez, e com o ima ligado. Musica e meme entram como vieram.
+       */
+      if (audios.length === 1 && r.value.durationSec <= EFEITO_ATE_SEC && classifyFile(path) === 'audio') {
+        const m = await medir(path)
+        const lugar = useIma.getState().ligado
+          ? encaixarNoCorte(trecho, m?.ataqueSec, (get().plan?.scenes ?? []).slice(1).map((c) => c.start))
+          : null
+        const livre =
+          lugar !== null &&
+          get().trilhas.every((t) => t.faixa !== faixa || lugar.at + trecho.durationSec <= t.at + 1e-6 || lugar.at >= t.at + duracaoDoTrecho(t) - 1e-6)
+        const volume = m && get().audio ? volumeQueNaoCobreAVoz(m.lufsMomentaneoMax, trecho.gainDb) : null
+        const mudou = lugar !== null && livre && Math.abs(lugar.at - trecho.at) > 0.02
+        if (lugar !== null && livre) trecho.at = lugar.at
+        if (volume !== null) trecho.gainDb = volume
+        if (mudou || volume !== null) {
+          avisar(
+            [mudou ? 'o som bate no corte' : '', volume !== null ? `o volume desceu para ${volume} dB, porque ele cobria a voz` : '']
+              .filter(Boolean)
+              .join(', e ')
+              .replace(/^./, (l) => l.toUpperCase()) + '.',
+          )
+        }
       }
       // Soltar varios de uma vez enfileira na mesma faixa, um depois do outro.
       cursor += r.value.durationSec
@@ -688,7 +717,7 @@ export const fatiaDasFaixas = (set: SetProjeto, get: GetProjeto): FatiaDasFaixas
   refazerLegendasNaoEditadas: () => {
     const { captionsEdited, transcript, captionRules } = get()
     if (captionsEdited || !transcript || transcript.words.length === 0) return
-    set({ captions: buildCaptions(transcript, captionRules) })
+    set({ captions: legendasDoPlano(transcript, captionRules, get().plan) })
   },
 
   migrarSonsAntigos: async () => {

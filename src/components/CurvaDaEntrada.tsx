@@ -1,31 +1,36 @@
-import { useRef, useState } from 'react'
-import { Download, Pencil, Upload } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useProject } from '@/store/project'
 import { removerCurvaDeEntrada, salvarCurvaDeEntrada } from '@/store/estilo-legenda'
-import { CURVA_DA_ENTRADA_PADRAO, alcasDaEntrada, curvaDaEntradaSchema, escalaDaEntrada, type CurvaDaEntrada } from '@shared/contract'
+import { CURVA_DA_ENTRADA_PADRAO, VIDEO_FPS, alcasDaEntrada, curvaDaEntradaSchema, escalaDaEntrada, type CurvaDaEntrada } from '@shared/contract'
+import { comIma, PONTOS_MAX, porPontoNaLinha } from '@shared/curva-da-entrada'
+import { Segmentos, ValorDigitavel } from './painel'
 
 /**
- * O grafico da entrada elastica: ESCALA (vertical) ao longo da entrada
- * (horizontal).
+ * O EDITOR DE CURVA DA ENTRADA (2.30): o TAMANHO da legenda (de baixo para cima)
+ * ao longo da entrada (da esquerda para a direita, em segundos).
  *
- * "Quero ter mais controle sobre essa animacao elastica, um grafico de curvas
- * configuravel." Arrasta os pontos; clique duplo no vazio cria um ponto; clique
- * duplo num ponto apaga. A linha tracejada e o tamanho normal da legenda -- o
- * que fica acima dela e o "repique". O primeiro ponto so sobe e desce (e o
- * tamanho com que ela aparece), e o ultimo e fixo: toda entrada termina no
- * tamanho normal.
+ * "Melhorar esse grafico pra um de curvas de verdade." O jeito e o do After
+ * Effects e do CapCut:
+ *
+ *   - clicar NA LINHA cria um ponto ali sem mudar o desenho, e ja sai arrastando
+ *   - o ponto escolhido mostra as alcas; puxar uma muda a curva (Alt quebra)
+ *   - Delete apaga, as setas empurram, Shift anda so para cima e para baixo
+ *   - perto de 100% ele gruda no tamanho normal
+ *   - a bolinha corre pela linha no ritmo de verdade, junto da previa
+ *
+ * O primeiro ponto so sobe e desce (o tamanho com que ela aparece) e o ultimo e
+ * fixo: toda entrada termina no tamanho normal.
  */
 
-const W = 236
-const H = 132
-const PAD = 10
-/** A escala vai de 0 a 1,6 no grafico -- repique alem disso vira salto. */
-const V_MAX = 1.6
+/** Quanto a previa fica parada entre uma entrada e outra. */
+const DESCANSO_MS = 900
 
-const xDe = (t: number): number => PAD + t * (W - 2 * PAD)
-const yDe = (v: number): number => H - PAD - (v / V_MAX) * (H - 2 * PAD)
-const tDe = (x: number): number => Math.min(Math.max((x - PAD) / (W - 2 * PAD), 0), 1)
-const vDe = (y: number): number => Math.min(Math.max(((H - PAD - y) / (H - 2 * PAD)) * V_MAX, 0), V_MAX)
+/** O andamento da entrada agora (0..1), igual no grafico e na previa: o relogio e um so. */
+export function voltaDaEntrada(agora: number, frames: number): number {
+  const entrada = (Math.max(frames, 1) / VIDEO_FPS) * 1000
+  return Math.min(1, (agora % (entrada + DESCANSO_MS)) / entrada)
+}
 
 /** Formatos prontos, para partir de algum lugar. */
 const PRONTAS: { nome: string; curva: CurvaDaEntrada }[] = [
@@ -66,6 +71,15 @@ const PRONTAS: { nome: string; curva: CurvaDaEntrada }[] = [
     curva: [
       { t: 0, v: 0, sai: { dt: 1 / 3, dv: 0 } },
       { t: 1, v: 1, ent: { dt: -1 / 3, dv: 0 } },
+    ],
+  },
+  /* Chega grande e bate no lugar, como um carimbo. */
+  {
+    nome: 'Carimbo',
+    curva: [
+      { t: 0, v: 1.5, sai: { dt: 0.2, dv: 0 } },
+      { t: 0.55, v: 0.94 },
+      { t: 1, v: 1 },
     ],
   },
   {
@@ -143,461 +157,524 @@ async function importarCurva(): Promise<string | null> {
   return `"${nome}" importada.`
 }
 
-/** Escala do grafico: px por unidade de tempo e de escala (para alinhar alcas pelo angulo na tela). */
-const SX = W - 2 * PAD
-const SY = (H - 2 * PAD) / V_MAX
+const MARGEM = { esq: 38, dir: 14, cima: 12, baixo: 20 }
 const arred = (v: number): number => Math.round(v * 1000) / 1000
+const segundos = (v: number): string => `${v.toFixed(2).replace('.', ',')}s`
+
+type Pega = { i: number; qual: 'ponto' | 'ent' | 'sai'; de: { t: number; v: number } }
 
 export function CurvaDaEntradaEditor({
   curva,
+  frames,
   onChange,
 }: {
   curva: CurvaDaEntrada
+  /** Quanto a entrada dura, em quadros: o eixo do tempo mostra segundos de verdade. */
+  frames: number
   onChange: (curva: CurvaDaEntrada) => void
 }) {
+  const caixa = useRef<HTMLDivElement | null>(null)
   const svg = useRef<SVGSVGElement | null>(null)
-  const [arrastando, setArrastando] = useState<number | null>(null)
+  const bolinha = useRef<SVGCircleElement | null>(null)
+  const [tamanho, setTamanho] = useState({ w: 420, h: 210 })
+  const [escolhido, setEscolhido] = useState<number | null>(null)
+  const [pega, setPega] = useState<Pega | null>(null)
+  const [naLinha, setNaLinha] = useState<number | null>(null)
   /*
    * DESENHAR A MAO: "deixa eu desenhar uma propria". Ligado, arrastar no
-   * grafico risca a curva; ao soltar, o risco vira pontos editaveis (no maximo
-   * dez), e dali em diante e uma curva como as outras.
+   * grafico risca a curva; ao soltar, o risco vira pontos editaveis.
    */
   const [desenhando, setDesenhando] = useState(false)
   const [risco, setRisco] = useState<{ t: number; v: number }[] | null>(null)
-  const guardadas = useProject((s) => s.curvasDeEntrada)
-  const [nomeando, setNomeando] = useState(false)
-  const [nome, setNome] = useState('')
-  const [ocultas, setOcultas] = useState<string[]>(lerOcultas)
-  const [recado, setRecado] = useState<string | null>(null)
-  /*
-   * O PONTO ESCOLHIDO mostra as alcas dele, como no Blender: puxar uma alca
-   * muda a inclinacao e a suavidade da curva naquele ponto. As duas alcas
-   * andam alinhadas (curva lisa); com Alt, so a puxada anda (quina).
-   */
-  const [escolhido, setEscolhido] = useState<number | null>(null)
-  const [puxando, setPuxando] = useState<{ i: number; qual: 'ent' | 'sai' } | null>(null)
+
+  // O grafico enche o lugar que tem: a conta e em px da tela, e nada estica torto.
+  useLayoutEffect(() => {
+    const el = caixa.current
+    if (!el) return
+    const medir = (): void => setTamanho({ w: Math.max(200, el.clientWidth), h: Math.max(120, el.clientHeight) })
+    medir()
+    const olho = new ResizeObserver(medir)
+    olho.observe(el)
+    return () => olho.disconnect()
+  }, [])
 
   const pontos = [...curva].sort((a, b) => a.t - b.t)
   const ultimo = pontos.length - 1
   const alcas = alcasDaEntrada(pontos)
   const sel = escolhido !== null && escolhido <= ultimo ? escolhido : null
+  const vMax = pontos.some((p) => p.v > 1.55) ? 2 : 1.6
+
+  const { w, h } = tamanho
+  const larg = w - MARGEM.esq - MARGEM.dir
+  const alt = h - MARGEM.cima - MARGEM.baixo
+  const xDe = (t: number): number => MARGEM.esq + t * larg
+  const yDe = (v: number): number => MARGEM.cima + (1 - v / vMax) * alt
+  const noGrafico = (e: { clientX: number; clientY: number }): { t: number; v: number } => {
+    const r = svg.current!.getBoundingClientRect()
+    const t = (((e.clientX - r.left) / r.width) * w - MARGEM.esq) / larg
+    const v = (1 - (((e.clientY - r.top) / r.height) * h - MARGEM.cima) / alt) * vMax
+    return { t: Math.min(Math.max(t, 0), 1), v: Math.min(Math.max(v, 0), vMax) }
+  }
+
+  // A bolinha anda sem passar pelo React: 60 vezes por segundo so para ela.
+  const aoVivo = useRef({ pontos, xDe, yDe, frames })
+  aoVivo.current = { pontos, xDe, yDe, frames }
+  useEffect(() => {
+    let quadro = 0
+    const andar = (): void => {
+      const { pontos: p, xDe: x, yDe: y, frames: f } = aoVivo.current
+      const t = voltaDaEntrada(performance.now(), f)
+      bolinha.current?.setAttribute('cx', String(x(t)))
+      bolinha.current?.setAttribute('cy', String(y(escalaDaEntrada(p, t))))
+      quadro = requestAnimationFrame(andar)
+    }
+    quadro = requestAnimationFrame(andar)
+    return () => cancelAnimationFrame(quadro)
+  }, [])
+
+  const mover = (i: number, alvo: { t: number; v: number }): void => {
+    if (i === ultimo) return // o fim e fixo: a alca dele e que anda
+    const novos = pontos.map((p) => ({ ...p }))
+    // O ponto nao atravessa os vizinhos: a ordem no tempo e a da curva.
+    const t = i === 0 ? 0 : Math.min(Math.max(alvo.t, pontos[i - 1]!.t + 0.02), pontos[i + 1]!.t - 0.02)
+    novos[i] = { ...novos[i]!, t: arred(t), v: arred(Math.min(Math.max(alvo.v, 0), vMax)) }
+    onChange(novos)
+  }
 
   /** Puxa uma alca ate o ponteiro; a do outro lado gira junto, salvo com Alt. */
   const puxarAlca = (i: number, qual: 'ent' | 'sai', alvo: { t: number; v: number }, livre: boolean): void => {
     const p = pontos[i]!
-    let dt = alvo.t - p.t
-    const dv = alvo.v - p.v
-    dt = qual === 'sai' ? Math.max(dt, 0.005) : Math.min(dt, -0.005)
-    const nova = { dt: arred(dt), dv: arred(dv) }
+    const bruto = alvo.t - p.t
+    const nova = { dt: arred(qual === 'sai' ? Math.max(bruto, 0.005) : Math.min(bruto, -0.005)), dv: arred(alvo.v - p.v) }
     const outra: 'ent' | 'sai' = qual === 'sai' ? 'ent' : 'sai'
     const temOutra = qual === 'sai' ? i > 0 : i < ultimo
-    const novos = pontos.map((q) => ({ ...q }))
-    const ponto = { ...novos[i]!, [qual]: nova }
+    const ponto = { ...p, [qual]: nova }
     if (temOutra) {
       const efetiva = alcas[i]![outra]
       if (livre) {
         ponto[outra] = { dt: arred(efetiva.dt), dv: arred(efetiva.dv) }
       } else {
-        // Alinhada: mesma reta, sentido contrario, comprimento (na tela) dela.
-        const comp = Math.hypot(efetiva.dt * SX, efetiva.dv * SY)
-        const dir = Math.hypot(nova.dt * SX, nova.dv * SY) || 1
-        ponto[outra] = {
-          dt: arred((-nova.dt * SX * comp) / dir / SX),
-          dv: arred((-nova.dv * SY * comp) / dir / SY),
-        }
+        // Alinhada: a mesma reta na TELA, sentido contrario, com o comprimento dela.
+        const sx = larg
+        const sy = alt / vMax
+        const comp = Math.hypot(efetiva.dt * sx, efetiva.dv * sy)
+        const dir = Math.hypot(nova.dt * sx, nova.dv * sy) || 1
+        ponto[outra] = { dt: arred((-nova.dt * comp) / dir), dv: arred((-nova.dv * comp) / dir) }
       }
     }
-    novos[i] = ponto
-    onChange(novos)
+    onChange(pontos.map((q, k) => (k === i ? ponto : q)))
   }
 
-  /** Os botoes do ponto escolhido. */
-  const formaDoPonto = (i: number, forma: 'suave' | 'auto' | 'quina'): void => {
-    const novos = pontos.map((q) => ({ ...q }))
-    const p = novos[i]!
-    const antes = i > 0 ? p.t - pontos[i - 1]!.t : 0
-    const depois = i < ultimo ? pontos[i + 1]!.t - p.t : 0
-    if (forma === 'auto') {
-      delete p.ent
-      delete p.sai
-    } else if (forma === 'suave') {
-      // Deitadas a um terco: o "easy ease" daquele ponto.
-      if (i > 0) p.ent = { dt: arred(-antes / 3), dv: 0 }
-      if (i < ultimo) p.sai = { dt: arred(depois / 3), dv: 0 }
-    } else {
-      // Quina: cada alca aponta para o vizinho -- a curva chega e sai reta.
-      if (i > 0) p.ent = { dt: arred(-antes / 3), dv: arred((pontos[i - 1]!.v - p.v) / 3) }
-      if (i < ultimo) p.sai = { dt: arred(depois / 3), dv: arred((pontos[i + 1]!.v - p.v) / 3) }
+  const formaDe = (i: number): 'suave' | 'auto' | 'reta' | null => {
+    const p = pontos[i]!
+    if (!p.ent && !p.sai) return 'auto'
+    const deitada = (a?: { dv: number }): boolean => !a || Math.abs(a.dv) < 0.002
+    return deitada(p.ent) && deitada(p.sai) ? 'suave' : null
+  }
+  const formaDoPonto = (i: number, forma: 'suave' | 'auto' | 'reta'): void => {
+    const { ent: _e, sai: _s, ...p } = pontos[i]!
+    const antes = i > 0 ? pontos[i - 1]! : null
+    const depois = i < ultimo ? pontos[i + 1]! : null
+    const novo: CurvaDaEntrada[number] = p
+    if (forma !== 'auto') {
+      const inclina = forma === 'reta' ? 1 : 0
+      if (antes) novo.ent = { dt: arred(-(p.t - antes.t) / 3), dv: arred((inclina * (antes.v - p.v)) / 3) }
+      if (depois) novo.sai = { dt: arred((depois.t - p.t) / 3), dv: arred((inclina * (depois.v - p.v)) / 3) }
     }
-    onChange(novos)
+    onChange(pontos.map((q, k) => (k === i ? novo : q)))
+  }
+  const podeApagar = (i: number | null): i is number => i !== null && i > 0 && i < ultimo && pontos.length > 2
+  const apagar = (i: number): void => {
+    onChange(pontos.filter((_, k) => k !== i))
+    setEscolhido(null)
   }
 
-  /** Suavidade do ponto: o comprimento das alcas, como fracao do vao ate o vizinho. */
-  const suavidadeDe = (i: number): number => {
-    const antes = i > 0 ? pontos[i]!.t - pontos[i - 1]!.t : 0
-    const depois = i < ultimo ? pontos[i + 1]!.t - pontos[i]!.t : 0
-    return depois > 0 ? alcas[i]!.sai.dt / depois : antes > 0 ? -alcas[i]!.ent.dt / antes : 1 / 3
-  }
-  const mudarSuavidade = (i: number, f: number): void => {
-    const novos = pontos.map((q) => ({ ...q }))
-    const p = novos[i]!
-    const antes = i > 0 ? p.t - pontos[i - 1]!.t : 0
-    const depois = i < ultimo ? pontos[i + 1]!.t - p.t : 0
-    const { ent, sai } = alcas[i]!
-    // Mantem a inclinacao de cada alca; muda so o comprimento.
-    if (i > 0) {
-      const incl = ent.dt !== 0 ? ent.dv / ent.dt : 0
-      p.ent = { dt: arred(-f * antes), dv: arred(-f * antes * incl) }
-    }
-    if (i < ultimo) {
-      const incl = sai.dt !== 0 ? sai.dv / sai.dt : 0
-      p.sai = { dt: arred(f * depois), dv: arred(f * depois * incl) }
-    }
-    onChange(novos)
-  }
-
-  const noGrafico = (evento: { clientX: number; clientY: number }): { t: number; v: number } => {
-    const caixa = svg.current!.getBoundingClientRect()
-    // O SVG pode estar escalado pelo CSS: a conta e no sistema do viewBox.
-    const x = ((evento.clientX - caixa.left) / caixa.width) * W
-    const y = ((evento.clientY - caixa.top) / caixa.height) * H
-    return { t: tDe(x), v: vDe(y) }
-  }
-
-  const mover = (i: number, alvo: { t: number; v: number }): void => {
-    const novos = pontos.map((p) => ({ ...p }))
-    if (i === ultimo) return // o fim e fixo
-    const antes = pontos[i - 1]
-    const depois = pontos[i + 1]
-    // O ponto nao atravessa os vizinhos: a ordem no tempo e a da curva.
-    const t = i === 0 ? 0 : Math.min(Math.max(alvo.t, (antes?.t ?? 0) + 0.02), (depois?.t ?? 1) - 0.02)
-    // As alcas vao junto: elas sao relativas ao ponto.
-    novos[i] = { ...novos[i]!, t: Math.round(t * 1000) / 1000, v: Math.round(alvo.v * 1000) / 1000 }
-    onChange(novos)
-  }
-
-  // A curva desenhada: a mesma interpolacao do video, amostrada.
-  const caminho = Array.from({ length: 81 }, (_, k) => {
-    const t = k / 80
+  const caminho = Array.from({ length: 121 }, (_, k) => {
+    const t = k / 120
     return `${k === 0 ? 'M' : 'L'}${xDe(t).toFixed(1)},${yDe(escalaDaEntrada(pontos, t)).toFixed(1)}`
   }).join(' ')
+  const niveis = vMax === 2 ? [0, 0.5, 1, 1.5, 2] : [0, 0.5, 1, 1.5]
+  const duracao = frames / VIDEO_FPS
+  /** O que o rotulo flutuante diz: o ponto na mao, ou o lugar da linha embaixo do mouse. */
+  const rotulo =
+    pega !== null && pega.qual === 'ponto' && pontos[pega.i]
+      ? { t: pontos[pega.i]!.t, v: pontos[pega.i]!.v }
+      : naLinha !== null
+        ? { t: naLinha, v: escalaDaEntrada(pontos, naLinha) }
+        : null
 
   return (
-    <div className="mt-2">
-      <svg
-        ref={svg}
-        viewBox={`0 0 ${W} ${H}`}
-        className={[
-          'w-full touch-none select-none rounded-sm border bg-bg',
-          desenhando ? 'cursor-crosshair border-accent' : 'border-line',
-        ].join(' ')}
-        onPointerDown={(e) => {
-          // Clique no vazio do grafico solta o ponto escolhido.
-          if (!desenhando && e.target === svg.current) setEscolhido(null)
-          if (!desenhando) return
-          const alvo = e.target as Element
-          alvo.setPointerCapture?.(e.pointerId)
-          setRisco([noGrafico(e)])
-        }}
-        onPointerMove={(e) => {
-          if (desenhando && risco) {
-            const p = noGrafico(e)
-            // So anda para a frente no tempo: a curva e uma funcao do tempo.
-            if (p.t > risco.at(-1)!.t) setRisco([...risco, p])
-            return
-          }
-          if (puxando) {
-            puxarAlca(puxando.i, puxando.qual, noGrafico(e), e.altKey)
-            return
-          }
-          if (arrastando !== null) mover(arrastando, noGrafico(e))
-        }}
-        onPointerUp={() => {
-          setArrastando(null)
-          setPuxando(null)
-          if (desenhando && risco && risco.length > 2) {
-            // As pontas sao fixas (o comeco em t = 0, o fim em 100%): o risco
-            // que encosta nelas sai, senao sobram dois pontos no mesmo instante.
-            const miolo = risco.filter((p) => p.t > 0.03 && p.t < 0.97)
-            onChange(simplificar([{ t: 0, v: risco[0]!.v }, ...miolo, { t: 1, v: 1 }]))
-            setDesenhando(false)
-          }
-          setRisco(null)
-        }}
-        onPointerLeave={() => {
-          setArrastando(null)
-          setPuxando(null)
-        }}
-        onDoubleClick={(e) => {
-          if (e.target !== svg.current && (e.target as Element).tagName !== 'path') return
-          if (pontos.length >= 10) return
-          const novo = noGrafico(e)
-          if (novo.t <= 0.02 || novo.t >= 0.98) return
-          onChange([...pontos, { t: Math.round(novo.t * 1000) / 1000, v: Math.round(novo.v * 1000) / 1000 }])
-          setEscolhido(null)
-        }}
-        aria-label="Curva da entrada da legenda"
-      >
-        {/* O tamanho normal: acima dele e o repique. */}
-        <line x1={PAD} x2={W - PAD} y1={yDe(1)} y2={yDe(1)} className="stroke-ink-3" strokeDasharray="3 3" strokeWidth={1} />
-        <text x={W - PAD} y={yDe(1) - 3} textAnchor="end" className="fill-ink-3 text-[8px]">
-          100%
-        </text>
-        {risco ? (
-          <path
-            d={risco.map((p, k) => `${k === 0 ? 'M' : 'L'}${xDe(p.t).toFixed(1)},${yDe(p.v).toFixed(1)}`).join(' ')}
-            fill="none"
-            className="stroke-ink"
-            strokeWidth={2}
-          />
-        ) : (
-          <path d={caminho} fill="none" className="stroke-accent" strokeWidth={2} />
-        )}
-        {/* As alcas do ponto escolhido. */}
-        {sel !== null &&
-          !desenhando &&
-          (['ent', 'sai'] as const).map((qual) => {
-            if ((qual === 'ent' && sel === 0) || (qual === 'sai' && sel === ultimo)) return null
-            const p = pontos[sel]!
-            const a = alcas[sel]![qual]
-            const x = xDe(p.t + a.dt)
-            const y = yDe(p.v + a.dv)
-            return (
-              <g key={qual}>
-                <line x1={xDe(p.t)} y1={yDe(p.v)} x2={x} y2={y} stroke="#f6a23c" strokeWidth={1} />
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={4}
-                  fill="#1a1a1d"
-                  stroke="#f6a23c"
-                  strokeWidth={1.5}
-                  className="cursor-move"
-                  data-alca={qual}
-                  onPointerDown={(e) => {
-                    e.stopPropagation()
-                    ;(e.target as Element).setPointerCapture?.(e.pointerId)
-                    setPuxando({ i: sel, qual })
-                  }}
-                >
-                  <title>Alça: puxe para mudar a suavidade e a inclinacao. Alt solta da outra.</title>
-                </circle>
-              </g>
-            )
-          })}
-        {pontos.map((p, i) => (
-          <circle
-            key={i}
-            cx={xDe(p.t)}
-            cy={yDe(p.v)}
-            r={i === ultimo ? 4 : 5}
-            className={[
-              i === ultimo ? 'cursor-pointer fill-ink-3' : 'cursor-grab fill-ink',
-              i === sel ? 'stroke-[#f6a23c]' : 'stroke-accent',
-            ].join(' ')}
-            // Desenhando, os pontos nao pegam o clique: o risco comeca onde
-            // ele clicar, mesmo que seja em cima de um ponto.
-            style={desenhando ? { pointerEvents: 'none' } : undefined}
-            strokeWidth={1.5}
-            onPointerDown={(e) => {
-              e.stopPropagation()
-              setEscolhido(i)
-              if (i === ultimo) return // o fim nao anda, mas a alca dele sim
-              ;(e.target as Element).setPointerCapture?.(e.pointerId)
-              setArrastando(i)
-            }}
-            onDoubleClick={(e) => {
-              e.stopPropagation()
-              if (i === 0 || i === ultimo || pontos.length <= 2) return
-              onChange(pontos.filter((_, k) => k !== i))
-              setEscolhido(null)
-            }}
-          >
-            <title>
-              {i === ultimo
-                ? 'Fim: tamanho normal'
-                : `${Math.round(p.v * 100)}% em ${Math.round(p.t * 100)}% da entrada${i > 0 ? ' — clique duplo apaga' : ''}`}
-            </title>
-          </circle>
-        ))}
-      </svg>
-      {sel !== null && !desenhando && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-sm border border-line bg-elevated/60 px-1.5 py-1">
-          <span className="mr-0.5 text-[10px] text-ink-3">
-            {sel === 0 ? 'Início' : sel === ultimo ? 'Fim' : `Ponto ${sel + 1}`}:
-          </span>
-          {(
-            [
-              ['suave', 'Easy ease', 'Alças deitadas: a curva chega e sai devagar deste ponto'],
-              ['auto', 'Auto', 'Volta a suavidade automática'],
-              ['quina', 'Quina', 'Chega e sai reta, sem suavizar'],
-            ] as const
-          ).map(([forma, rotulo, dica]) => (
-            <button
-              key={forma}
-              type="button"
-              title={dica}
-              onClick={() => formaDoPonto(sel, forma)}
-              className="rounded-sm border border-line bg-elevated px-1.5 py-0.5 text-[10px] text-ink-2 hover:text-ink"
-            >
-              {rotulo}
-            </button>
-          ))}
-          <label className="ml-1 flex min-w-[110px] flex-1 items-center gap-1.5 text-[10px] text-ink-3" title="O comprimento das alças: mais longa, mais suave">
-            Suavidade
-            <input
-              type="range"
-              min={0.02}
-              max={1}
-              step={0.01}
-              value={Math.min(Math.max(suavidadeDe(sel), 0.02), 1)}
-              onChange={(e) => mudarSuavidade(sel, Number(e.target.value))}
-              aria-label="Suavidade do ponto escolhido"
-              className="dangai-range min-w-0 flex-1"
-            />
-            <span className="tnum w-7 text-right">{Math.round(suavidadeDe(sel) * 100)}%</span>
-          </label>
-        </div>
-      )}
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        <button
-          type="button"
-          onClick={() => setDesenhando((v) => !v)}
-          aria-pressed={desenhando}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
+      <div ref={caixa} className="relative min-h-[150px] flex-1">
+        <svg
+          ref={svg}
+          viewBox={`0 0 ${w} ${h}`}
+          tabIndex={0}
+          aria-label="Curva da entrada da legenda"
           className={[
-            'flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[10px]',
-            desenhando ? 'border-accent bg-accent-dim text-ink' : 'border-line bg-elevated text-ink-2 hover:text-ink',
+            'absolute inset-0 h-full w-full touch-none select-none rounded-sm bg-bg outline-none ring-1 ring-inset',
+            desenhando ? 'cursor-crosshair ring-accent' : 'ring-line focus-visible:ring-line-strong',
           ].join(' ')}
+          onPointerDown={(e) => {
+            svg.current?.focus({ preventScroll: true })
+            if (!desenhando) {
+              if (e.target === svg.current) setEscolhido(null)
+              return
+            }
+            svg.current?.setPointerCapture(e.pointerId)
+            setRisco([noGrafico(e)])
+          }}
+          onPointerMove={(e) => {
+            if (desenhando) {
+              if (!risco) return
+              const p = noGrafico(e)
+              // So anda para a frente no tempo: a curva e uma funcao do tempo.
+              if (p.t > risco.at(-1)!.t) setRisco([...risco, p])
+              return
+            }
+            if (!pega) return
+            const p = noGrafico(e)
+            if (pega.qual === 'ponto') mover(pega.i, { t: e.shiftKey ? pega.de.t : p.t, v: comIma(p.v) })
+            else puxarAlca(pega.i, pega.qual, p, e.altKey)
+          }}
+          onPointerUp={() => {
+            setPega(null)
+            if (desenhando && risco && risco.length > 2) {
+              // As pontas sao fixas: o risco que encosta nelas sai, senao sobram dois pontos no mesmo instante.
+              const miolo = risco.filter((p) => p.t > 0.03 && p.t < 0.97)
+              onChange(simplificar([{ t: 0, v: risco[0]!.v }, ...miolo, { t: 1, v: 1 }]))
+              setDesenhando(false)
+              setEscolhido(null)
+            }
+            setRisco(null)
+          }}
+          onPointerCancel={() => {
+            setPega(null)
+            setRisco(null)
+          }}
+          onKeyDown={(e) => {
+            // Com o grafico na mao, o Delete apaga o ponto -- e nunca o bloco da linha do tempo.
+            const passo = e.shiftKey ? 0.05 : 0.01
+            const anda: Record<string, [number, number]> = { ArrowUp: [0, passo], ArrowDown: [0, -passo], ArrowLeft: [-passo, 0], ArrowRight: [passo, 0] }
+            const seta = anda[e.key]
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+              if (podeApagar(sel)) apagar(sel)
+            } else if (seta && sel !== null) {
+              mover(sel, { t: pontos[sel]!.t + seta[0], v: pontos[sel]!.v + seta[1] })
+            } else if (e.key === 'Escape' && (sel !== null || desenhando)) {
+              setEscolhido(null)
+              setDesenhando(false)
+            } else return
+            e.preventDefault()
+            e.stopPropagation()
+          }}
         >
-          <Pencil size={9} strokeWidth={1.75} />
-          {desenhando ? 'Risque no gráfico...' : 'Desenhar a mão'}
-        </button>
-        {PRONTAS.filter((p) => !ocultas.includes(p.nome)).map((p) => (
-          <span key={p.nome} className="group/pronta flex items-center rounded-sm border border-line bg-elevated">
+          {/* A grade: o tamanho em %, o tempo em segundos. A linha de 100% e o tamanho normal. */}
+          {niveis.map((v) => (
+            <g key={v}>
+              <line x1={MARGEM.esq} x2={w - MARGEM.dir} y1={yDe(v)} y2={yDe(v)} stroke={v === 1 ? 'rgb(255 255 255 / 0.32)' : 'rgb(255 255 255 / 0.07)'} strokeDasharray={v === 1 ? '4 4' : undefined} />
+              <text x={MARGEM.esq - 7} y={yDe(v) + 3} textAnchor="end" className={['tnum text-[9px]', v === 1 ? 'fill-ink-2' : 'fill-ink-3'].join(' ')}>
+                {Math.round(v * 100)}%
+              </text>
+            </g>
+          ))}
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            <g key={t}>
+              <line x1={xDe(t)} x2={xDe(t)} y1={MARGEM.cima} y2={h - MARGEM.baixo} stroke="rgb(255 255 255 / 0.07)" />
+              <text x={xDe(t)} y={h - 6} textAnchor={t === 0 ? 'start' : t === 1 ? 'end' : 'middle'} className="tnum fill-ink-3 text-[9px]">
+                {segundos(t * duracao)}
+              </text>
+            </g>
+          ))}
+
+          {risco ? (
+            <path
+              d={risco.map((p, k) => `${k === 0 ? 'M' : 'L'}${xDe(p.t).toFixed(1)},${yDe(p.v).toFixed(1)}`).join(' ')}
+              fill="none"
+              className="stroke-ink"
+              strokeWidth={2}
+            />
+          ) : (
+            <>
+              <path d={`${caminho} L${xDe(1)},${yDe(0)} L${xDe(0)},${yDe(0)} Z`} className="fill-accent/[0.07]" pointerEvents="none" />
+              <path d={caminho} fill="none" className="stroke-accent" strokeWidth={2} strokeLinejoin="round" pointerEvents="none" />
+              {/* A linha larga e invisivel: e ela que se clica para por um ponto. */}
+              <path
+                d={caminho}
+                data-linha-da-curva
+                fill="none"
+                stroke="transparent"
+                strokeWidth={16}
+                style={desenhando ? { pointerEvents: 'none' } : undefined}
+                className={pontos.length < PONTOS_MAX ? 'cursor-copy' : undefined}
+                onPointerMove={(e) => setNaLinha(pega ? null : noGrafico(e).t)}
+                onPointerLeave={() => setNaLinha(null)}
+                onPointerDown={(e) => {
+                  const novo = porPontoNaLinha(pontos, noGrafico(e).t)
+                  setNaLinha(null)
+                  if (!novo) return
+                  svg.current?.setPointerCapture(e.pointerId)
+                  onChange(novo.curva)
+                  setEscolhido(novo.indice)
+                  const p = novo.curva[novo.indice]!
+                  setPega({ i: novo.indice, qual: 'ponto', de: { t: p.t, v: p.v } })
+                }}
+              />
+            </>
+          )}
+
+          <circle ref={bolinha} r={3} className="fill-ink" opacity={risco ? 0 : 0.85} pointerEvents="none" />
+
+          {/* As alcas do ponto escolhido. */}
+          {sel !== null &&
+            !desenhando &&
+            (['ent', 'sai'] as const).map((qual) => {
+              if ((qual === 'ent' && sel === 0) || (qual === 'sai' && sel === ultimo)) return null
+              const p = pontos[sel]!
+              const a = alcas[sel]![qual]
+              const x = xDe(p.t + a.dt)
+              const y = Math.min(Math.max(yDe(p.v + a.dv), 5), h - 5)
+              return (
+                <g key={qual}>
+                  <line x1={xDe(p.t)} y1={yDe(p.v)} x2={x} y2={y} stroke="#f6a23c" strokeWidth={1.25} pointerEvents="none" />
+                  <circle cx={x} cy={y} r={4} fill="#17171a" stroke="#f6a23c" strokeWidth={1.75} pointerEvents="none" />
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={10}
+                    fill="transparent"
+                    data-alca={qual}
+                    className="cursor-move"
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      svg.current?.setPointerCapture(e.pointerId)
+                      setPega({ i: sel, qual, de: { t: p.t, v: p.v } })
+                    }}
+                  >
+                    <title>Puxe para mudar a curva. Alt solta esta alça da outra.</title>
+                  </circle>
+                </g>
+              )
+            })}
+
+          {pontos.map((p, i) => (
+            <g key={i}>
+              <rect
+                x={xDe(p.t) - 4.5}
+                y={yDe(p.v) - 4.5}
+                width={9}
+                height={9}
+                rx={2}
+                transform={`rotate(45 ${xDe(p.t)} ${yDe(p.v)})`}
+                className={i === sel ? 'fill-[#f6a23c]' : i === ultimo ? 'fill-ink-3' : 'fill-ink'}
+                stroke="#0a0a0b"
+                strokeWidth={1.5}
+                pointerEvents="none"
+              />
+              <circle
+                cx={xDe(p.t)}
+                cy={yDe(p.v)}
+                r={11}
+                fill="transparent"
+                data-ponto={i}
+                // Desenhando, os pontos nao pegam o clique: o risco comeca onde ele clicar.
+                style={desenhando ? { pointerEvents: 'none' } : undefined}
+                className={i === ultimo ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  svg.current?.focus({ preventScroll: true })
+                  setEscolhido(i)
+                  if (i === ultimo) return
+                  svg.current?.setPointerCapture(e.pointerId)
+                  setPega({ i, qual: 'ponto', de: { t: p.t, v: p.v } })
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation()
+                  if (podeApagar(i)) apagar(i)
+                }}
+              />
+            </g>
+          ))}
+
+          {rotulo && !desenhando && (
+            <g pointerEvents="none" transform={`translate(${Math.min(Math.max(xDe(rotulo.t), MARGEM.esq + 44), w - 58)} ${Math.max(yDe(rotulo.v) - 26, 4)})`}>
+              <rect x={-44} y={0} width={88} height={16} rx={4} fill="#26262b" />
+              <text x={0} y={11.5} textAnchor="middle" className="tnum fill-ink text-[10px]">
+                {Math.round(rotulo.v * 100)}% · {segundos(rotulo.t * duracao)}
+              </text>
+            </g>
+          )}
+        </svg>
+      </div>
+
+      {/* A linha de baixo tem sempre a mesma altura: escolher um ponto nao empurra nada. */}
+      <div className="flex h-7 shrink-0 items-center gap-2 text-[11px] text-ink-3">
+        {sel !== null && !desenhando ? (
+          <>
+            <div className="flex w-[210px] shrink-0">
+              <Segmentos
+                opcoes={[
+                  { valor: 'suave' as const, rotulo: 'Suave', title: 'Chega e sai devagar deste ponto (easy ease)' },
+                  { valor: 'auto' as const, rotulo: 'Automático', title: 'O Dangai arredonda sozinho' },
+                  { valor: 'reta' as const, rotulo: 'Reta', title: 'Chega e sai em linha reta' },
+                ]}
+                ativo={(f) => formaDe(sel) === f}
+                onChange={(f) => formaDoPonto(sel, f)}
+              />
+            </div>
+            {sel !== ultimo && (
+              <ValorDigitavel
+                texto={`${Math.round(pontos[sel]!.v * 100)}%`}
+                numero={pontos[sel]!.v * 100}
+                aplicar={(n) => mover(sel, { t: pontos[sel]!.t, v: n / 100 })}
+                className="w-11 text-[11px] text-ink-2"
+              />
+            )}
+            <span className="tnum">{segundos(pontos[sel]!.t * duracao)}</span>
+            {podeApagar(sel) && (
+              <button type="button" onClick={() => apagar(sel)} title="Apagar este ponto (Delete, ou dois cliques nele)" aria-label="Apagar o ponto" className="ml-auto grid size-7 place-items-center rounded-sm hover:bg-white/[0.05] hover:text-danger">
+                <Trash2 size={13} strokeWidth={1.5} />
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="min-w-0 truncate">
+              {desenhando ? 'Risque a curva no gráfico, da esquerda para a direita.' : 'Clique na linha para criar um ponto e arraste.'}
+            </span>
             <button
               type="button"
               onClick={() => {
-                onChange(p.curva)
+                setDesenhando((v) => !v)
                 setEscolhido(null)
               }}
-              className="px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink"
+              aria-pressed={desenhando}
+              className={[
+                'ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2',
+                desenhando ? 'bg-accent-dim text-ink' : 'text-ink-2 hover:bg-white/[0.05] hover:text-ink',
+              ].join(' ')}
             >
-              {p.nome}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const novas = [...ocultas, p.nome]
-                setOcultas(novas)
-                gravarOcultas(novas)
-              }}
-              aria-label={`Esconder a curva pronta ${p.nome}`}
-              title="Esconder esta pronta (o restaurar traz de volta)"
-              className="pr-1 text-[10px] text-ink-3 opacity-0 hover:text-danger group-hover/pronta:opacity-100"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {guardadas.map((g) => (
-          <span key={g.nome} className="group/curva flex items-center rounded-sm border border-accent/40 bg-elevated">
-            <button
-              type="button"
-              onClick={() => onChange(g.curva)}
-              className="px-1.5 py-0.5 text-[10px] text-ink-2 hover:text-ink"
-            >
-              {g.nome}
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportarCurva(g.nome, g.curva)}
-              aria-label={`Exportar a curva ${g.nome}`}
-              title="Exportar para um arquivo .dangai-curva (para mandar para outra pessoa)"
-              className="px-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/curva:opacity-100"
-            >
-              <Upload size={9} strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              onClick={() => removerCurvaDeEntrada(g.nome)}
-              aria-label={`Apagar a curva ${g.nome}`}
-              className="pr-1 text-[10px] text-ink-3 opacity-0 hover:text-danger group-hover/curva:opacity-100"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {nomeando ? (
-          <input
-            autoFocus
-            value={nome}
-            maxLength={30}
-            placeholder="Nome da curva"
-            onChange={(e) => setNome(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') {
-                salvarCurvaDeEntrada(nome, curva)
-                setNomeando(false)
-                setNome('')
-              }
-              if (e.key === 'Escape') setNomeando(false)
-            }}
-            onBlur={() => {
-              if (nome.trim()) salvarCurvaDeEntrada(nome, curva)
-              setNomeando(false)
-              setNome('')
-            }}
-            className="w-28 rounded-sm border border-accent bg-elevated px-1.5 py-0.5 text-[10px] text-ink focus:outline-none"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNomeando(true)}
-            className="rounded-sm border border-dashed border-line px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink-2"
-          >
-            + Salvar curva
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void importarCurva().then(setRecado)}
-          title="Importar uma curva que alguém exportou (.dangai-curva)"
-          className="flex items-center gap-1 rounded-sm border border-dashed border-line px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink-2"
-        >
-          <Download size={9} strokeWidth={2} />
-          Importar
-        </button>
-        <button
-          type="button"
-          onClick={() => void exportarCurva('curva', pontos)}
-          title="Exportar a curva que está no gráfico agora"
-          className="flex items-center gap-1 rounded-sm border border-dashed border-line px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink-2"
-        >
-          <Upload size={9} strokeWidth={2} />
-          Exportar a atual
-        </button>
-        {recado && <span className="w-full text-[10px] text-accent">{recado}</span>}
-      </div>
-      <p className="mt-1 text-[10px] leading-relaxed text-ink-3">
-        Arraste os pontos, ou desenhe a mão. Clique num ponto para ver as alças (Alt solta uma da outra). Clique duplo
-        no vazio cria um ponto; num ponto, apaga.
-        {ocultas.length > 0 && (
-          <>
-            {' '}
-            <button
-              type="button"
-              onClick={() => {
-                setOcultas([])
-                gravarOcultas([])
-              }}
-              className="text-ink-2 underline decoration-dotted underline-offset-2 hover:text-ink"
-            >
-              Restaurar as {ocultas.length} prontas escondidas
+              <Pencil size={12} strokeWidth={1.5} />
+              {desenhando ? 'Cancelar' : 'Desenhar à mão'}
             </button>
           </>
         )}
-      </p>
+      </div>
+    </div>
+  )
+}
+
+/** Uma curva em miniatura: o nome "Repique duplo" nao diz como ela e; o desenho diz. */
+function Miniatura({ curva }: { curva: CurvaDaEntrada }) {
+  const d = Array.from({ length: 33 }, (_, k) => {
+    const t = k / 32
+    return `${k === 0 ? 'M' : 'L'}${(4 + t * 52).toFixed(1)},${(28 - Math.min(escalaDaEntrada(curva, t), 1.6) * 15).toFixed(1)}`
+  }).join(' ')
+  return (
+    <svg viewBox="0 0 60 32" className="h-6 w-full" aria-hidden>
+      <line x1={4} x2={56} y1={13} y2={13} stroke="rgb(255 255 255 / 0.14)" strokeDasharray="2 3" />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const mesma = (a: CurvaDaEntrada, b: CurvaDaEntrada): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** As curvas prontas e as dele, em miniaturas. */
+export function CurvasProntas({ curva, onChange }: { curva: CurvaDaEntrada; onChange: (curva: CurvaDaEntrada) => void }) {
+  const guardadas = useProject((s) => s.curvasDeEntrada)
+  const [ocultas, setOcultas] = useState<string[]>(lerOcultas)
+  const [nomeando, setNomeando] = useState(false)
+  const [nome, setNome] = useState('')
+  const [recado, setRecado] = useState<string | null>(null)
+  const salvar = (): void => {
+    if (nome.trim()) salvarCurvaDeEntrada(nome, curva)
+    setNomeando(false)
+    setNome('')
+  }
+  const mudarOcultas = (lista: string[]): void => {
+    setOcultas(lista)
+    gravarOcultas(lista)
+  }
+
+  const cartao = (c: { nome: string; curva: CurvaDaEntrada }, dele: boolean) => {
+    const ativa = mesma(c.curva, curva)
+    return (
+      <div key={`${dele ? 'dele' : 'pronta'}-${c.nome}`} className="group/curva relative">
+        <button
+          type="button"
+          onClick={() => onChange(c.curva)}
+          aria-pressed={ativa}
+          title={c.nome}
+          className={[
+            'flex w-full flex-col items-center gap-0.5 rounded-sm px-1 pt-1 pb-1.5 transition-colors',
+            ativa ? 'bg-accent-dim text-accent ring-1 ring-inset ring-accent' : 'bg-elevated text-ink-3 hover:text-ink-2',
+          ].join(' ')}
+        >
+          <Miniatura curva={c.curva} />
+          <span className={['line-clamp-2 w-full text-center text-[10px] leading-[1.1]', ativa ? 'text-ink' : 'text-ink-2'].join(' ')}>{c.nome}</span>
+        </button>
+        <span className="absolute right-0.5 top-0.5 hidden gap-0.5 rounded-[4px] bg-black/70 group-hover/curva:flex">
+          {dele && (
+            <button type="button" onClick={() => void exportarCurva(c.nome, c.curva)} aria-label={`Exportar a curva ${c.nome}`} title="Exportar para um arquivo (para mandar para outra pessoa)" className="grid size-4 place-items-center text-ink-2 hover:text-ink">
+              <Upload size={9} strokeWidth={2} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => (dele ? removerCurvaDeEntrada(c.nome) : mudarOcultas([...ocultas, c.nome]))}
+            aria-label={`${dele ? 'Apagar' : 'Esconder'} a curva ${c.nome}`}
+            title={dele ? 'Apagar' : 'Esconder esta pronta'}
+            className="grid size-4 place-items-center text-ink-2 hover:text-danger"
+          >
+            <X size={10} strokeWidth={2} />
+          </button>
+        </span>
+      </div>
+    )
+  }
+
+  const acao = 'grid size-6 place-items-center rounded-sm text-ink-3 hover:bg-white/[0.05] hover:text-ink'
+  return (
+    <div className="flex min-h-0 flex-col gap-1.5">
+      <div className="flex items-center">
+        <span className="flex-1 text-[11px] text-ink-3">Curvas prontas</span>
+        <button type="button" onClick={() => setNomeando(true)} aria-label="Salvar esta curva" title="Salvar a curva do gráfico com um nome" className={acao}>
+          <Plus size={13} strokeWidth={1.75} />
+        </button>
+        <button type="button" onClick={() => void importarCurva().then(setRecado)} aria-label="Importar uma curva" title="Importar uma curva que alguém exportou (.dangai-curva)" className={acao}>
+          <Download size={12} strokeWidth={1.75} />
+        </button>
+        <button type="button" onClick={() => void exportarCurva('curva', curva)} aria-label="Exportar a curva" title="Exportar a curva que está no gráfico agora" className={acao}>
+          <Upload size={12} strokeWidth={1.75} />
+        </button>
+      </div>
+      {nomeando && (
+        <input
+          autoFocus
+          value={nome}
+          maxLength={30}
+          placeholder="Nome da curva"
+          onChange={(e) => setNome(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') salvar()
+            if (e.key === 'Escape') setNomeando(false)
+          }}
+          onBlur={salvar}
+          className="w-full rounded-sm border border-accent bg-elevated px-2 py-1 text-[11px] text-ink focus:outline-none"
+        />
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1">
+        {guardadas.map((g) => cartao(g, true))}
+        {PRONTAS.filter((p) => !ocultas.includes(p.nome)).map((p) => cartao(p, false))}
+      </div>
+      {ocultas.length > 0 && (
+        <button type="button" onClick={() => mudarOcultas([])} className="self-start text-[10px] text-ink-3 underline decoration-dotted underline-offset-2 hover:text-ink">
+          Trazer de volta as {ocultas.length} escondidas
+        </button>
+      )}
+      {recado && <span className="text-[10px] text-accent">{recado}</span>}
     </div>
   )
 }

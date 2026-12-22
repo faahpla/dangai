@@ -61,21 +61,22 @@ export function tipoDaSelecao(s: ProjectState): TipoDaSelecao | null {
  * ela deixa ver o video inteiro sem soltar o bloco escolhido.
  */
 export const usePainel = create<{
-  doVideo: boolean
+  /** Um assunto que nao e estado do projeto (Legendas e Sons sao: captionsOpen e binsOpen). */
+  aba: 'video' | 'estilo' | 'transicao' | null
   secoes: Readonly<Record<TipoDaSelecao, Secao>>
-  fila: boolean
-  alternarFila: () => void
-}>((set, get) => ({
-  doVideo: false,
+  /** null = ele nunca escolheu: abre sozinha quando cabe (VisaoGeral). */
+  fila: boolean | null
+  mostrarFila: (fila: boolean) => void
+}>((set) => ({
+  aba: null,
   secoes: { bloco: 'quadro', clipe: 'quadro', texto: 'quadro', motion: 'quadro', clean: 'quadro', ajuste: 'quadro' },
   /*
    * A FILA DE CENAS (as miniaturas em ordem, de arrastar para reordenar): ela
    * repetia a faixa Cenas da linha do tempo e, no Long Form, mostrava 10 de
-   * 594. Fica escondida ate ele pedir; a escolha e lembrada.
+   * 594. Fica no pe da aba Video, quando sobra altura; a escolha dele e lembrada.
    */
   fila: lerFila(),
-  alternarFila: () => {
-    const fila = !get().fila
+  mostrarFila: (fila) => {
     set({ fila })
     try {
       localStorage.setItem('dangai.filaDeCenas', fila ? '1' : '0')
@@ -85,20 +86,36 @@ export const usePainel = create<{
   },
 }))
 
-function lerFila(): boolean {
+function lerFila(): boolean | null {
   try {
-    return localStorage.getItem('dangai.filaDeCenas') === '1'
+    const v = localStorage.getItem('dangai.filaDeCenas')
+    return v === null ? null : v === '1'
   } catch {
-    return false
+    return null
   }
 }
 
-/** A aba Video: fecha Legendas e Bins, e o bloco escolhido continua escolhido. */
-export function verVideo(): void {
+/** Video, Estilo ou Transicao: fecha Legendas e Sons, e o bloco escolhido continua escolhido. */
+export function verAba(aba: 'video' | 'estilo' | 'transicao'): void {
+  fecharOsOutros()
+  usePainel.setState({ aba })
+}
+
+/** O que esta escolhido (o bloco ou o clipe). Sem nada escolhido, o bloco debaixo da agulha. */
+export function verSelecao(): void {
+  const s = useProject.getState()
+  fecharOsOutros()
+  usePainel.setState({ aba: null })
+  if (tipoDaSelecao(s) === null && s.plan) {
+    const i = s.plan.scenes.findIndex((c) => s.playhead >= c.start && s.playhead < c.end)
+    s.selectScene(i < 0 ? 0 : i)
+  }
+}
+
+function fecharOsOutros(): void {
   const s = useProject.getState()
   if (s.captionsOpen) s.openCaptions(false)
   if (s.binsOpen) s.openBins(false)
-  usePainel.setState({ doVideo: true })
 }
 
 /** Uma secao do que esta escolhido (Quadro, Movimento, Efeitos...). */
@@ -106,14 +123,15 @@ export function verSecao(secao: Secao): void {
   const s = useProject.getState()
   const tipo = tipoDaSelecao(s)
   if (tipo) usePainel.setState((p) => ({ secoes: { ...p.secoes, [tipo]: secao } }))
-  if (s.captionsOpen) s.openCaptions(false)
-  if (s.binsOpen) s.openBins(false)
-  usePainel.setState({ doVideo: false })
+  fecharOsOutros()
+  usePainel.setState({ aba: null })
 }
 
 /*
- * Escolher um bloco ou um clipe de video, ou abrir Legendas/Bins, sai da aba
- * Video: o clique dele diz o que ele quer ver.
+ * Escolher um bloco ou um clipe de video, ou abrir Legendas/Sons, sai da aba
+ * Video: o clique dele diz o que ele quer ver. No Estilo e na Transicao ele FICA
+ * onde esta ao trocar de bloco -- e assim que se poe a mesma transicao em varios
+ * cortes --, e so o clipe das faixas ou outro assunto o tira de la.
  */
 useProject.subscribe((s, p) => {
   // Clipe que acabou de nascer (texto, motion, imagem): abre no que ele e, e nao na secao do anterior.
@@ -123,9 +141,10 @@ useProject.subscribe((s, p) => {
       usePainel.setState((x) => ({ secoes: { ...x.secoes, [tipo]: 'quadro' } }))
     }
   }
-  if (!usePainel.getState().doVideo) return
+  const aba = usePainel.getState().aba
+  if (aba === null) return
   const escolheuBloco = s.selectedScene !== p.selectedScene && s.selectedScene !== null
   const escolheuClipe = s.clipeSelecionado !== p.clipeSelecionado && s.clipeSelecionado?.tipo === 'video'
   const abriu = (s.captionsOpen && !p.captionsOpen) || (s.binsOpen && !p.binsOpen)
-  if (escolheuBloco || escolheuClipe || abriu) usePainel.setState({ doVideo: false })
+  if ((escolheuBloco && aba === 'video') || escolheuClipe || abriu) usePainel.setState({ aba: null })
 })

@@ -48,17 +48,17 @@ export function BarraDeEtapas({ compacta = false }: { compacta?: boolean }) {
               title={`${i + 1}. ${e.nome}: ${e.dica}`}
               className={[
                 'flex h-7 items-center gap-1.5 rounded-sm px-2 text-[12px] transition-colors',
-                aqui ? 'bg-accent-dim font-medium text-ink ring-1 ring-inset ring-accent' : 'text-ink-3 hover:bg-elevated hover:text-ink-2',
+                aqui ? 'bg-white/[0.09] font-medium text-ink' : 'text-ink-3 hover:bg-elevated hover:text-ink-2',
                 ocupado && !aqui ? 'opacity-50' : '',
               ].join(' ')}
             >
-              {feita ? (
-                <Check size={12} strokeWidth={2} className="text-accent" />
-              ) : (
-                <Icone size={12} strokeWidth={1.5} className={aqui ? 'text-accent' : ''} />
-              )}
+              {/* O icone da etapa fica sempre: no "so o icone", dois certos lado a lado nao diziam qual era qual. */}
+              <span className="relative">
+                <Icone size={14} strokeWidth={1.6} className={aqui ? 'text-accent' : ''} />
+                {feita && <Check size={9} strokeWidth={3.5} className="absolute -right-1 -bottom-1 rounded-full bg-bg p-px text-accent" />}
+              </span>
               {/* Na barra do editor apertada, so os icones (o mesmo "compacto" dos outros botoes de la). */}
-              <span className={compacta ? 'hidden' : 'group-data-[compacto]/barra:hidden'}>{e.nome}</span>
+              <span className={compacta ? 'hidden' : 'nome-do-botao group-data-[compacto]/barra:hidden'}>{e.nome}</span>
             </button>
           </Fragment>
         )

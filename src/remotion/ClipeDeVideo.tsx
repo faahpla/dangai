@@ -52,12 +52,18 @@ export function ClipeDeVideo({
       />
     )
   }
+  /*
+   * NO PLAYER, O MEIO DO QUADRO. Parado, o <video> vai para o instante exato em
+   * que o quadro comeca -- e uma conta que da 1,99999 em vez de 2 mostra o quadro
+   * de tras. Meio quadro adiante cai sempre dentro do certo.
+   */
+  const meio = getRemotionEnvironment().isRendering ? 0 : 0.5
   return (
     <OffthreadVideo
       src={src}
       muted
       transparent={transparent}
-      trimBefore={trimBefore}
+      trimBefore={meio ? (trimBefore ?? 0) + meio : trimBefore}
       playbackRate={velocidade}
       // No player: espera o clipe abrir em vez de deixar o audio
       // correr na frente (ver useEspera no Preview). O render ignora.

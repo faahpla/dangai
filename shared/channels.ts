@@ -23,6 +23,7 @@ import type {
   RespostaDoBatismo,
   EventoDoDownload,
   MotorDoAncut,
+  JaCortado,
   NomeLido,
   PedidoDeCorte,
   PedidoDeDownload,
@@ -65,8 +66,10 @@ export const IPC = {
   ondaDetalhada: 'audio:onda-detalhada',
   medirSom: 'som:medir',
   importImages: 'images:import',
+  encostarNoSom: 'captions:encostar',
   expandDrop: 'drop:expand',
   reframeImage: 'images:reframe',
+  montagemDaInteira: 'images:montagem-da-inteira',
   readScript: 'script:read',
   listSfx: 'sfx:list',
   listFontes: 'fontes:list',
@@ -85,6 +88,7 @@ export const IPC = {
   ancutMotor: 'ancut:motor',
   ancutLerNome: 'ancut:ler-nome',
   ancutPastaDoAnime: 'ancut:pasta-do-anime',
+  ancutJaCortado: 'ancut:ja-cortado',
   ancutEscolherVideos: 'ancut:escolher-videos',
   ancutCortar: 'ancut:cortar',
   ancutCancelar: 'ancut:cancelar',
@@ -171,6 +175,10 @@ export const IPC = {
   prepararCenaDeAnime: 'anime:preparar',
   abrirCenaDeAnime: 'anime:abrir',
   letraJaponesa: 'anime:letra-japonesa',
+  /** O plano (close, meio, aberto) e a barra preta das cenas da Biblioteca. */
+  planosDasCenas: 'biblioteca:planos',
+  /** (2.30) O Conferir: um quadro de cada cena, com as cabecas e a barra preta. */
+  quadrosParaConferir: 'conferir:quadros',
   estadoDoRecorte: 'anime:estado-do-recorte',
   baixarRecorte: 'anime:baixar-recorte',
   progressoDoRecorte: 'anime:progresso-do-recorte',
@@ -527,6 +535,12 @@ export interface PedacoDoTrecho {
   sentence: number
 }
 
+/** De quando a quando uma palavra soa, em segundos. */
+export interface TempoFalado {
+  start: number
+  end: number
+}
+
 export interface ScriptBlock {
   /**
    * Os trechos originais, quando este e a JUNCAO de dois ou mais.
@@ -578,6 +592,8 @@ export type { PerfilDoMeuJeito } from './meu-jeito'
 import type { PerfilDoMeuJeito } from './meu-jeito'
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios, VideoDaGravacao } from './edicao-de-audio'
 import type { LugarDoRosto, RostoDoProjeto } from './rosto'
+import type { PlanoDaCena } from './plano-da-cena'
+import type { QuadroVisto } from './conferir'
 import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from './anime'
 import type { PedidoDoResumo, ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from './resumo-de-manga'
 
@@ -878,9 +894,13 @@ export interface DangaiBridge {
     focus?: readonly { focusX: number; focusY: number; focusAuto?: boolean; inteira?: boolean }[],
     /** A parte de cada arquivo, quando o usuario soltou pastas. null = sem parte. */
     sections?: readonly ({ index: number; name: string } | null)[],
+    /** Quem a frase de cada arquivo cita: com varios na cena, o enquadramento segue essa pessoa. */
+    citados?: readonly (readonly string[])[],
   ): Promise<IpcResult<ImageAsset[]>>
   /** Recorta de novo com outro enquadramento. Resolve com a URL da nova versao. */
   reframeImage(args: ReframeArgs): Promise<IpcResult<string>>
+  /** A montagem da imagem inteira no lugar que ele escolheu (a fonte da camera livre). */
+  montagemDaInteira(path: string, focusX: number, focusY: number): Promise<IpcResult<string>>
   /**
    * Resolve o que foi solto: pasta vira parte, arquivo continua arquivo.
    *
@@ -908,6 +928,8 @@ export interface DangaiBridge {
    */
   libraryClipStrip(path: string): Promise<IpcResult<TiraDaCena>>
   sincronizarLegendas(audioPath: string, palavras: readonly string[]): Promise<IpcResult<LegendasSincronizadas>>
+  /** (2.30) O comeco de cada palavra encostado na subida do som. Sem modelo: menos de um segundo. */
+  encostarNoSom(audioPath: string, palavras: readonly TempoFalado[]): Promise<IpcResult<TempoFalado[]>>
   /**
    * Prepara um arquivo para a faixa de video: devolve a URL que toca (o .mov
    * vira WebM com transparencia), o tipo, a duracao e o aspecto.
@@ -1067,6 +1089,8 @@ export interface DangaiBridge {
   ancutLerNome(video: string): Promise<IpcResult<NomeLido | null>>
   /** Em que pasta da saida o anime cai, e as que ja existem. */
   ancutPastaDoAnime(anime: string): Promise<IpcResult<{ pasta: string; existentes: string[] } | null>>
+  /** O episodio que ja esta cortado no lugar deste pedido (null = livre). */
+  ancutJaCortado(pedido: PedidoDeCorte): Promise<IpcResult<JaCortado | null>>
   /** O dialogo de escolher os episodios (videos) para cortar (vazio = desistiu). */
   ancutEscolherVideos(): Promise<IpcResult<string[]>>
   /** Corta um episodio; volta como acabou (o andamento chega por onAncutEvento). */
@@ -1209,6 +1233,9 @@ export interface DangaiBridge {
   abrirCenaDeAnime(imagem: ImagemDoAnime): Promise<IpcResult<CenaDeAnimePronta>>
   /** A URL da letra com kanji, tirada do Windows. null = este PC nao tem. */
   letraJaponesa(): Promise<IpcResult<string | null>>
+  /** Uma resposta por pedido, na ordem; null = nao deu para olhar. Guardado no perfil. */
+  quadrosParaConferir(pedidos: readonly { path: string; instante: number; duracao?: number }[]): Promise<IpcResult<(QuadroVisto | null)[]>>
+  planosDasCenas(pedidos: readonly { quadro: string; marca: string }[]): Promise<IpcResult<(PlanoDaCena | null)[]>>
   estadoDoRecorte(): Promise<IpcResult<EstadoDoRecorte>>
   baixarRecorte(): Promise<IpcResult<void>>
   onProgressoDoRecorte(listener: (fracao: number) => void): () => void

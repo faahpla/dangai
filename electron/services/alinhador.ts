@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { alinharPalavras, type TempoDaPalavra, type Vocabulario } from '@shared/alinhar'
+import { encostarNoSom, volumeDaVoz } from '@shared/ataque-da-fala'
 import { ffmpegPath } from './ffmpeg-path'
 
 /**
@@ -318,5 +319,12 @@ export async function alinharAoAudio(
   if (!tempos) return null
   const comNota = tempos.filter((t) => t.score > 0)
   const score = comNota.reduce((a, t) => a + t.score, 0) / Math.max(comNota.length, 1)
-  return { tempos, score }
+  // (2.30) O modelo marca em passos de 20 ms, quase sempre depois de a voz subir:
+  // o comeco de cada palavra encosta onde a onda abre.
+  return { tempos: encostarNoSom(tempos, volumeDaVoz(audio, TAXA)), score }
+}
+
+/** So o encosto, sem o modelo: para projeto ja sincronizado antes da 2.30. Leva menos de um segundo. */
+export async function encostarNoAudio<T extends { start: number; end: number }>(audioPath: string, palavras: readonly T[]): Promise<T[]> {
+  return encostarNoSom(palavras, volumeDaVoz(await lerAudio(audioPath), TAXA))
 }

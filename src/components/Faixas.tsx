@@ -43,6 +43,8 @@ export interface Ima {
   tolerancia: number
   /** Cortes dos blocos, agulha e bordas de clipes -- menos as do clipe `ignorar`. */
   alvos: (ignorar: string | null) => readonly number[]
+  /** So os cortes entre blocos: e neles que o ESTALO de um som gruda (2.30). */
+  cortes?: readonly number[]
   /** Mostra (ou apaga, com null) a linha de onde grudou. */
   mostrar: (t: number | null) => void
 }
@@ -65,14 +67,23 @@ export function alinhar(t: number, ima: Ima, ignorar: string | null): { t: numbe
 /**
  * Um trecho inteiro sendo arrastado: gruda pelo COMECO ou pelo FIM, o que
  * estiver mais perto de um alvo. Devolve o novo comeco e o ponto que grudou.
+ *
+ * (2.30) O som curto gruda antes pelo ESTALO: e a pancada dele, e nao a borda do
+ * clipe, que tem de cair no corte.
  */
 export function alinharTrecho(
   at: number,
   dur: number,
   ima: Ima,
   ignorar: string | null,
+  estalo?: number,
 ): { at: number; linha: number | null } {
   if (!ima.ligado) return { at, linha: null }
+  if (estalo !== undefined && ima.cortes) {
+    let perto: number | null = null
+    for (const c of ima.cortes) if (c >= estalo && Math.abs(c - at - estalo) < Math.abs((perto ?? Infinity) - at - estalo)) perto = c
+    if (perto !== null && Math.abs(perto - at - estalo) < ima.tolerancia) return { at: perto - estalo, linha: perto }
+  }
   const inicio = alinhar(at, ima, ignorar)
   const fim = alinhar(at + dur, ima, ignorar)
   const dInicio = inicio.grudou ? Math.abs(inicio.t - at) : Infinity
@@ -295,6 +306,8 @@ export interface ClipeDaFaixa {
   /** Duracao do arquivo e de onde o trecho parte, para mostrar o pedaco certo da onda. */
   arquivoSec?: number
   inicioSec?: number
+  /** (2.30) Onde o som bate, contado do comeco do clipe. So nos sons curtos. */
+  estalo?: number
   fadeInSec?: number
   fadeOutSec?: number
   /** Miniatura (imagem). */
@@ -449,7 +462,7 @@ export function GrupoDeFaixas({
     const c = clipes.find((x) => x.id === g.id)
     if (!c) return
     if (g.tipo === 'mover') {
-      const { at, linha } = alinharTrecho(Math.max(0, timeAt(event.clientX) - g.pega), c.toca, ima, c.id)
+      const { at, linha } = alinharTrecho(Math.max(0, timeAt(event.clientX) - g.pega), c.toca, ima, c.id, c.estalo)
       // (2.22) Faixa trancada nao recebe clipe: o arrastado fica na faixa dele.
       const sob = faixaEm(event.clientY)
       const alvo = trancadas.includes(sob) ? c.faixa : sob

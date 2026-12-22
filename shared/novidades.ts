@@ -20,6 +20,27 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.30.0',
+    itens: [
+      'Tela de edição redesenhada: os assuntos (Bloco, Legendas, Estilo, Transição, Sons e Vídeo) ficam numa barra ao lado, e cada painel usa a largura toda, sem buraco e sem rolar. Em Configurações > Aparência você escolhe os botões com ícone e nome ou só com o ícone.',
+      'Biblioteca nova: as séries viram capas. Abra uma, escolha a temporada e clique no número do episódio (ou do capítulo do mangá). “Continuar” guarda as últimas que você abriu, e a busca acha pelo nome, pelo personagem ou por “s01e42”.',
+      'Bloco, legenda e voz começam juntos: o corte e a legenda caem no ponto em que o som da palavra sobe. Em projeto antigo, abra Legendas e clique em “Sincronizar com a narração”.',
+      'Passar quadro a quadro mostra sempre o quadro certo.',
+      'Transições: glitch e papel rasgado, e zoom que entra e que sai refeitos.',
+      'Entrada da legenda com curva de verdade: clique na linha para criar um ponto, arraste e puxe as alças. O projeto novo já nasce com a última pontuação que você usou.',
+      'Cor certa no vídeo pronto: o vermelho e o rosa saíam um pouco alaranjados no arquivo. Agora ele sai com a mesma cor da prévia.',
+      'Conferir, no alto da tela: antes de renderizar, o Dangai olha o vídeo e aponta rosto em close demais, barra preta, personagem cortado pela borda, cena repetida, som mais alto que a voz e som fora do corte. Clique no aviso e ele leva até a cena. Nos sons, o “Arrumar” resolve sozinho.',
+      'Biblioteca: cena em close e cena com barra preta aparecem marcadas, e o botão “Sem close” tira os closes da lista.',
+      'Enquadramento automático melhor: o Dangai acha a cabeça do personagem mesmo de lado ou de longe e, quando a frase cita alguém, a cena se centra nessa pessoa.',
+      'Imagem e clipe que já vêm em pé (9:16) e “Imagem inteira” agora também se mexem com o mouse na prévia. O zoom sobe só o necessário, e nunca abre barra preta.',
+      'Som que encaixa sozinho: solte um efeito perto de um corte e a batida dele cai no corte. Se ele cobrir a voz, o volume desce. Para soltar livre, desligue o ímã.',
+      'Cortar silêncios: a respiração e o estalo de boca no meio da pausa não enganam mais, e as pausas saem inteiras.',
+      'A voz não cai mais de volume no fim da frase.',
+      'Legenda: “a”, “o”, “de”, “que”, “me” e outras palavrinhas não ficam mais sozinhas na tela; elas vão junto com a palavra seguinte. Em projeto antigo, clique em “Refazer” no painel de Legenda.',
+      'Cortar episódios: o nome do arquivo é lido direito (“E06” não vira mais episódio 1), e o Dangai avisa antes de cortar por cima de um episódio que já existe.',
+    ],
+  },
+  {
     versao: '2.29.0',
     itens: [
       'Vídeo com você: a legenda não fica mais um instante no lugar errado quando a tela troca (só você, dividida, só anime). Cada palavra já aparece no lugar da tela em que ela fica.',

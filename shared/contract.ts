@@ -163,6 +163,8 @@ export const transcriptSchema = z.object({
    * Transcricao salva antes disto existir nao tem o campo.
    */
   alinhado: z.boolean().optional(),
+  /** (2.30) O comeco de cada palavra ja esta encostado na subida do som (ataque-da-fala.ts). */
+  noSom: z.boolean().optional(),
 })
 export type Transcript = z.infer<typeof transcriptSchema>
 
@@ -262,6 +264,9 @@ export const TRANSITIONS = [
   'pan-right',
   'pan-up',
   'pan-down',
+  // (2.30) A imagem quebra em faixas, e o papel rasga ao meio.
+  'glitch',
+  'papel',
 ] as const
 export type Transition = (typeof TRANSITIONS)[number]
 
@@ -271,6 +276,8 @@ export const TRANSITIONS_NA_TELA = [
   'crossfade',
   'zoom-in',
   'zoom-out',
+  'glitch',
+  'papel',
   'light',
   'pan-left',
   'pan-right',
@@ -310,6 +317,8 @@ export const TRANSITION_FRAMES: Readonly<Record<Transition, number>> = {
   'pan-right': 9,
   'pan-up': 9,
   'pan-down': 9,
+  glitch: 10, // 417ms: cinco poses de dois quadros
+  papel: 18, // 751ms: a rachadura desce, depois abre
 }
 
 /**
@@ -1390,7 +1399,7 @@ export const captionScaleSchema = z
  * quando ele chega um pouco antes do som) e FECHAR OS VAOS curtos entre uma
  * legenda e a seguinte, em vez de piscar tela vazia no meio da frase.
  */
-export const regrasDaLegendaSchema = z.object({
+const camposDasRegras = z.object({
   /** Quantas palavras dividem a mesma legenda (se couberem nos caracteres). */
   palavras: z.number().int().min(1).max(4),
   /** Teto de caracteres. Palavra maior que isso fica sozinha, inteira. */
@@ -1403,7 +1412,18 @@ export const regrasDaLegendaSchema = z.object({
   adiantar: z.number().min(0).max(0.3),
   /** Vao ate este tamanho (s) e fechado: a legenda fica ate a proxima. 0 desliga. */
   fecharVaos: z.number().min(0).max(2),
+  /** (2.30) Ja conta com a palavra encostada no som (ver regrasDaLegendaSchema). */
+  noSom: z.boolean().optional(),
 })
+/**
+ * O "adiantar" de 40 ms era o padrao para disfarcar o sincronizador, que marcava a
+ * palavra depois de a voz subir. Desde a 2.30 a palavra ja comeca no som, e os 40 ms
+ * punham a legenda um quadro antes do bloco: quem tinha o padrao antigo passa a zero.
+ */
+export const regrasDaLegendaSchema = z.preprocess((v) => {
+  const r = v as { adiantar?: unknown; noSom?: unknown } | null
+  return r && typeof r === 'object' && r.adiantar === 0.04 && r.noSom !== true ? { ...r, adiantar: 0, noSom: true } : v
+}, camposDasRegras)
 export type RegrasDaLegenda = z.infer<typeof regrasDaLegendaSchema>
 
 export const REGRAS_DA_LEGENDA_PADRAO: RegrasDaLegenda = {
@@ -1411,8 +1431,9 @@ export const REGRAS_DA_LEGENDA_PADRAO: RegrasDaLegenda = {
   caracteres: 10,
   minimo: 0.45,
   maximo: 2,
-  adiantar: 0.04,
+  adiantar: 0,
   fecharVaos: 0.5,
+  noSom: true,
 }
 
 export const captionStyleSchema = z.object({
@@ -2131,6 +2152,33 @@ export const CAPTION_NAO_FECHA_LINHA: readonly string[] = [
   'ao', 'aos', 'à', 'às', 'pelo', 'pela', 'pelos', 'pelas',
   // conjuncoes que abrem o que vem depois
   'e', 'ou', 'nem', 'mas', 'que', 'se', 'como', 'quando',
+]
+
+/**
+ * As que NUNCA ficam sozinhas, nem quando o par passa do teto (2.30).
+ *
+ * "Artigos, preposicoes/contracoes, pronomes e conjuncoes curtas nunca podem
+ * ficar sozinhos... precisam sempre grudar na palavra seguinte, mesmo que passe
+ * um pouco dos 12 caracteres." Com uma palavra por legenda e o teto curto, "do
+ * personagem" (13) virava "do" e "personagem": a palavrinha piscava sozinha.
+ *
+ * So as CURTAS, de ate quatro letras. As compridas da lista de cima ("desde",
+ * "quando", "sobre", "contra") continuam grudando so quando cabe: "desde
+ * recem-nascido," da 19 letras, e foi ele quem reclamou dela numa linha so.
+ */
+export const CAPTION_GRUDA_NA_SEGUINTE: readonly string[] = [
+  // artigos
+  'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas',
+  // preposicoes curtas
+  'de', 'em', 'por', 'com', 'sem', 'sob', 'para', 'pra', 'pras', 'pro', 'pros', 'até', 'ate',
+  // contracoes
+  'do', 'da', 'dos', 'das', 'dum', 'duma', 'duns', 'dumas',
+  'no', 'na', 'nos', 'nas', 'num', 'numa', 'nuns', 'numas',
+  'ao', 'aos', 'à', 'às', 'pelo', 'pela', 'pelos', 'pelas',
+  // pronomes atonos
+  'me', 'te', 'se', 'lhe', 'lhes', 'vos',
+  // conjuncoes curtas
+  'e', 'ou', 'nem', 'mas', 'que',
 ]
 
 /**

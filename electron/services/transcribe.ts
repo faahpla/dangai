@@ -264,7 +264,7 @@ export async function applyScript(
    */
   if (measured.alinhado) {
     return {
-      transcript: { ...aligned.transcript, alinhado: true },
+      transcript: { ...aligned.transcript, alinhado: true, ...(measured.noSom ? { noSom: true } : {}) },
       scriptNote: 'Legendas do roteiro, sincronizadas palavra a palavra com a narração.',
     }
   }
@@ -318,6 +318,7 @@ export async function sincronizar(
         words,
         cutCandidates: cutCandidatesFrom(words, transcript.segments),
         alinhado: true,
+        noSom: true,
       },
       nota: 'Legendas do roteiro, sincronizadas palavra a palavra com a narração.',
     }

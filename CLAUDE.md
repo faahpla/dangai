@@ -61,11 +61,41 @@ Não decodificar pela placa de vídeo: ela ignora a rotação do celular e o ros
 **Já vem tratado (2.28):** o "Pular" desliga a cadeia e volta a 100% (`cadeiaSemTratamento`); a gravação inteira sem corte sai do arquivo como veio,
 sem mono nem teto (`semTratamento` em `concluirEdicao`). "Sempre" (`audioJaTratado`) pula a etapa ao soltar a gravação.
 
-## O painel do que está escolhido (2.27)
+## Conferir, plano da cena e som no corte (2.30)
 
-"Não quero ficar scrollando pra achar alguma coisa": um assunto por aba, cada aba cabendo sem rolar em 1920x1009 com a linha do tempo alta (393 px de painel).
-As abas e os nomes por tipo (bloco, clipe, texto, motion, ajuste) moram em `SECOES` (`src/store/painel.ts`) e aparecem na `AbasDoPainel`.
-Controle novo entra na aba do assunto dele; se a aba passar da altura, divida em colunas, não empilhe.
+`assets/vision/cabeca.onnx` (MIT, vai no instalador) acha a cabeça de personagem: `electron/services/cabecas.ts`. Dela saem o enquadramento
+automático (`rostoNoClipe`; se a frase cita alguém, `quem-na-cena.ts` acha essa pessoa pelos dados do AnCut), o selo "close"/"barra preta" e o
+"Sem close" da Biblioteca (`shared/plano-da-cena.ts`, `src/store/planos.ts`) e o botão **Conferir** (`shared/conferir.ts`).
+As réguas do Conferir foram medidas nos vídeos prontos dele: aviso falso faz ele parar de olhar, então regra nova só entra medida.
+A lista da Biblioteca nunca pula de lugar: com "Sem close", só aparece até a primeira cena ainda não olhada.
+Som solto perto de um corte bate no corte (`shared/encaixar-som.ts`), só com o ímã ligado; o áudio continua entrando em 0 dB e só desce se cobrir a voz.
+Cortar silêncios: respiração (sem voz) e clique dentro da pausa contam como pausa (`temVozNoTrecho`); o que é alto nunca é cortado. Teste: `v-conferir`.
+
+## A tela de edição (2.30)
+
+"Não quero ficar scrollando pra achar alguma coisa": um assunto por vez, cada um cabendo sem rolar em 1920x1009 com a linha do tempo alta (393 px de painel).
+O trilho da esquerda (`TrilhoDoPainel`) escolhe o assunto; dentro de "Bloco", as partes por tipo (bloco, clipe, texto, motion, ajuste) moram em `SECOES`
+(`src/store/painel.ts`). Os painéis medem o próprio tamanho (`src/hooks/useLargura.ts`): largo = tudo lado a lado, estreito (vídeo deitado) = duas colunas
+ou abas. Controle novo entra no painel do assunto dele; se passar da altura, divida em colunas, não empilhe.
+Botão com nome: o nome vai numa `span.nome-do-botao`, que some quando ele escolhe "Só o ícone" (`useBotoes` em `src/store/layout.ts`); por isso todo botão precisa de `title`/`aria-label`.
+
+## Biblioteca em capas (2.30)
+
+A lista de episódios era "insana". Agora: capas (`components/biblioteca/Estante.tsx`) → temporada → números (`IndiceDaSerie.tsx`). A conta toda mora em
+`shared/estante.ts` (`montarEstante`, `indiceDaSerie`, `chaveEpisodio`), testada com 22 mil cenas inventadas em `v-estante`: nunca varrer a biblioteca dele para testar.
+Abrir uma série pela aba Mangás filtra a grade pelo tipo (`tipoDaEstante`), senão mistura com o anime.
+
+## Som, corte e legenda no mesmo ponto (2.30)
+
+`shared/ataque-da-fala.ts` acha onde o som da palavra sobe, e o alinhador e o whisper devolvem os tempos já ali (`transcript.noSom`). O bloco corta nesse ponto e a
+legenda da primeira palavra começa no mesmo quadro (`legendasDoPlano`). Tempo novo de palavra passa por aí; projeto antigo, por `ressincronizarLegendas`. Teste: `v-sincronia`.
+
+## Transições e cor do arquivo (2.30)
+
+`glitch` e `papel` usam texturas sorteadas uma vez (`src/remotion/texturas-da-transicao.ts`): nada de `Math.random` no quadro, senão a prévia e o MP4 discordam.
+Conferidas quadro a quadro contra o MP4. Dangai antigo não abre projeto com elas.
+**A cor:** o Remotion manda JPEG (BT.601) para o ffmpeg e diz que é 709; todo vídeo saía com o vermelho puxando para o laranja. `electron/services/cor-do-render.ts`
+troca o filtro, e `v-cor-do-render` falha se uma versão nova do Remotion mudar o texto dele.
 
 ## As cenas de anime (2.25)
 

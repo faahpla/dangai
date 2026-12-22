@@ -1,31 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AudioLines, Merge, Plus, RotateCcw, Scissors, SlidersHorizontal } from 'lucide-react'
-import { activeWordIndex, VIDEO_FPS, type RegrasDaLegenda } from '@shared/contract'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AudioLines, Merge, PenLine, Plus, RotateCcw, Scissors, SlidersHorizontal } from 'lucide-react'
+import { activeWordIndex, VIDEO_FPS, type CaptionBlock, type RegrasDaLegenda } from '@shared/contract'
 import { useProject, formatTimecode } from '@/store/project'
+import { botaoDaBarra, Divisoria } from './barra'
+import { Interruptor } from './painel'
 
 /**
  * O editor de legendas, no jeito do LegendAI dele.
  *
- * "Tem opcoes que eu queria ter, que tem no LegendAI: botao pra mesclar com a
- * proxima, opcao de editar o que esta escrito, regras da lingua portuguesa."
- * Mesclar, dividir e corrigir ja existiam aqui -- mas escondidos: mesclar pedia
- * selecionar dois blocos e apertar M, corrigir pedia clique duplo numa palavra.
- * Quem nao sabia nao achava. Agora tudo esta a vista, onde ele ja procura no
- * LegendAI:
+ * (2.30) O TEXTO CORRIDO: cada legenda e uma ficha, na ordem em que e dita, e o
+ * video inteiro cabe na tela. Era uma lista com uma palavra por linha: 140 linhas,
+ * quase todas vazias, para achar uma.
  *
- *   - clicar no TEXTO edita a legenda inteira; Enter confirma, Esc desiste
- *   - o "+" entre duas legendas junta a de cima com a de baixo
- *   - editando, "Dividir no cursor" parte a legenda onde o cursor esta
- *   - o traco entre duas palavras continua dividindo com um clique
+ *   - clicar escolhe a legenda e leva a agulha ate ela
+ *   - clicar de novo (ou Editar) abre o texto; Enter confirma, Esc desiste
+ *   - o "+" entre duas junta; o risco entre duas palavras divide
+ *   - Shift+clique escolhe um pedaco inteiro, Ctrl+clique uma a uma
  *
- * Os tempos nunca sao inventados: mesclar usa o inicio da primeira e o fim da
+ * Os tempos nunca sao inventados: juntar usa o inicio da primeira e o fim da
  * ultima, dividir usa o instante real da palavra que abre a nova.
  */
 export function CaptionEditor() {
   const captions = useProject((s) => s.captions)
   const captionsEdited = useProject((s) => s.captionsEdited)
-  const playhead = useProject((s) => s.playhead)
-  const alinhado = useProject((s) => s.transcript?.alinhado === true)
+  const ligada = useProject((s) => s.captionsEnabled)
+  const alternar = useProject((s) => s.toggleCaptions)
+  const alinhado = useProject((s) => s.transcript?.alinhado === true && s.transcript.noSom === true)
   const temPalavras = useProject((s) => (s.transcript?.words.length ?? 0) > 0)
   const busy = useProject((s) => s.busy)
   const mergeCaptions = useProject((s) => s.mergeCaptions)
@@ -33,62 +33,97 @@ export function CaptionEditor() {
   const editCaptionText = useProject((s) => s.editCaptionText)
   const resetCaptions = useProject((s) => s.resetCaptions)
   const ressincronizar = useProject((s) => s.ressincronizarLegendas)
-  const setPlayhead = useProject((s) => s.setPlayhead)
-  const setPlaying = useProject((s) => s.setPlaying)
+  // So o indice, e nao a agulha: com 1.500 legendas (Long Form) a lista se refaria a cada quadro.
+  const noAr = useProject((s) => {
+    const q = Math.round(s.playhead * VIDEO_FPS)
+    return s.captions.findIndex((b) => q >= b.from && q < b.from + b.durationInFrames)
+  })
+  /** O primeiro quadro de cada bloco do video: a ficha que abre um bloco leva o numero dele. */
+  const scenes = useProject((s) => s.plan?.scenes)
+  const blocoQueAbre = useMemo(() => {
+    const m = new Map<number, number>()
+    let k = 0
+    captions.forEach((c, i) => {
+      let abriu: number | null = null
+      while (scenes && k < scenes.length && Math.round(scenes[k]!.start * VIDEO_FPS) <= c.from + 1) abriu = ++k
+      if (abriu !== null) m.set(i, abriu)
+    })
+    return m
+  }, [captions, scenes])
 
   const [selected, setSelected] = useState<readonly number[]>([])
   const [editing, setEditing] = useState<number | null>(null)
   const [regrasAbertas, setRegrasAbertas] = useState(false)
-  const listRef = useRef<HTMLDivElement | null>(null)
 
   const ordered = [...selected].sort((a, b) => a - b)
-  const contiguous =
-    ordered.length >= 2 && ordered.at(-1)! - ordered[0]! + 1 === ordered.length
+  const contiguous = ordered.length >= 2 && ordered.at(-1)! - ordered[0]! + 1 === ordered.length
+  const uma = ordered.length === 1 ? ordered[0]! : null
+  const escolhida = uma !== null ? captions[uma] : undefined
 
-  // Bloco que esta no ar agora, para acompanhar a reproducao.
-  const currentFrame = Math.round(playhead * VIDEO_FPS)
-  const activeIndex = captions.findIndex(
-    (block) => currentFrame >= block.from && currentFrame < block.from + block.durationInFrames,
-  )
-
-  const toggle = useCallback((index: number, additive: boolean) => {
-    setSelected((previous) => {
-      if (!additive) return previous.length === 1 && previous[0] === index ? [] : [index]
-      return previous.includes(index)
-        ? previous.filter((item) => item !== index)
-        : [...previous, index]
-    })
-  }, [])
-
-  // Mesclar e dividir mudam os indices; manter a selecao antiga apontaria para
-  // blocos que nao existem mais.
-  const merge = useCallback(() => {
-    if (!contiguous) return
-    mergeCaptions(ordered)
-    setSelected([ordered[0]!])
-  }, [contiguous, ordered, mergeCaptions])
-
-  const mesclarComAProxima = (index: number): void => {
-    mergeCaptions([index, index + 1])
+  // O clique le a selecao de agora sem refazer as 1.500 fichas a cada escolha.
+  const agora = useRef({ selected })
+  agora.current = { selected }
+  const clicar = useCallback((index: number, tecla: 'nenhuma' | 'ctrl' | 'shift') => {
+    const atual = agora.current.selected
+    if (tecla === 'ctrl') {
+      setSelected(atual.includes(index) ? atual.filter((i) => i !== index) : [...atual, index])
+      return
+    }
+    if (tecla === 'shift' && atual.length > 0) {
+      const de = atual[atual.length - 1]!
+      const [a, b] = de < index ? [de, index] : [index, de]
+      setSelected(Array.from({ length: b - a + 1 }, (_, k) => a + k))
+      return
+    }
+    if (atual.length === 1 && atual[0] === index) {
+      setEditing(index)
+      return
+    }
     setSelected([index])
     setEditing(null)
-  }
+    const s = useProject.getState()
+    const c = s.captions[index]
+    if (c) {
+      s.setPlaying(false)
+      s.setPlayhead(c.from / VIDEO_FPS)
+    }
+  }, [])
+
+  // Juntar e dividir mudam os indices: a selecao antiga apontaria para legendas que nao existem mais.
+  const juntar = useCallback(
+    (indices: readonly number[]) => {
+      if (indices.length < 2) return
+      mergeCaptions([...indices])
+      setSelected([indices[0]!])
+      setEditing(null)
+    },
+    [mergeCaptions],
+  )
+  const juntarComAProxima = useCallback((index: number) => juntar([index, index + 1]), [juntar])
+  const dividir = useCallback(
+    (index: number, antesDaPalavra: number) => {
+      splitCaption(index, antesDaPalavra)
+      setSelected([index])
+      setEditing(null)
+    },
+    [splitCaption],
+  )
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+    const onKey = (event: KeyboardEvent): void => {
       if (editing !== null) return
       if ((event.key === 'm' || event.key === 'M') && contiguous) {
         event.preventDefault()
-        merge()
+        juntar(ordered)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [contiguous, merge, editing])
+  })
 
   if (captions.length === 0) {
     return (
-      <div className="grid flex-1 place-items-center rounded-md border border-line bg-surface px-6 text-center text-[11px] leading-relaxed text-ink-3">
+      <div className="grid flex-1 place-items-center rounded-lg bg-surface px-6 text-center text-[12px] leading-relaxed text-ink-3">
         Sem legendas ainda. Elas aparecem depois que a narração é transcrita —
         cole o roteiro para o texto sair exato.
       </div>
@@ -96,56 +131,37 @@ export function CaptionEditor() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {/*
-          Sincronizar vem primeiro porque e a queixa principal. Em projeto
-          novo ja sai sincronizado; aqui e para os que foram feitos antes, ou
-          para medir de novo depois de trocar o roteiro.
-        */}
+    <div className="enter flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5">
+        <Interruptor ligado={ligada} onChange={alternar} title="Queimar as legendas no vídeo, ou deixar sem">
+          Legenda no vídeo
+        </Interruptor>
+        <Divisoria />
+        {/* Em projeto novo ja sai sincronizado: aqui e para os antigos, ou para medir de novo. */}
         <button
           type="button"
           onClick={() => void ressincronizar()}
           disabled={!temPalavras || busy !== null}
-          title="Mede de novo onde cada palavra soa na narração (o mesmo modelo do LegendAI)"
-          className={[
-            'lift flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] disabled:opacity-40',
-            alinhado
-              ? 'border-line bg-elevated text-ink-2 hover:text-ink'
-              : 'border-accent bg-accent-dim text-ink hover:brightness-110',
-          ].join(' ')}
+          title="Leva blocos, legendas e sons para o começo da fala, onde a onda abre"
+          aria-label={alinhado ? 'Sincronizada' : 'Sincronizar com a narração'}
+          className={botaoDaBarra(alinhado ? 'normal' : 'ligado')}
         >
-          <AudioLines size={12} strokeWidth={1.5} />
-          {alinhado ? 'Sincronizada' : 'Sincronizar com a narração'}
+          <AudioLines size={14} strokeWidth={1.5} />
+          {/* Pendente, o nome fica mesmo no modo so icone: e o que ele precisa ver. */}
+          <span className={alinhado ? 'nome-do-botao' : ''}>{alinhado ? 'Sincronizada' : 'Sincronizar com a narração'}</span>
         </button>
-
         <button
           type="button"
           onClick={() => setRegrasAbertas((v) => !v)}
-          title="Palavras por legenda, duração, adiantar e fechar vaos"
-          className={[
-            'lift flex items-center gap-1.5 rounded-sm border border-line px-2.5 py-1.5 text-[11px]',
-            regrasAbertas ? 'bg-accent-dim text-ink' : 'bg-elevated text-ink-2 hover:text-ink',
-          ].join(' ')}
+          aria-expanded={regrasAbertas}
+          aria-label="Regras"
+          title="Regras: palavras por legenda, tamanho da linha, duração"
+          className={botaoDaBarra(regrasAbertas ? 'aberto' : 'normal')}
         >
-          <SlidersHorizontal size={12} strokeWidth={1.5} />
-          Regras
+          <SlidersHorizontal size={14} strokeWidth={1.5} />
+          <span className="nome-do-botao">Regras</span>
         </button>
-
-        <button
-          type="button"
-          onClick={merge}
-          disabled={!contiguous}
-          title="Mesclar as legendas selecionadas (M). Ctrl+clique seleciona mais de uma."
-          className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1.5 text-[11px] text-ink-2 hover:text-ink disabled:opacity-40"
-        >
-          <Merge size={12} strokeWidth={1.5} />
-          Mesclar{ordered.length >= 2 ? ` (${ordered.length})` : ''}
-        </button>
-
-        <div className="flex-1" />
-
-        {captionsEdited && (
+        {(captionsEdited || temPalavras) && (
           <button
             type="button"
             onClick={() => {
@@ -153,127 +169,195 @@ export function CaptionEditor() {
               setSelected([])
               setEditing(null)
             }}
-            title="Descarta as edições e refaz as legendas pelas regras"
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1.5 text-[11px] text-ink-3 hover:text-ink-2"
+            aria-label="Refazer"
+            title={
+              captionsEdited
+                ? 'Descarta as edições e refaz as legendas pelas regras'
+                : 'Refaz as legendas pelas regras de hoje (um projeto antigo guarda a quebra de quando foi feito)'
+            }
+            className={botaoDaBarra()}
           >
-            <RotateCcw size={12} strokeWidth={1.5} />
-            Refazer
+            <RotateCcw size={14} strokeWidth={1.5} />
+            <span className="nome-do-botao">Refazer</span>
           </button>
         )}
 
-        <span className="tnum text-[11px] text-ink-3">{captions.length} legendas</span>
+        {/* O que se faz com a escolhida: so aparece havendo uma. */}
+        {(escolhida || contiguous) && (
+          <>
+            <Divisoria />
+            {escolhida && uma !== null && (
+              <>
+                <button type="button" onClick={() => setEditing(uma)} title="Mudar o texto (ou clique de novo na legenda)" aria-label="Editar" className={botaoDaBarra()}>
+                  <PenLine size={14} strokeWidth={1.5} />
+                  <span className="nome-do-botao">Editar</span>
+                </button>
+                {uma < captions.length - 1 && (
+                  <button type="button" onClick={() => juntarComAProxima(uma)} title="Juntar esta legenda com a próxima" aria-label="Juntar com a próxima" className={botaoDaBarra()}>
+                    <Merge size={14} strokeWidth={1.5} />
+                    <span className="nome-do-botao">Juntar com a próxima</span>
+                  </button>
+                )}
+                {/* Aqui, e nao no meio do texto: la as legendas seguintes mudavam de lugar a cada escolha. */}
+                {escolhida.words.length > 1 && (
+                  <span className="flex min-w-0 items-center gap-1 pl-1.5 text-[12px] text-ink-3">
+                    Dividir em
+                    {escolhida.words.slice(1).map((w, k) => (
+                      <button key={k} type="button" onClick={() => dividir(uma, k + 1)} title={`A partir de "${w.text}" vira outra legenda`} className="flex h-7 items-center gap-1 rounded-sm bg-elevated px-2 text-ink-2 hover:text-ink">
+                        <Scissors size={11} strokeWidth={1.75} />
+                        {w.text}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </>
+            )}
+            {contiguous && (
+              <button type="button" onClick={() => juntar(ordered)} title="Juntar as escolhidas numa só (M)" aria-label="Juntar" className={botaoDaBarra()}>
+                <Merge size={14} strokeWidth={1.5} />
+                <span className="nome-do-botao">Juntar</span> {ordered.length}
+              </button>
+            )}
+          </>
+        )}
+
+        <span className="flex-1" />
+        <span className="tnum text-[11px] text-ink-3">
+          {escolhida
+            ? `${formatTimecode(escolhida.from / VIDEO_FPS)} — ${formatTimecode((escolhida.from + escolhida.durationInFrames) / VIDEO_FPS)}`
+            : `${captions.length} legendas`}
+        </span>
       </div>
 
-      {regrasAbertas && <PainelDeRegras />}
-
-      <div
-        ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line bg-surface"
-      >
-        {captions.map((block, index) => {
-          const isSelected = selected.includes(index)
-          const isActive = index === activeIndex
-          const texto = block.words.map((w) => w.text).join(' ')
-          const fim = (block.from + block.durationInFrames) / VIDEO_FPS
-
-          return (
-            <div key={`${block.from}-${index}`}>
-              <div
-                onPointerDown={(event) => toggle(index, event.ctrlKey || event.metaKey || event.shiftKey)}
-                className={[
-                  'group/linha flex cursor-pointer items-center gap-3 px-3 py-1.5',
-                  isSelected ? 'bg-accent-dim' : isActive ? 'bg-elevated' : 'hover:bg-elevated/50',
-                ].join(' ')}
-              >
-                <button
-                  type="button"
-                  onPointerDown={(event) => {
-                    event.stopPropagation()
-                    setPlaying(false)
-                    setPlayhead(block.from / VIDEO_FPS)
-                  }}
-                  title="Ir para este ponto"
-                  className={[
-                    'tnum w-[124px] shrink-0 whitespace-nowrap text-left text-[10.5px]',
-                    isActive ? 'text-accent' : 'text-ink-3 hover:text-ink-2',
-                  ].join(' ')}
-                >
-                  {formatTimecode(block.from / VIDEO_FPS)} — {formatTimecode(fim)}
-                </button>
-
-                {editing === index ? (
-                  <EdicaoDoTexto
-                    texto={texto}
-                    onConfirmar={(novo) => {
-                      if (novo.trim() && novo.trim() !== texto) editCaptionText(index, novo)
-                      setEditing(null)
-                    }}
-                    onDividir={(novo, palavrasAntes) => {
-                      if (novo.trim() && novo.trim() !== texto) editCaptionText(index, novo)
-                      splitCaption(index, palavrasAntes)
-                      setEditing(null)
-                      setSelected([])
-                    }}
-                    onDesistir={() => setEditing(null)}
-                  />
-                ) : (
-                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline">
-                    {block.words.map((word, wordIndex) => (
-                      <span key={`${word.from}-${wordIndex}`} className="flex items-baseline">
-                        {wordIndex > 0 && (
-                          <button
-                            type="button"
-                            onPointerDown={(event) => {
-                              event.stopPropagation()
-                              splitCaption(index, wordIndex)
-                              setSelected([])
-                            }}
-                            aria-label={`Dividir antes de ${word.text}`}
-                            title="Dividir aqui"
-                            className="mx-0.5 px-1 text-[13px] leading-none text-ink-3/60 hover:text-accent"
-                          >
-                            |
-                          </button>
-                        )}
-                        <span
-                          /*
-                           * Abre no CLICK, e nao no pointerdown. Aberto no
-                           * pointerdown, o campo nascia com foco e o proprio
-                           * mousedown devolvia o foco ao lugar clicado: o campo
-                           * perdia o foco, confirmava e fechava na hora. O
-                           * pointerdown so segura a selecao da linha.
-                           */
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setEditing(index)
-                          }}
-                          title="Clique para editar o texto"
-                          className={[
-                            'cursor-text rounded-[3px] px-0.5 text-[13px] hover:bg-elevated',
-                            // Mesma regra do video: a ultima palavra que ja comecou.
-                            isActive && activeWordIndex(block, currentFrame) === wordIndex
-                              ? 'text-accent'
-                              : 'text-ink-2',
-                          ].join(' ')}
-                        >
-                          {word.text}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {index < captions.length - 1 && (
-                <JuntarComAProxima onJuntar={() => mesclarComAProxima(index)} />
-              )}
-            </div>
-          )
-        })}
+      <div className="flex min-h-0 flex-1 gap-3">
+        <div
+          className="flex min-h-0 min-w-0 flex-1 flex-wrap content-start items-center gap-y-1.5 overflow-y-auto rounded-lg bg-surface p-3"
+          onPointerDown={(e) => {
+            if (e.target === e.currentTarget) setSelected([])
+          }}
+        >
+          {captions.map((block, index) =>
+            editing === index ? (
+              <EdicaoDoTexto
+                key={`${block.from}-${index}`}
+                texto={block.words.map((w) => w.text).join(' ')}
+                onConfirmar={(novo) => {
+                  const texto = block.words.map((w) => w.text).join(' ')
+                  if (novo.trim() && novo.trim() !== texto) editCaptionText(index, novo)
+                  setEditing(null)
+                }}
+                onDividir={(novo, palavrasAntes) => {
+                  const texto = block.words.map((w) => w.text).join(' ')
+                  if (novo.trim() && novo.trim() !== texto) editCaptionText(index, novo)
+                  dividir(index, palavrasAntes)
+                }}
+                onDesistir={() => setEditing(null)}
+              />
+            ) : (
+              <Ficha
+                key={`${block.from}-${index}`}
+                block={block}
+                index={index}
+                abre={blocoQueAbre.get(index) ?? null}
+                escolhida={selected.includes(index)}
+                noAr={index === noAr}
+                ultima={index === captions.length - 1}
+                onClicar={clicar}
+                onJuntar={juntarComAProxima}
+              />
+            ),
+          )}
+        </div>
+        {regrasAbertas && <PainelDeRegras />}
       </div>
     </div>
   )
+}
+
+/** Fim de frase: depois dela, um respiro no texto corrido. */
+const FIM_DE_FRASE = /[.!?…]["”)]*$/
+
+/** Uma legenda no texto corrido, com o "+" que a junta com a proxima. */
+const Ficha = memo(function Ficha({
+  block,
+  index,
+  abre,
+  escolhida,
+  noAr,
+  ultima,
+  onClicar,
+  onJuntar,
+}: {
+  block: CaptionBlock
+  index: number
+  /** O bloco do video que comeca aqui. */
+  abre: number | null
+  escolhida: boolean
+  noAr: boolean
+  ultima: boolean
+  onClicar: (index: number, tecla: 'nenhuma' | 'ctrl' | 'shift') => void
+  onJuntar: (index: number) => void
+}) {
+  const fimDeFrase = FIM_DE_FRASE.test(block.words.at(-1)?.text ?? '')
+  return (
+    <>
+      {/* O numero do bloco anda colado na legenda que o abre: sozinho no fim da linha ele nao dizia nada. */}
+      <span className="flex items-center">
+      {abre !== null && (
+        <span className="tnum mr-1 text-[9px] font-semibold text-ink-3" title={`O bloco ${abre} começa aqui`}>
+          {abre}
+        </span>
+      )}
+      <div
+        role="button"
+        aria-pressed={escolhida}
+        // No CLIQUE, e nao no apertar: abrir o campo no apertar perdia o foco para o proprio clique e fechava na hora.
+        onClick={(e) => onClicar(index, e.ctrlKey || e.metaKey ? 'ctrl' : e.shiftKey ? 'shift' : 'nenhuma')}
+        title={`${formatTimecode(block.from / VIDEO_FPS)} · clique leva até aqui, clique de novo edita`}
+        className={[
+          'flex h-8 cursor-pointer items-center rounded-sm px-2.5 text-[13px] transition-colors',
+          noAr ? 'bg-accent text-white' : escolhida ? 'bg-white/[0.16] text-ink' : 'bg-elevated text-ink-2 hover:bg-white/[0.12] hover:text-ink',
+          escolhida ? 'ring-1 ring-inset ring-white/60' : '',
+        ].join(' ')}
+      >
+        {noAr ? <PalavrasNoAr block={block} /> : <Palavras block={block} />}
+      </div>
+      </span>
+      {!ultima && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            onJuntar(index)
+          }}
+          title="Juntar estas duas"
+          aria-label="Juntar com a próxima"
+          className={['group/mais grid h-8 shrink-0 place-items-center text-ink-3', fimDeFrase ? 'w-6' : 'w-2.5 hover:w-5'].join(' ')}
+        >
+          <Plus size={11} strokeWidth={2.25} className="opacity-0 group-hover/mais:opacity-100" />
+        </button>
+      )}
+    </>
+  )
+})
+
+function Palavras({ block, dita = -1 }: { block: CaptionBlock; dita?: number }) {
+  return (
+    <span className="whitespace-pre">
+      {block.words.map((w, i) => (
+        <span key={i} className={i === dita ? 'font-semibold' : dita >= 0 ? 'opacity-75' : undefined}>
+          {i > 0 ? ' ' : ''}
+          {w.text}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** A legenda no ar marca a palavra dita: so ela ouve a agulha. */
+function PalavrasNoAr({ block }: { block: CaptionBlock }) {
+  const dita = useProject((s) => activeWordIndex(block, Math.round(s.playhead * VIDEO_FPS)))
+  return <Palavras block={block} dita={block.words.length > 1 ? dita : -1} />
 }
 
 /**
@@ -310,7 +394,7 @@ function EdicaoDoTexto({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="mr-2 flex items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
       <input
         ref={campo}
         autoFocus
@@ -331,7 +415,8 @@ function EdicaoDoTexto({
           }
         }}
         aria-label="Texto da legenda"
-        className="min-w-0 flex-1 select-text rounded-[3px] border border-accent bg-elevated px-1.5 py-0.5 text-[13px] text-ink focus:outline-none"
+        size={Math.max(8, texto.length + 3)}
+        className="h-8 select-text rounded-sm border border-accent bg-bg px-2 text-[13px] text-ink focus:outline-none"
       />
       <button
         type="button"
@@ -344,35 +429,10 @@ function EdicaoDoTexto({
           onDividir(campo.current.value, palavrasAntesDoCursor())
         }}
         title="Parte a legenda antes da palavra onde o cursor está"
-        className="lift flex shrink-0 items-center gap-1 rounded-sm border border-line bg-elevated px-2 py-1 text-[11px] text-ink-2 hover:text-ink disabled:opacity-40"
+        className="flex h-8 shrink-0 items-center gap-1 rounded-sm bg-elevated px-2 text-[11px] text-ink-2 hover:text-ink"
       >
         <Scissors size={11} strokeWidth={1.5} />
         Dividir no cursor
-      </button>
-    </div>
-  )
-}
-
-/**
- * A faixa fina entre duas legendas, com o "+" que junta as duas -- o mesmo
- * gesto do LegendAI. Discreta ate o mouse chegar perto, para nao poluir a
- * lista.
- */
-function JuntarComAProxima({ onJuntar }: { onJuntar: () => void }) {
-  return (
-    <div className="group/vao relative h-2 border-b border-line/60">
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.stopPropagation()
-          onJuntar()
-        }}
-        title="Mesclar com a próxima"
-        aria-label="Mesclar com a próxima"
-        className="absolute left-[64px] top-1/2 z-10 flex h-4 items-center gap-1 rounded-full border border-line bg-elevated px-1.5 text-[10px] text-ink-3 opacity-0 transition-opacity hover:border-accent hover:text-ink focus-visible:opacity-100 group-hover/vao:opacity-100 -translate-y-1/2"
-      >
-        <Plus size={9} strokeWidth={2} />
-        mesclar com a próxima
       </button>
     </div>
   )
@@ -388,7 +448,7 @@ function PainelDeRegras() {
 
   const numero = (
     rotulo: string,
-    campo: keyof RegrasDaLegenda,
+    campo: Exclude<keyof RegrasDaLegenda, 'noSom'>,
     { passo, min, max, fator = 1, sufixo }: { passo: number; min: number; max: number; fator?: number; sufixo: string },
     dica: string,
   ) => (
@@ -413,8 +473,9 @@ function PainelDeRegras() {
   )
 
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-md border border-line bg-surface px-3 py-2.5">
-      <div className="col-span-2 flex items-center justify-between gap-2 text-[11px] text-ink-2">
+    <div className="flex w-[270px] shrink-0 flex-col gap-2.5 overflow-y-auto rounded-lg bg-surface p-3">
+      <h3 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3">Regras</h3>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-2">
         <span title="Quantas palavras podem dividir a mesma legenda">Palavras por legenda</span>
         <span className="flex gap-1">
           {[1, 2, 3].map((n) => (
@@ -435,18 +496,18 @@ function PainelDeRegras() {
         </span>
       </div>
       {numero('Caracteres por linha', 'caracteres', { passo: 1, min: 4, max: 30, sufixo: '' },
-        'Teto da linha. Palavra maior que isso fica sozinha, inteira.')}
+        'Teto da linha. Palavra maior que isso fica inteira, e a palavrinha antes dela (a, de, que...) vai junto.')}
       {numero('Adiantar', 'adiantar', { passo: 10, min: 0, max: 300, fator: 1000, sufixo: 'ms' },
         'Quanto a legenda entra antes da palavra. O olho lê como "na hora" quando o texto chega um fio antes do som.')}
       {numero('Duração mínima', 'minimo', { passo: 0.05, min: 0, max: 2, sufixo: 's' },
         'Legenda curta cresce para dentro do silêncio depois dela, nunca atrasando a próxima.')}
       {numero('Duração máxima', 'maximo', { passo: 0.25, min: 0.5, max: 10, sufixo: 's' },
         'Legenda que ficaria mais que isso na tela sai antes.')}
-      {numero('Fechar vaos até', 'fecharVaos', { passo: 0.1, min: 0, max: 2, sufixo: 's' },
-        'Vão menor que isso entre duas legendas e fechado: a de cima fica até a de baixo entrar. 0 desliga.')}
-      <p className="col-span-2 text-[10.5px] leading-relaxed text-ink-3">
-        Sempre valem as regras do português: artigo, preposicao e conjuncao nunca fecham a linha —
-        descem junto com o que apresentam — e pontuacao fecha a linha.
+      {numero('Fechar vãos até', 'fecharVaos', { passo: 0.1, min: 0, max: 2, sufixo: 's' },
+        'Vão menor que isso entre duas legendas é fechado: a de cima fica até a de baixo entrar. 0 desliga.')}
+      <p className="text-[10.5px] leading-relaxed text-ink-3">
+        Sempre valem as regras do português: artigo, preposição, pronome e conjunção curta grudam na
+        palavra seguinte (“a espada”), mesmo passando um pouco do limite. Pontuação fecha a linha.
       </p>
     </div>
   )

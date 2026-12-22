@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { chaveEpisodio, montarEstante, tipoDe, type TipoDaEstante } from '@shared/estante'
+import { useVisitas } from '@/store/visitas'
+import { Estante, SeriesDaBusca } from './biblioteca/Estante'
+import { IndiceDaSerie } from './biblioteca/IndiceDaSerie'
 import {
   ChevronDown,
   ChevronLeft,
@@ -10,6 +14,7 @@ import {
   Maximize2,
   RefreshCw,
   Scissors,
+  ScanFace,
   Search,
   Sparkles,
   Star,
@@ -47,6 +52,7 @@ import { RevisarCena, useRevisarCena } from './RevisarCena'
 import { abrirMenuDoOrganizar, OrganizarAnime, type AlvoDoOrganizar } from './OrganizarAnime'
 import { abrirAcervo } from './acervo/Acervo'
 import { useCortar } from '@/store/cortar-episodios'
+import { ehClose, gravarSemClose, lerSemClose, pedirPlanos, planoDe, useSemClose, useVersaoDosPlanos } from '@/store/planos'
 
 /**
  * Busca na biblioteca de cenas que o AnCut HUB ja cortou.
@@ -96,6 +102,10 @@ const GAP = 10
 const RODAPE = 26
 /** Linhas desenhadas fora da vista, de cada lado, para o scroll nao piscar. */
 const FOLGA = 3
+
+/** Os botoes do alto da Biblioteca: sem moldura, como as barras do editor. O nome some com "So o icone". */
+const botaoDaBarra = (): string =>
+  'flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-[12px] text-ink-2 transition-colors hover:bg-white/[0.06] hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent'
 
 export function Library() {
   const open = useProject((s) => s.libraryOpen)
@@ -156,6 +166,8 @@ export function Library() {
 
   const [texto, setTexto] = useState('')
   const [anime, setAnime] = useState<string | null>(null)
+  /** (2.30) A aba da estante e do indice da serie: animes, mangas, filmes ou baixados. */
+  const [tipoDaEstante, setTipoDaEstante] = useState<TipoDaEstante>('anime')
   /*
    * A pre-selecao acontece uma vez POR ROTEIRO, e nunca depois.
    *
@@ -219,6 +231,14 @@ export function Library() {
    * sozinho a cada troca seria um clique a mais por trecho, trinta vezes.
    */
   const [maisSugestoes, setMaisSugestoes] = useState(false)
+  /*
+   * SEM CLOSE (2.30): "evita super close" foi o pedido que mais se repetiu. Fica
+   * ligado de uma abertura para outra (e so desta tela), e aparece aceso.
+   */
+  const [semClose, setSemClose] = useState(lerSemClose)
+  const [quantas, setQuantas] = useState(240)
+  /** A cena do "ir ate o clipe" aparece mesmo sendo close: foi ele que pediu. */
+  const [sempreMostra, setSempreMostra] = useState<LibraryClip | null>(null)
   const [tamanho, setTamanho] = useState(lerTamanho)
   const mudarTamanho = useCallback((v: number) => {
     const t = Math.round(Math.min(Math.max(v, TAMANHO_MIN), TAMANHO_MAX))
@@ -265,8 +285,10 @@ export function Library() {
     setMinSec(0)
     setMaxSec(0)
     setAnime(clip.anime)
+    setTipoDaEstante(tipoDe(clip))
     setEpisodio(chaveEpisodio(clip))
     setDestaque(clip.id)
+    setSempreMostra(clip)
   }, [open, irParaClipe, library, esquecerIrParaClipe])
   // O brilho dura o bastante para o olho achar o cartao, e some.
   useEffect(() => {
@@ -433,11 +455,15 @@ export function Library() {
     if (capitulos.length > 0) {
       const partes = capitulos[0]!.split(/[\\/]/)
       setAnime(partes.at(-2) ?? null)
+      setTipoDaEstante('manga')
       if (capitulos.length === 1) setEpisodio(`Mangá · ${partes.at(-1) ?? ''}`)
       return
     }
     const serie = serieDoRoteiro(contexto)
-    if (serie) setAnime(serie)
+    if (serie) {
+      setAnime(serie)
+      setTipoDaEstante('anime')
+    }
   }, [open, contexto, transcript])
 
   const favoritosSet = useMemo(() => new Set(favorites), [favorites])
@@ -477,7 +503,7 @@ export function Library() {
   /*
    * A Biblioteca nao abre despejando o acervo.
    *
-   * Sem filtro nenhum a grade mostrava as 21 mil cenas na ordem do disco --
+   * Abre na estante (as capas, ver biblioteca/Estante). Sem filtro nenhum a grade mostrava as 21 mil cenas na ordem do disco --
    * comeca em Avatar, que quase nunca e o que ele veio buscar. Palavras dele:
    * "a pagina inicial da biblioteca eu nao queria que ficasse mostrando os
    * clipes logo de cara".
@@ -486,14 +512,27 @@ export function Library() {
    * proprio roteiro, entao um filtro ja esta ativo na primeira tela.
    */
   const semFiltro =
-    !anime && !episodio && !personagem && texto.trim() === '' && !soFavoritos && replaceTarget === null && pedidoDeCena === null
+    !anime && !episodio && !personagem && texto.trim() === '' && !soFavoritos
 
-  const filtrados = useMemo(() => {
+  /** (2.30) As capas da primeira tela. So com a Biblioteca aberta: e uma passada pelo acervo inteiro. */
+  const estante = useMemo(() => (open && library ? montarEstante(library.clips) : []), [open, library])
+  const visitar = useVisitas((s) => s.visitar)
+  useEffect(() => {
+    if (open && anime && library) visitar({ anime, episodio })
+  }, [open, anime, episodio, library, visitar])
+
+  const chaveDaGrade = [texto.trim(), anime, episodio, tipoDaEstante, personagem, minSec, maxSec, soFavoritos, semClose].join('|')
+  // Filtro novo volta a pedir poucas: a grade pede o resto ao rolar.
+  useEffect(() => setQuantas(240), [chaveDaGrade])
+
+  const todosFiltrados = useMemo(() => {
     if (!library) return []
     const busca = texto.trim().toLowerCase()
     return library.clips.filter((clip) => {
       if (anime && clip.anime !== anime) return false
       if (episodio && chaveEpisodio(clip) !== episodio) return false
+      // A aba do indice vale para a serie inteira: em "Mangá", so os quadrinhos.
+      if (anime && !episodio && tipoDaEstante !== 'anime' && tipoDe(clip) !== tipoDaEstante) return false
       if (soFavoritos && !favoritosSet.has(clip.id)) return false
       if (personagem && !clip.characters.includes(personagem)) return false
       if (minSec > 0 && clip.duration < minSec) return false
@@ -509,7 +548,9 @@ export function Library() {
        */
       return textoDe(clip).includes(busca) || buscavel(clip.id).includes(busca)
     })
-  }, [library, texto, anime, episodio, personagem, minSec, maxSec, soFavoritos, favoritosSet, buscavel])
+  }, [library, texto, anime, episodio, tipoDaEstante, personagem, minSec, maxSec, soFavoritos, favoritosSet, buscavel])
+  const noEpisodioDela = sempreMostra !== null && anime === sempreMostra.anime && episodio === chaveEpisodio(sempreMostra)
+  const { clips: filtrados, olhando } = useSemClose(todosFiltrados, open && semClose && !semFiltro, quantas, noEpisodioDela ? sempreMostra.id : null)
 
   /*
    * Quantos favoritos existem NO ANIME em uso, e nao no total.
@@ -620,9 +661,19 @@ export function Library() {
       contexto,
       activeBlock,
       usadasEmOutras,
-      maisSugestoes ? MAIS_SUGESTOES : SUGESTOES,
+      // Sem close: pede com folga, para a faixa continuar cheia depois de tirar os closes.
+      (maisSugestoes ? MAIS_SUGESTOES : SUGESTOES) * (semClose ? 2 : 1),
     )
-  }, [contexto, activeBlock, replaceTarget, pedidoDeCena, usadasEmOutras, maisSugestoes])
+  }, [contexto, activeBlock, replaceTarget, pedidoDeCena, usadasEmOutras, maisSugestoes, semClose])
+  const clipesSugeridos = useMemo(() => sugestoes.map((s) => s.clip), [sugestoes])
+  const { clips: semOsCloses } = useSemClose(clipesSugeridos, open && semClose, maisSugestoes ? MAIS_SUGESTOES : SUGESTOES)
+  useEffect(() => {
+    if (open) pedirPlanos(clipesSugeridos, true)
+  }, [open, clipesSugeridos])
+  const sugestoesNaTela = useMemo(() => {
+    const ficam = new Set(semOsCloses.map((c) => c.id))
+    return sugestoes.filter((s) => ficam.has(s.clip.id))
+  }, [sugestoes, semOsCloses])
 
   /*
    * As pastas dos personagens que o trecho cita -- todos, e nao so o primeiro.
@@ -769,10 +820,10 @@ export function Library() {
               type="button"
               onClick={() => setApelidosAbertos(true)}
               title="Como você chama esses personagens no roteiro sem usar o nome"
-              className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
+              className={botaoDaBarra()}
             >
               <Tags size={12} strokeWidth={1.5} />
-              Apelidos
+              <span className="nome-do-botao">Apelidos</span>
               <span className="tnum text-[10px] text-ink-3">
                 {(nicknames[anime] ?? []).length}
               </span>
@@ -792,14 +843,14 @@ export function Library() {
                 ? `${etiquetadas.toLocaleString('pt-BR')} cenas já descritas. Etiqueta as que faltam.`
                 : 'Descobre o que aparece em cada cena (cenário, objetos, ação) para a busca alcancar as cenas sem personagem'
             }
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink disabled:opacity-40"
+            className={botaoDaBarra()}
           >
             {taggerBusy ? (
               <Loader2 size={12} strokeWidth={1.5} className="animate-spin text-accent" />
             ) : (
               <Sparkles size={12} strokeWidth={1.5} className="text-accent" />
             )}
-            Etiquetar
+            <span className="nome-do-botao">Etiquetar</span>
             {etiquetadas > 0 && (
               <span className="tnum text-[10px] text-ink-3">
                 {Math.round((etiquetadas / Math.max(library?.clips.length ?? 1, 1)) * 100)}%
@@ -838,14 +889,14 @@ export function Library() {
                     ? `Lê o que acontece nas cenas de ${anime}. ${lidas.toLocaleString('pt-BR')} de ${doAnime.toLocaleString('pt-BR')} já lidas. Precisa do Ollama aberto.`
                     : 'Abra um anime na lista ao lado para ler as cenas dele. Ler o acervo inteiro levaria dias.'
             }
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink disabled:opacity-40"
+            className={botaoDaBarra()}
           >
             {describeBusy ? (
               <Loader2 size={12} strokeWidth={1.5} className="animate-spin text-accent" />
             ) : (
               <Eye size={12} strokeWidth={1.5} className="text-accent" />
             )}
-            {describeBusy ? 'Parar leitura' : cenasDoBroll.length > 0 ? 'Ler cenas do B-roll' : 'Ler cenas'}
+            <span className={describeBusy ? '' : 'nome-do-botao'}>{describeBusy ? 'Parar leitura' : cenasDoBroll.length > 0 ? 'Ler cenas do B-roll' : 'Ler cenas'}</span>
             {!describeBusy && doAnime > 0 && (
               <span className="tnum text-[10px] text-ink-3">
                 {Math.round((lidas / doAnime) * 100)}%
@@ -857,14 +908,14 @@ export function Library() {
             onClick={() => void syncLibrary()}
             disabled={busy !== null}
             title="Procura episódios novos na pasta"
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink disabled:opacity-40"
+            className={botaoDaBarra()}
           >
             {busy ? (
               <Loader2 size={12} strokeWidth={1.5} className="animate-spin text-accent" />
             ) : (
               <RefreshCw size={12} strokeWidth={1.5} />
             )}
-            Sincronizar
+            <span className="nome-do-botao">Sincronizar</span>
           </button>
           {/* (20/11) O corte do AnCut sem sair daqui: o episodio novo aparece nesta grade. */}
           <button
@@ -874,21 +925,21 @@ export function Library() {
               useCortar.getState().abrir('arquivos')
             }}
             title="Cortar episódios em cenas (o mesmo corte do AnCut) e baixar B-roll por link"
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
+            className={botaoDaBarra()}
           >
             <Scissors size={12} strokeWidth={1.5} />
-            Cortar episódio
+            <span className="nome-do-botao">Cortar episódio</span>
           </button>
           {/* (25/11) A Biblioteca do AnCut: o que ja foi cortado, o que falta, os personagens, o elenco. */}
           <button
             type="button"
             onClick={() => abrirAcervo('animes')}
             title="O que você já cortou, o que falta cortar, os personagens e o pacote de elenco"
-            className="lift flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
+            className={botaoDaBarra()}
             data-biblioteca="acervo"
           >
             <Users size={12} strokeWidth={1.5} />
-            Acervo
+            <span className="nome-do-botao">Acervo</span>
           </button>
           <button
             type="button"
@@ -949,43 +1000,28 @@ export function Library() {
       ) : (
         <div className="flex min-h-0 flex-1">
           {replaceTarget === null && (porRoteiro || audio) ? <ScriptColumn /> : null}
-          <Rail
-            /*
-             * Com o filtro de favoritos ligado, o rail conta FAVORITOS por
-             * anime -- que e o que ele pediu: "Tensura tem seus clipes
-             * favoritos, Mushoku Tensei os seus". Sem isso o rail diria 3.211
-             * cenas de Mushoku enquanto a grade mostra as quatro marcadas.
-             */
-            clips={soFavoritos ? library.clips.filter((c) => favoritosSet.has(c.id)) : library.clips}
-            anime={anime}
-            episodio={episodio}
-            personagem={personagem}
-            /*
-             * Trocar de anime limpa o personagem, e escolher um personagem
-             * assume o anime dele. Sem isso as duas colunas brigariam: pedir
-             * "Tensura" com o Ichigo ainda marcado devolveria zero resultado, e
-             * o motivo estaria escondido dois filtros acima.
-             */
-            onAnime={(serie) => {
-              setAnime(serie)
-              setPersonagem(null)
-              // Trocar de serie zera o episodio: "S17E42" nao quer dizer nada
-              // dentro de Tensura.
-              setEpisodio(null)
-            }}
-            onEpisodio={(chave, doAnime) => {
-              setEpisodio(chave)
-              // Escolher um episodio assume a serie dele, como o personagem ja
-              // fazia -- pedir a serie de novo seria pedir duas vezes o mesmo.
-              if (chave !== null) setAnime(doAnime)
-              setPersonagem(null)
-            }}
-            onPersonagem={(nome, doAnime) => {
-              setPersonagem(nome)
-              if (nome !== null) setAnime(doAnime)
-            }}
-            onOrganizar={(e, { anime: serie, chave }) => abrirMenuDoOrganizar(e, alvoDoOrganizar(library.clips, serie, chave))}
-          />
+          {anime !== null && (
+            <IndiceDaSerie
+              // Com o filtro de favoritos, o indice conta e mostra so o que tem favorito.
+              clips={soFavoritos ? library.clips.filter((c) => favoritosSet.has(c.id)) : library.clips}
+              serie={anime}
+              capa={estante.find((i) => i.nome === anime)?.capa ?? ''}
+              episodio={episodio}
+              tipo={tipoDaEstante}
+              onTipo={setTipoDaEstante}
+              onEpisodio={(chave) => {
+                setEpisodio(chave)
+                setPersonagem(null)
+              }}
+              onVoltar={() => {
+                setAnime(null)
+                setEpisodio(null)
+                setPersonagem(null)
+                setTexto('')
+              }}
+              onOrganizar={(e, chave) => abrirMenuDoOrganizar(e, alvoDoOrganizar(library.clips, anime, chave))}
+            />
+          )}
 
           <div className="relative flex min-w-0 flex-1 flex-col">
             <Filtros
@@ -1001,6 +1037,12 @@ export function Library() {
               totalFavoritos={totalFavoritos}
               onFavoritos={() => setSoFavoritos((v) => !v)}
               total={filtrados.length}
+              semClose={semClose}
+              olhando={olhando}
+              onSemClose={() => {
+                gravarSemClose(!semClose)
+                setSemClose(!semClose)
+              }}
               tamanho={tamanho}
               onTamanho={mudarTamanho}
             />
@@ -1012,6 +1054,19 @@ export function Library() {
               inteira continua logo abaixo, com todos os filtros de sempre. E
               e sugestao mesmo -- nada entra no video sem ele clicar.
             */}
+            {anime === null && texto.trim() !== '' && (
+              <SeriesDaBusca
+                itens={estante}
+                texto={texto}
+                onAbrir={(nome) => {
+                  setAnime(nome)
+                  setTipoDaEstante('anime')
+                  setEpisodio(null)
+                  setPersonagem(null)
+                  setTexto('')
+                }}
+              />
+            )}
             {anime !== null && (
               <PersonagensDoAnime
                 clips={soFavoritos ? library.clips.filter((c) => favoritosSet.has(c.id)) : library.clips}
@@ -1021,9 +1076,9 @@ export function Library() {
                 onPersonagem={setPersonagem}
               />
             )}
-            {sugestoes.length > 0 && (
+            {sugestoesNaTela.length > 0 && (
               <Sugestoes
-                candidatos={sugestoes}
+                candidatos={sugestoesNaTela}
                 escolhidos={porRoteiro ? marcadosNaFrase() : escolhidos}
                 favoritos={favoritosSet}
                 onFavoritar={(id) => void toggleFavorite(id)}
@@ -1069,11 +1124,24 @@ export function Library() {
             )}
 
             {semFiltro ? (
-              <Comeco animes={library.animes.length} cenas={library.clips.length} />
+              <Estante
+                itens={estante}
+                tipo={tipoDaEstante}
+                onTipo={setTipoDaEstante}
+                onAbrir={(nome, ep) => {
+                  setAnime(nome)
+                  setEpisodio(ep)
+                  setPersonagem(null)
+                }}
+              />
             ) : (
               <Grade
                 clips={filtrados}
-                chave={[texto.trim(), anime, episodio, personagem, minSec, maxSec, soFavoritos].join('|')}
+                chave={chaveDaGrade}
+                olhando={olhando}
+                onPertoDoFim={() => {
+                  if (semClose && filtrados.length >= quantas) setQuantas((v) => v + 240)
+                }}
                 escolhidos={replaceTarget !== null ? [] : porRoteiro ? marcadosNaFrase() : escolhidos}
                 usadas={usadasEmOutras}
                 favoritos={favoritosSet}
@@ -1356,25 +1424,12 @@ function SemBiblioteca({ mensagem }: { mensagem: string }) {
 
 // ---------------------------------------------------------------------- rail
 
-interface RailProps {
-  clips: readonly LibraryClip[]
-  anime: string | null
-  /** Chave "S17E42", ou null para o anime inteiro. */
-  episodio: string | null
-  personagem: string | null
-  onAnime: (v: string | null) => void
-  onEpisodio: (chave: string | null, doAnime: string) => void
-  onPersonagem: (nome: string | null, doAnime: string | null) => void
-  /** (23/11) O botao direito num anime ou episodio: organizar (OrganizarAnime). */
-  onOrganizar?: (e: React.MouseEvent, alvo: { anime: string; chave?: string }) => void
-}
-
 /**
  * Os clipes que representam um anime (um por episodio) ou um episodio (o
  * primeiro), so do que veio do corte: pasta solta e manga nao tem o que
  * organizar no motor.
  */
-export function alvoDoOrganizar(clips: readonly LibraryClip[], anime: string, chave?: string): AlvoDoOrganizar {
+function alvoDoOrganizar(clips: readonly LibraryClip[], anime: string, chave?: string): AlvoDoOrganizar {
   const porEpisodio = new Map<string, LibraryClip>()
   for (const c of clips) {
     if (c.anime !== anime || c.solto || c.manga) continue
@@ -1383,246 +1438,6 @@ export function alvoDoOrganizar(clips: readonly LibraryClip[], anime: string, ch
     if (!porEpisodio.has(k)) porEpisodio.set(k, c)
   }
   return { tipo: chave ? 'episodio' : 'anime', anime, ...(chave ? { chave } : {}), clipes: [...porEpisodio.values()] }
-}
-
-/**
- * A etiqueta do episodio, na mesma forma que a pasta do AnCut usa. Num
- * quadrinho de manga, o capitulo: "Mangá · Capítulo 45".
- */
-export function chaveEpisodio(clip: LibraryClip): string {
-  if (clip.manga) return `Mangá · ${clip.manga.capitulo}`
-  // (18/11) Os arquivos soltos da pasta: "Soltos", ou a subpasta ("Baixados").
-  if (clip.solto) return clip.solto.pasta ?? 'Soltos'
-  if (clip.broll) return `B-roll · ${clip.broll.titulo}`
-  if (clip.filme) return clip.filme.ano ? `Filme · ${clip.filme.ano}` : 'Filme'
-  return `S${pad(clip.season)}E${pad(clip.episode)}`
-}
-
-/**
- * Animes, e os personagens DENTRO de cada anime.
- *
- * A lista corrida nao servia: com seis series o rail virava cem nomes em uma
- * coluna so, com Rimuru, Rudeus e Ichigo lado a lado ordenados por contagem. O
- * personagem pertence a uma serie -- a lista tem que dizer isso.
- *
- * A contagem nao e enfeite: e ela que mostra de cara que dois tercos das cenas
- * nao tem personagem nenhum identificado, que e o buraco que so o passo 2 fecha.
- */
-function Rail({
-  clips,
-  anime,
-  episodio,
-  personagem,
-  onAnime,
-  onEpisodio,
-  onPersonagem,
-  onOrganizar,
-}: RailProps) {
-  // Grupo aberto na mao. O do anime selecionado abre sozinho, entao aqui so
-  // entra o que o usuario abriu por conta.
-  const [abertos, setAbertos] = useState<readonly string[]>([])
-  const [episodiosAbertos, setEpisodiosAbertos] = useState<readonly string[]>([])
-
-  const { animes, porAnime, episodios, semRosto } = useMemo(() => {
-    const contagemAnime = new Map<string, number>()
-    /** anime -> personagem -> quantas cenas */
-    const dentro = new Map<string, Map<string, number>>()
-    /** anime -> episodio -> quantas cenas */
-    const eps = new Map<string, Map<string, number>>()
-    let sem = 0
-
-    for (const clip of clips) {
-      contagemAnime.set(clip.anime, (contagemAnime.get(clip.anime) ?? 0) + 1)
-      if (clip.characters.length === 0 && !clip.manga) sem += 1
-
-      const doAnime = dentro.get(clip.anime) ?? new Map<string, number>()
-      for (const nome of clip.characters) {
-        doAnime.set(nome, (doAnime.get(nome) ?? 0) + 1)
-      }
-      dentro.set(clip.anime, doAnime)
-
-      const chave = chaveEpisodio(clip)
-      const osEps = eps.get(clip.anime) ?? new Map<string, number>()
-      osEps.set(chave, (osEps.get(chave) ?? 0) + 1)
-      eps.set(clip.anime, osEps)
-    }
-
-    // Em ordem ALFABETICA, animes e personagens: e pelo nome que ele procura.
-    // O personagem pelo nome que a tela mostra (natural), e nao pelo cru:
-    // "Nanami, Ryuusui" aparece como "Ryusui Nanami" e entra no R.
-    const ordenar = (m: Map<string, number>, rotulo: (nome: string) => string = (nome) => nome): [string, number][] =>
-      [...m.entries()].sort((a, b) => rotulo(a[0]).localeCompare(rotulo(b[0]), 'pt-BR', { sensitivity: 'base' }))
-
-    return {
-      animes: ordenar(contagemAnime),
-      porAnime: new Map([...dentro].map(([serie, nomes]) => [serie, ordenar(nomes, natural)])),
-      /*
-       * Episodio ordenado do MAIOR para o menor, e nao por contagem.
-       *
-       * A ordem existe para um uso so, dito por ele: "eu vou fazer o corte dele
-       * la e na hora de montar o recap aqui no dangai eu vou ir direto no ep
-       * recem cortado". O recem-cortado e sempre o de numero maior, entao ele
-       * fica na primeira linha sem depender de nenhuma data.
-       */
-      episodios: new Map(
-        [...eps].map(([serie, mapa]) => [
-          serie,
-          // Pelo numero: "Capítulo 45" antes do "Capítulo 9" (o S01E50 ja vinha
-          // com zeros, e nao muda).
-          [...mapa.entries()].sort((a, b) => b[0].localeCompare(a[0], 'en', { numeric: true })),
-        ]),
-      ),
-      semRosto: sem,
-    }
-  }, [clips])
-
-  const alternar = (serie: string): void => {
-    setAbertos((atual) =>
-      atual.includes(serie) ? atual.filter((s) => s !== serie) : [...atual, serie],
-    )
-  }
-
-  const alternarEpisodios = (serie: string): void => {
-    setEpisodiosAbertos((atual) =>
-      atual.includes(serie) ? atual.filter((s) => s !== serie) : [...atual, serie],
-    )
-  }
-
-  return (
-    <nav className="w-[210px] shrink-0 overflow-y-auto border-r border-line p-3">
-      <Titulo>Anime</Titulo>
-      <Item ativo={anime === null && episodio === null} onClick={() => onAnime(null)} contagem={clips.length}>
-        Todos
-      </Item>
-      {animes.map(([nome, n]) => {
-        const eps = episodios.get(nome) ?? []
-        /*
-         * O anime escolhido abre os episodios sozinho, pelo mesmo motivo do
-         * grupo de personagem: escolher a serie e dizer "e daqui que eu quero".
-         */
-        const aberto = episodiosAbertos.includes(nome) || anime === nome
-
-        return (
-          <div key={nome}>
-            <div className="flex items-center">
-              {/*
-                A seta e o nome sao alvos SEPARADOS: abrir a lista de episodios
-                e escolher a serie inteira sao duas intencoes, e juntar as duas
-                obrigaria a escolher a serie so para dar uma espiada nos
-                episodios dela.
-              */}
-              <button
-                type="button"
-                onClick={() => alternarEpisodios(nome)}
-                aria-label={aberto ? `Fechar os episódios de ${nome}` : `Ver os episódios de ${nome}`}
-                className="grid size-5 shrink-0 place-items-center rounded-sm text-ink-3 hover:text-ink"
-              >
-                {aberto ? (
-                  <ChevronDown size={11} strokeWidth={1.5} />
-                ) : (
-                  <ChevronRight size={11} strokeWidth={1.5} />
-                )}
-              </button>
-              <div className="min-w-0 flex-1">
-                <Item
-                  ativo={anime === nome && episodio === null}
-                  onClick={() => onAnime(nome)}
-                  contagem={n}
-                  onMenu={onOrganizar ? (e) => onOrganizar(e, { anime: nome }) : undefined}
-                >
-                  {nome}
-                </Item>
-              </div>
-            </div>
-
-            {aberto &&
-              eps.map(([chave, quantas]) => (
-                <Item
-                  key={`${nome}/${chave}`}
-                  ativo={episodio === chave && anime === nome}
-                  onClick={() => onEpisodio(episodio === chave && anime === nome ? null : chave, nome)}
-                  contagem={quantas}
-                  recuado
-                  onMenu={onOrganizar ? (e) => onOrganizar(e, { anime: nome, chave }) : undefined}
-                >
-                  {chave}
-                </Item>
-              ))}
-          </div>
-        )
-      })}
-
-      {/*
-        Com um anime aberto, os personagens viram BOTOES em cima das sugestoes
-        (ver PersonagensDoAnime) -- "melhor do que aquela lista enorme la
-        embaixo que ate se mistura com outros animes". A lista por serie fica
-        so para o "Todos", onde ela e o unico jeito de achar alguem.
-      */}
-      {anime === null && (
-        <>
-      <div className="my-3 h-px bg-line" />
-
-      <Titulo>Personagem</Titulo>
-      <Item ativo={personagem === null} onClick={() => onPersonagem(null, anime)} contagem={clips.length}>
-        Qualquer
-      </Item>
-
-      {animes.map(([serie]) => {
-        const nomes = porAnime.get(serie) ?? []
-        if (nomes.length === 0) return null
-
-        /*
-         * O grupo da serie escolhida abre sozinho: escolher o anime e, na
-         * pratica, dizer "e daqui que eu quero o personagem". Ter que clicar de
-         * novo para expandir seria pedir duas vezes a mesma coisa.
-         */
-        const aberto = abertos.includes(serie) || anime === serie
-        const temEscolhido = nomes.some(([nome]) => nome === personagem)
-
-        return (
-          <div key={serie}>
-            <button
-              type="button"
-              onClick={() => alternar(serie)}
-              className="flex w-full items-center gap-1 rounded-sm px-1.5 py-1 text-left text-[11px] text-ink-2 transition-colors duration-150 hover:text-ink"
-            >
-              {aberto ? (
-                <ChevronDown size={11} strokeWidth={1.5} className="shrink-0 text-ink-3" />
-              ) : (
-                <ChevronRight size={11} strokeWidth={1.5} className="shrink-0 text-ink-3" />
-              )}
-              <span className="min-w-0 flex-1 truncate">{serie}</span>
-              {/* Ponto quando o personagem escolhido esta num grupo fechado --
-                  sem ele o filtro ativo ficaria invisivel. */}
-              {!aberto && temEscolhido && <span className="size-1.5 shrink-0 rounded-full bg-accent" />}
-              <span className="tnum shrink-0 text-[10px] text-ink-3">{nomes.length}</span>
-            </button>
-
-            {aberto &&
-              nomes.map(([nome, n]) => (
-                <Item
-                  key={`${serie}/${nome}`}
-                  ativo={personagem === nome}
-                  onClick={() => onPersonagem(personagem === nome ? null : nome, serie)}
-                  contagem={n}
-                  recuado
-                >
-                  {natural(nome)}
-                </Item>
-              ))}
-          </div>
-        )
-      })}
-        </>
-      )}
-
-      <p className="mt-3 px-1.5 text-[10px] leading-relaxed text-ink-3">
-        {semRosto.toLocaleString('pt-BR')} cenas sem personagem identificado — cenário, planos
-        abertos e detalhes. Chegue nelas pelo episódio, ou buscando o que aparece
-        (&ldquo;floresta&rdquo;, &ldquo;noite&rdquo;).
-      </p>
-    </nav>
-  )
 }
 
 /**
@@ -1694,57 +1509,6 @@ function PersonagensDoAnime({
   )
 }
 
-function Titulo({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="mb-1.5 px-1.5 text-[10px] font-medium uppercase tracking-wide text-ink-3">
-      {children}
-    </h3>
-  )
-}
-
-function Item({
-  ativo,
-  onClick,
-  contagem,
-  recuado = false,
-  onMenu,
-  children,
-}: {
-  ativo: boolean
-  onClick: () => void
-  contagem: number
-  /** Personagem dentro do grupo do anime. */
-  recuado?: boolean
-  /** O botao direito (organizar o anime ou o episodio). */
-  onMenu?: (e: React.MouseEvent) => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onContextMenu={onMenu}
-      title={onMenu ? 'Botão direito: juntar, temporada, personagens…' : undefined}
-      className={[
-        'flex w-full items-center gap-2 rounded-sm py-1 pr-1.5 text-left text-[12px] transition-colors duration-150',
-        recuado ? 'pl-5' : 'pl-1.5',
-        ativo ? 'bg-accent-dim text-ink' : 'text-ink-2 hover:text-ink',
-      ].join(' ')}
-    >
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {/*
-        A contagem cede o peso visual para o NOME.
-        Ela continua ali -- e ela que mostra de cara que dois tercos das cenas
-        nao tem personagem --, mas "21017" com o mesmo peso de "Tensura" fazia
-        a coluna inteira parecer uma planilha.
-      */}
-      <span className="tnum shrink-0 text-[10px] text-ink-3/60">
-        {contagem.toLocaleString('pt-BR')}
-      </span>
-    </button>
-  )
-}
-
 // ------------------------------------------------------------------- filtros
 
 interface FiltrosProps {
@@ -1759,6 +1523,10 @@ interface FiltrosProps {
   maxSec: number
   onFaixa: (min: number, max: number) => void
   total: number
+  /** So as cenas que nao sao close. `olhando` = ainda descobrindo quais sao. */
+  semClose: boolean
+  olhando: boolean
+  onSemClose: () => void
   tamanho: number
   onTamanho: (v: number) => void
 }
@@ -1785,6 +1553,9 @@ function Filtros({
   totalFavoritos,
   onFavoritos,
   total,
+  semClose,
+  olhando,
+  onSemClose,
   tamanho,
   onTamanho,
 }: FiltrosProps) {
@@ -1862,6 +1633,19 @@ function Filtros({
         <span className="tnum text-[10px] text-ink-3">{totalFavoritos}</span>
       </button>
 
+      <button
+        type="button"
+        onClick={onSemClose}
+        title={semClose ? 'Escondendo as cenas em que o rosto toma a tela' : 'Esconder as cenas em que o rosto toma a tela'}
+        className={[
+          'lift flex shrink-0 items-center gap-1.5 rounded-sm border px-2.5 py-1 text-[11px] transition-colors duration-150',
+          semClose ? 'border-accent bg-accent-dim text-ink' : 'border-line bg-elevated text-ink-2 hover:text-ink',
+        ].join(' ')}
+      >
+        <ScanFace size={12} strokeWidth={1.5} className={semClose ? 'text-accent' : 'text-ink-3'} />
+        Sem close
+      </button>
+
       <select
         value={`${minSec}-${maxSec}`}
         onChange={(event) => {
@@ -1879,7 +1663,7 @@ function Filtros({
       </select>
 
       <span className="tnum shrink-0 text-[11px] text-ink-3">
-        {total.toLocaleString('pt-BR')} {total === 1 ? 'resultado' : 'resultados'}
+        {olhando ? 'olhando…' : `${total.toLocaleString('pt-BR')}${semClose && total > 0 && total % 240 === 0 ? '+' : ''} ${total === 1 ? 'resultado' : 'resultados'}`}
       </span>
     </div>
   )
@@ -1891,6 +1675,9 @@ interface GradeProps {
   clips: readonly LibraryClip[]
   /** O filtro em uso. Mudar ESTA chave, e nao a lista, e o que volta ao topo. */
   chave: string
+  /** (2.30) O "Sem close" ainda esta olhando cenas: vazio nao e "nenhuma". */
+  olhando?: boolean
+  onPertoDoFim?: () => void
   escolhidos: readonly string[]
   /** Cenas ja marcadas em OUTRA frase do roteiro. Vazio no uso sem roteiro. */
   usadas?: ReadonlySet<string>
@@ -1922,6 +1709,8 @@ interface GradeProps {
 function Grade({
   clips,
   chave,
+  olhando = false,
+  onPertoDoFim,
   escolhidos,
   usadas,
   favoritos,
@@ -2014,6 +1803,22 @@ function Grade({
   const ultima = Math.min(linhas, Math.ceil((scroll + altura) / linhaH) + FOLGA)
   const visiveis = clips.slice(primeira * colunas, ultima * colunas)
 
+  // (2.30) O plano (close, barra preta) das cenas que estao na tela, quando a rolagem para.
+  const de = visiveis[0]?.id
+  const ate = visiveis.at(-1)?.id
+  useEffect(() => {
+    if (!de) return
+    const t = setTimeout(() => pedirPlanos(visiveis, true), 180)
+    return () => clearTimeout(t)
+    // As pontas dizem quais sao: a lista e nova a cada desenho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [de, ate, visiveis.length])
+  const pertoDoFim = linhas > 0 && ultima >= linhas - 4
+  useEffect(() => {
+    if (pertoDoFim) onPertoDoFim?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pertoDoFim, clips.length])
+
   // Posicao de cada escolhida, para o cartao mostrar o numero em vez de so uma
   // borda. Sem o numero visivel, "a ordem e a de clique" e uma promessa que o
   // usuario tem que acreditar; com ele, da para conferir antes de adicionar.
@@ -2022,7 +1827,7 @@ function Grade({
   if (clips.length === 0) {
     return (
       <div className="grid flex-1 place-items-center text-[13px] text-ink-3">
-        Nenhuma cena com esses filtros.
+        {olhando ? 'Olhando as cenas…' : 'Nenhuma cena com esses filtros.'}
       </div>
     )
   }
@@ -2089,30 +1894,6 @@ function Grade({
  * diferente aqui faria parecer outra coisa, e nao e: sao as mesmas cenas da
  * biblioteca, so que ordenadas pelo que o trecho pede.
  */
-/**
- * A primeira tela da Biblioteca, sem filtro nenhum.
- *
- * Melhor que 21 mil miniaturas na ordem do disco: elas comecavam em Avatar,
- * que quase nunca e o que ele veio buscar, e a rolagem nao levava a lugar
- * nenhum. Aqui o proximo passo esta escrito, e a coluna da esquerda -- que ja
- * lista anime, episodio e personagem -- e o caminho.
- */
-function Comeco({ animes, cenas }: { animes: number; cenas: number }) {
-  return (
-    <div className="grid min-h-0 flex-1 place-items-center px-8">
-      <div className="max-w-[380px] text-center">
-        <p className="text-[13px] text-ink-2">
-          {cenas.toLocaleString('pt-BR')} cenas em {animes} {animes === 1 ? 'anime' : 'animes'}.
-        </p>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-3">
-          Escolha um anime ou episódio na coluna ao lado, ou busque pelo que aparece na cena —
-          um personagem, um cenário, uma emoção.
-        </p>
-      </div>
-    </div>
-  )
-}
-
 function Sugestoes({
   candidatos,
   escolhidos,
@@ -2263,6 +2044,23 @@ function Sugestoes({
 function nomeCurto(nome: string): string {
   const virgula = nome.indexOf(',')
   return virgula >= 0 ? nome.slice(virgula + 1).trim() : nome
+}
+
+/** (2.30) O que ele quer saber ANTES de escolher: o rosto toma a tela, ou o anime tem barra preta. */
+function SeloDoPlano({ clip }: { clip: LibraryClip }) {
+  useVersaoDosPlanos()
+  const plano = planoDe(clip)
+  if (!plano || (!ehClose(plano) && !plano.barra)) return null
+  return (
+    <span className="pointer-events-none absolute bottom-1 right-[38px] flex gap-1">
+      {plano.barra !== undefined && (
+        <span className="rounded-sm bg-black/70 px-1 py-0.5 text-[10px] text-white" title="O anime tem barra preta nesta cena">
+          barra preta
+        </span>
+      )}
+      {ehClose(plano) && <span className="rounded-sm bg-accent px-1 py-0.5 text-[10px] font-medium text-white">close</span>}
+    </span>
+  )
 }
 
 function Cartao({
@@ -2499,6 +2297,7 @@ Ctrl+clique: marcar para mesclar com outras cenas seguidas · botão direito: qu
             <span className="block h-full bg-accent" style={{ width: `${fracao * 100}%` }} />
           </span>
         )}
+        <SeloDoPlano clip={clip} />
         <span className="tnum absolute bottom-1 right-1 rounded-sm bg-black/70 px-1 py-0.5 text-[10px] text-white">
           {clip.manga
             ? clip.manga.quadro === null

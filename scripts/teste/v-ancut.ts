@@ -18,6 +18,7 @@
  */
 import {
   andamentoGeral,
+  conflitoDoPedido,
   corrigirNomeLido,
   ETAPAS_DO_CORTE,
   eventoDoMotor,
@@ -168,6 +169,43 @@ ok('motor novo (ja leu o numero): nao mexe', lido('One Piece', 1053).anime === '
 ok('ano nao e episodio', lido('Your Name - 2016').anime === 'Your Name - 2016')
 ok('nome comum fica igual', lido('Chainsaw Man').anime === 'Chainsaw Man')
 ok('B-roll fica igual', corrigirNomeLido({ anime: 'GTA - 1234', temporada: 1, episodio: 1, tipo: 'BROLL' }).anime === 'GTA - 1234')
+
+console.log('o episodio pelo caminho do arquivo (2.30: o E06 virava S01E01)')
+const pelo = (video: string, anime: string, temporada = 1, episodio = 1) => corrigirNomeLido({ anime, temporada, episodio, tipo: '' }, video)
+const eh = (r: { anime: string; temporada: number; episodio: number; semNumero?: boolean }, a: string, t: number, e: number, sem = false) =>
+  r.anime === a && r.temporada === t && r.episodio === e && (r.semNumero === true) === sem
+const casos: [string, ReturnType<typeof pelo>, string, number, number, boolean?][] = [
+  ['o do Faah: "Jujutsu Kaisen - E06"', pelo('D:\\Episódios\\Jujutsu Kaisen\\Season 1\\Jujutsu Kaisen - E06.mkv', 'Jujutsu Kaisen - E06'), 'Jujutsu Kaisen', 1, 6],
+  ['"E06" sem traco, na pasta Season 2', pelo('D:\\E\\Jujutsu Kaisen\\Season 2\\Jujutsu Kaisen E06.mkv', 'Jujutsu Kaisen E06'), 'Jujutsu Kaisen', 2, 6],
+  ['so "E06" na pasta do anime', pelo('D:\\E\\Jujutsu Kaisen\\Season 1\\E06.mkv', 'E06'), 'Jujutsu Kaisen', 1, 6],
+  ['so "06" na pasta do anime', pelo('D:\\E\\JJK\\Temporada 2\\06.mkv', '06'), 'JJK', 2, 6],
+  ['"06 - Titulo"', pelo('D:\\E\\JJK\\06 - Titulo.mkv', '06 - Titulo'), 'JJK', 1, 6],
+  ['"Anime 06"', pelo('D:\\E\\Jujutsu Kaisen 06.mkv', 'Jujutsu Kaisen 06'), 'Jujutsu Kaisen', 1, 6],
+  ['pontos: "Jujutsu.Kaisen.E06.1080p"', pelo('D:\\E\\Jujutsu.Kaisen.E06.1080p.mkv', 'Jujutsu Kaisen E06'), 'Jujutsu Kaisen', 1, 6],
+  ['"E06v2 - Titulo"', pelo('D:\\E\\Eighty Six - E06v2 - Titulo.mkv', 'Eighty Six - E06v2 - Titulo'), 'Eighty Six', 1, 6],
+  ['"(Season 3) - E12"', pelo('D:\\E\\Black Clover (Season 3) - E12.mkv', 'Black Clover (', 3), 'Black Clover', 3, 12],
+  ['o motor ja leu: so a temporada da pasta entra', pelo('D:\\E\\JJK\\Season 2\\Jujutsu Kaisen - 06.mkv', 'Jujutsu Kaisen', 1, 6), 'Jujutsu Kaisen', 2, 6],
+  ['S01 no nome manda na pasta', pelo('D:\\E\\JJK\\Season 2\\Jujutsu Kaisen S01E06.mkv', 'Jujutsu Kaisen', 1, 6), 'Jujutsu Kaisen', 1, 6],
+  ['episodio 1 de verdade nao vira duvida', pelo('D:\\E\\Jujutsu Kaisen S01E01.mkv', 'Jujutsu Kaisen'), 'Jujutsu Kaisen', 1, 1],
+  ['"- 01 (1080p)" tambem nao', pelo('D:\\E\\[SubsPlease] Jujutsu Kaisen - 01 (1080p) [AB12].mkv', 'Jujutsu Kaisen'), 'Jujutsu Kaisen', 1, 1],
+  ['sem numero nenhum: pede para conferir', pelo('D:\\E\\Jujutsu Kaisen.mkv', 'Jujutsu Kaisen'), 'Jujutsu Kaisen', 1, 1, true],
+  ['o 5.1 do audio nao e o episodio 1', pelo('D:\\E\\Jujutsu Kaisen S1 AAC 5.1.mkv', 'Jujutsu Kaisen'), 'Jujutsu Kaisen', 1, 1, true],
+  ['nome com numero fica: Mob Psycho 100', pelo('D:\\E\\Mob Psycho 100.mkv', 'Mob Psycho 100'), 'Mob Psycho 100', 1, 1, true],
+  ['Edgerunners nao e "E"', pelo('D:\\E\\Cyberpunk Edgerunners S01E02.mkv', 'Cyberpunk Edgerunners', 1, 2), 'Cyberpunk Edgerunners', 1, 2],
+]
+for (const [nome, r, a, t, e, sem] of casos) ok(nome, eh(r, a, t, e, sem), JSON.stringify(r))
+
+console.log('um episodio nao apaga outro')
+const ped = (video: string, episodio: number, mais: object = {}) => ({ video, anime: 'JJK', temporada: 1, episodio, tipo: '' as const, modo: 'cortar' as const, ...mais })
+const a4 = ped('D:\\JJK - E04.mkv', 1)
+const a5 = ped('D:\\JJK - E05.mkv', 1)
+ok('dois da fila no mesmo lugar', conflitoDoPedido(a4, [{ nome: 'E05', pedido: a5 }], null)?.tipo === 'fila')
+ok('lugares diferentes: livre', conflitoDoPedido(a4, [{ nome: 'E05', pedido: ped('D:\\JJK - E05.mkv', 5) }], null) === null)
+ok('ja cortado de outro arquivo', conflitoDoPedido(a5, [], { pasta: 'x', origem: 'D:\\JJK - E04.mkv' })?.tipo === 'cortado')
+ok('ja cortado sem saber de onde: tambem pergunta', conflitoDoPedido(a5, [], { pasta: 'x', origem: null })?.tipo === 'cortado')
+ok('o mesmo arquivo (mudou de pasta): corta de novo sem perguntar', conflitoDoPedido(a5, [], { pasta: 'x', origem: 'E:\\outra\\JJK - E05.mkv' }) === null)
+ok('ele mandou trocar', conflitoDoPedido({ ...a5, porCima: true }, [], { pasta: 'x', origem: 'D:\\JJK - E04.mkv' }) === null)
+ok('B-roll nunca esbarra', conflitoDoPedido({ ...a4, tipo: 'BROLL' }, [{ nome: 'E05', pedido: a5 }], { pasta: 'x', origem: null }) === null)
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\ntudo ok')
 process.exit(falhas ? 1 : 0)

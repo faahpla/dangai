@@ -26,10 +26,10 @@ export function andar(passo: PassoDoTransporte): void {
   }
   switch (passo) {
     case 'quadroAnterior':
-      store.setPlayhead(store.playhead - 1 / VIDEO_FPS)
+      store.setPlayhead(Math.max(0, Math.round(store.playhead * VIDEO_FPS) - 1) / VIDEO_FPS)
       break
     case 'quadroSeguinte':
-      store.setPlayhead(store.playhead + 1 / VIDEO_FPS)
+      store.setPlayhead((Math.round(store.playhead * VIDEO_FPS) + 1) / VIDEO_FPS)
       break
     case 'corteAnterior': {
       // Um pouco de folga: parado EM um corte, o anterior e o de antes dele.

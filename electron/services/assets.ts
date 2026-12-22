@@ -1,14 +1,17 @@
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { mkdirSync, existsSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { ImageAsset } from '@shared/contract'
+import { focoNoPonto, sujeitoDoClipe } from '@shared/plano-da-cena'
 import { medidasAtuais } from './formato'
 import { classifyFile, type PreparoDeClipe } from '@shared/channels'
 import { publish } from './media-server'
 import { clipeInvertido } from './inverter'
 import { ehDoManga } from './manga'
+import { acharCabecas } from './cabecas'
+import { ondeEstaOCitado } from './quem-na-cena'
 import { detectFace, detectFocus, type FaceFocus, type RostoNoQuadro } from './faces'
 import {
   configureClips,
@@ -87,8 +90,10 @@ export async function importImages(
   focus?: readonly ImportFocus[],
   sections?: readonly (ImportSection | null)[],
   onProgress?: ImportProgress,
+  /** Quem a frase de cada cena cita: o enquadramento segue essa pessoa. */
+  citados?: readonly (readonly string[])[],
 ): Promise<ImageAsset[]> {
-  const { imagens, erros } = await importar(paths, focus, sections, onProgress, false)
+  const { imagens, erros } = await importar(paths, focus, sections, onProgress, false, citados)
   if (erros[0]) throw erros[0].erro
   return imagens as ImageAsset[]
 }
@@ -112,6 +117,7 @@ async function importar(
   sections: readonly (ImportSection | null)[] | undefined,
   onProgress: ImportProgress | undefined,
   pular: boolean,
+  citados?: readonly (readonly string[])[],
 ): Promise<{ imagens: (ImageAsset | null)[]; erros: { indice: number; erro: Error }[] }> {
   mkdirSync(cacheDir, { recursive: true })
 
@@ -133,7 +139,7 @@ async function importar(
       try {
         // A ORDEM da saida e a da entrada, e nao a de quem terminou primeiro: ela
         // e a ordem do video.
-        saida[i] = await importOne(paths[i]!, focus?.[i], sections?.[i] ?? null)
+        saida[i] = await importOne(paths[i]!, focus?.[i], sections?.[i] ?? null, citados?.[i] ?? [])
       } catch (err) {
         erros.push({ indice: i, erro: err instanceof Error ? err : new Error(String(err)) })
         if (!pular) return
@@ -173,8 +179,13 @@ export async function reframeImage(
     return publish(await makeClipRenderReady(fonte, id, focusX, focusY, await probeClip(fonte)))
   }
   // Inteira: o recorte sai da MONTAGEM, que e o arquivo da cena.
-  const fonte = inteira ? (await montarInteira(path)).caminho : path
+  const fonte = inteira ? (await montarInteira(path, focusX, focusY)).caminho : path
   return publish(await makeRenderReady(fonte, id, focusX, focusY))
+}
+
+/** A montagem da imagem inteira no lugar novo: e dela que a camera livre e o giro partem. */
+export async function montagemDaInteira(path: string, focusX: number, focusY: number): Promise<string> {
+  return publish((await montarInteira(path, focusX, focusY)).caminho)
 }
 
 /*
@@ -250,8 +261,9 @@ async function importOne(
   path: string,
   focus: ImportFocus | undefined,
   section: ImportSection | null,
+  citados: readonly string[] = [],
 ): Promise<ImageAsset> {
-  return isClip(path) ? importClip(path, focus, section) : importImage(path, focus, section)
+  return isClip(path) ? importClip(path, focus, section, citados) : importImage(path, focus, section)
 }
 
 /**
@@ -288,6 +300,7 @@ async function importClip(
   path: string,
   focus: ImportFocus | undefined,
   section: ImportSection | null,
+  citados: readonly string[] = [],
 ): Promise<ImageAsset> {
   const fileName = basename(path)
 
@@ -318,7 +331,7 @@ async function importClip(
      */
     const medidas = medidasAtuais()
     const semFolga = semRecorte(info, medidas)
-    const detectado = focus || semFolga ? null : await rostoNoClipe(fonte, info.durationSec)
+    const detectado = focus || semFolga ? null : await rostoNoClipe(fonte, info.durationSec, info, path, citados)
     const x = clamp01(detectado?.focusX ?? focusX)
     const y = clamp01(detectado?.focusY ?? focusY)
 
@@ -392,7 +405,10 @@ async function importarCoberta(
    * mesmo quando ela veio de uma deteccao anterior. Redetectar desfaria o
    * arraste que ele fez na mao.
    */
-  const detectado = focus ? null : await detectFocus(path).catch(() => null)
+  const detectado = focus
+    ? null
+    : ((await orientedSize(path).then((t) => sujeito([path], t, path, [])).catch(() => null)) ??
+      (await detectFocus(path).catch(() => null)))
 
   const focusX = clamp01(focus?.focusX ?? detectado?.focusX ?? 0.5)
   const focusY = clamp01(focus?.focusY ?? detectado?.focusY ?? 0.5)
@@ -469,7 +485,7 @@ export function sobraAoCobrir(medidas: { width: number; height: number } | null)
  */
 const FOLGA_DA_MONTAGEM = 1.5
 
-export async function montarInteira(path: string): Promise<{ caminho: string; width: number; height: number }> {
+export async function montarInteira(path: string, focusX = 0.5, focusY = 0.5): Promise<{ caminho: string; width: number; height: number }> {
   const { renderWidth, renderHeight } = medidasAtuais()
   const width = Math.round(renderWidth * FOLGA_DA_MONTAGEM)
   const height = Math.round(renderHeight * FOLGA_DA_MONTAGEM)
@@ -479,7 +495,10 @@ export async function montarInteira(path: string): Promise<{ caminho: string; wi
   } catch {
     // O sharp logo abaixo da o erro que importa.
   }
-  const chave = createHash('sha1').update(`${path}|${data}|${width}x${height}`).digest('hex').slice(0, 20)
+  // (2.30) O LUGAR dela no quadro e dele: 0 = encostada no alto (ou na esquerda), 1 = no pe. No meio, a chave de sempre.
+  const [fx, fy] = [Math.round(clamp01(focusX) * 1000), Math.round(clamp01(focusY) * 1000)]
+  const lugar = fx === 500 && fy === 500 ? '' : `|${fx},${fy}`
+  const chave = createHash('sha1').update(`${path}|${data}|${width}x${height}${lugar}`).digest('hex').slice(0, 20)
   const caminho = join(cacheDir, `inteira-${chave}.jpg`)
   if (existsSync(caminho)) return { caminho, width, height }
 
@@ -502,8 +521,8 @@ export async function montarInteira(path: string): Promise<{ caminho: string; wi
     .composite([
       {
         input: frente.data,
-        left: Math.round((width - frente.info.width) / 2),
-        top: Math.round((height - frente.info.height) / 2),
+        left: Math.round(((width - frente.info.width) * fx) / 1000),
+        top: Math.round(((height - frente.info.height) * fy) / 1000),
       },
     ])
     .jpeg({ quality: 92, mozjpeg: true })
@@ -526,9 +545,9 @@ async function importarInteira(
   const fileName = basename(path)
   try {
     const id = idNovo()
-    const montagem = await montarInteira(path)
     const focusX = clamp01(focus?.focusX ?? 0.5)
     const focusY = clamp01(focus?.focusY ?? 0.5)
+    const montagem = await montarInteira(path, focusX, focusY)
     const [thumbnail, renderPath] = await Promise.all([
       makeThumbnail(path),
       makeRenderReady(montagem.caminho, id, focusX, focusY),
@@ -657,6 +676,46 @@ function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0.5
 }
 
+/** Os tres quadros que o motor de cortes ja tirou desta cena: nao precisa abrir o video. */
+function keyframesDoMotor(clipe: string): string[] | null {
+  if (basename(dirname(clipe)).toLowerCase() !== 'shots') return null
+  const base = join(dirname(dirname(clipe)), 'keyframes', basename(clipe).replace(/\.[^.]+$/, ''))
+  const tres = [0, 1, 2].map((k) => `${base}_${k}.jpg`)
+  return tres.every((f) => existsSync(f)) ? tres : null
+}
+
+/**
+ * EM QUEM O CLIPE SE CENTRA (2.30): as cabecas dos instantes, e entre elas a de
+ * quem a frase cita (quem-na-cena.ts); sem isso, quem aparece mais e maior.
+ *
+ * undefined = o detector nao olhou (sem o modelo): o cascade de sempre decide.
+ * null = olhou e nao tem ninguem: fica no centro.
+ */
+async function sujeito(
+  quadros: readonly string[],
+  info: { width: number; height: number },
+  clipe: string,
+  citados: readonly string[],
+): Promise<FaceFocus | null | undefined> {
+  const vistos = await acharCabecas(quadros)
+  if (vistos.every((v) => v === null)) return undefined
+  const onde = quadros.length === 3 ? ondeEstaOCitado(clipe, citados) : null
+  const aspecto = info.width / Math.max(info.height, 1)
+  const s = sujeitoDoClipe(
+    vistos.map((cs, i) => {
+      const alvo = onde?.[i] ?? null
+      return (cs ?? []).map((c) => ({
+        ...c,
+        citado: alvo === null ? null : alvo.x >= c.x && alvo.x <= c.x + c.w && alvo.y >= c.y && alvo.y <= c.y + c.h,
+      }))
+    }),
+    aspecto,
+  )
+  if (!s) return null
+  const m = medidasAtuais()
+  return { ...focoNoPonto(s, aspecto, m.renderWidth / m.renderHeight), area: s.t }
+}
+
 /**
  * O enquadramento sugerido para um CLIPE, olhando alguns instantes dele.
  *
@@ -665,10 +724,23 @@ function clamp01(value: number): number {
  * quem a cena esta mostrando. Devolve null quando nenhum instante tinha rosto
  * confiavel -- ai o clipe fica no centro, como sempre ficou.
  */
-async function rostoNoClipe(path: string, durationSec: number): Promise<FaceFocus | null> {
+async function rostoNoClipe(
+  path: string,
+  durationSec: number,
+  info: { width: number; height: number },
+  original: string,
+  citados: readonly string[],
+): Promise<FaceFocus | null> {
+  const doMotor = keyframesDoMotor(original)
+  if (doMotor) {
+    const foco = await sujeito(doMotor, info, original, citados)
+    if (foco !== undefined) return foco
+  }
   let frames: string[] = []
   try {
     frames = await extrairFrames(path, durationSec, FRAMES_DE_ROSTO)
+    const foco = await sujeito(frames, info, original, citados)
+    if (foco !== undefined) return foco
     let melhor: FaceFocus | null = null
     for (const frame of frames) {
       const achado = await detectFocus(frame).catch(() => null)
@@ -745,6 +817,36 @@ export async function rostoNosInstantes(
     achados.push(await detectFace(frame).catch(() => null))
   }
   return achados
+}
+
+/**
+ * O mesmo, com o detector de CABECA (2.30): acha de perfil e de costas, onde o
+ * cascade para de responder no meio do corte. E a mesma pessoa nos dois
+ * instantes: a do comeco manda, e a seguinte e a mais perto dela.
+ */
+export async function cabecasNosInstantes(path: string, instantes: readonly number[]): Promise<(RostoNoQuadro | null)[]> {
+  let quadros: string[] = [path]
+  if (isClip(path)) {
+    const comum = await versaoSdr(path)
+    const info = await probeClip(comum)
+    if (info.durationSec <= 0) return instantes.map(() => null)
+    quadros = await extrairFrames(comum, info.durationSec, instantes.map((t) => Math.min(Math.max(t / info.durationSec, 0), 1)))
+    if (quadros.length !== instantes.length) return instantes.map(() => null)
+  }
+  const vistos = await acharCabecas(quadros)
+  if (vistos.every((v) => v === null)) return rostoNosInstantes(path, instantes)
+  let ultimo: { x: number; y: number } | null = null
+  const achados = vistos.map((cs): RostoNoQuadro | null => {
+    const lista = (cs ?? []).map((c) => ({ x: c.x + c.w / 2, y: c.y + c.h / 2, area: c.w * c.h }))
+    if (lista.length === 0) return null
+    const u = ultimo
+    const dono = u
+      ? lista.reduce((a, b) => (Math.hypot(b.x - u.x, b.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? b : a))
+      : lista.reduce((a, b) => (b.area > a.area ? b : a))
+    ultimo = dono
+    return { centroX: dono.x, centroY: dono.y, area: dono.area }
+  })
+  return isClip(path) ? achados : instantes.map(() => achados[0] ?? null)
 }
 
 /**

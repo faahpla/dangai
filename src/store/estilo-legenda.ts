@@ -9,6 +9,8 @@ import {
   nomeDaFonteNaTela,
 } from '@shared/contract'
 import { useProject } from './project'
+import { igual, padraoComAMudanca } from './padrao-da-legenda'
+import { lembrarPontuacao } from './ultima-pontuacao'
 import { resolverFonte } from './projeto/estilo'
 import { estaCarregando } from './quiet'
 import { estaDesfazendo } from './undo'
@@ -98,15 +100,6 @@ export function aplicarEstiloSemVirarPadrao(e: CaptionStyle, comFonte: boolean):
 }
 
 /**
- * O estilo que ESTA gravado como padrao agora (o ultimo que este observador
- * mandou gravar). Serve para o Ctrl+Z: desfazer so mexe no padrao quando o que
- * se desfaz ERA o padrao -- a mudanca dele mesmo. Desfazer um estilo que um
- * modulo pos (e que nunca virou padrao) gravava o estilo antigo do projeto
- * como padrao do usuario.
- */
-let padraoGravado: string | null = null
-
-/**
  * O PADRAO de agora, para o proximo video comecar nele.
  *
  * Gravar o padrao nao bastava: ele so era aplicado ao abrir o app. Abrir um
@@ -126,7 +119,6 @@ export function startEstiloLegenda(): () => void {
       return
     }
     if (semVirarPadrao > 0) return
-    if (estaDesfazendo() && JSON.stringify(estiloDe(anterior)) !== padraoGravado) return
     // Abrir projeto e recuperar autosave escrevem nestes campos pela mesma
     // porta que ele usa. Sem esta guarda, abrir um video antigo trocaria o
     // padrao pelo estilo daquele video.
@@ -136,9 +128,11 @@ export function startEstiloLegenda(): () => void {
     // O estilo DESTA mudanca, e nao o da hora de gravar: abrir um projeto nos
     // 600 ms de espera (o estilo salvo aplicado na abertura do app, e logo em
     // seguida o autosave) gravava o estilo DAQUELE video como padrao.
-    const estilo = estiloDe(state)
-    padraoGravado = JSON.stringify(estilo)
+    const agora = estiloDe(state)
+    const estilo = estiloPadrao ? padraoComAMudanca(estiloPadrao, estiloDe(anterior), agora, estaDesfazendo()) : agora
+    if (estiloPadrao && igual(estilo, estiloPadrao)) return
     estiloPadrao = estilo
+    lembrarPontuacao(estilo.pontuacao)
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
@@ -186,6 +180,7 @@ export async function aplicarEstiloGuardado(): Promise<void> {
   if (!parsed.success) return
   // ??= : se ele ja mexeu no estilo enquanto as configuracoes eram lidas, vale o dele.
   estiloPadrao ??= parsed.data
+  lembrarPontuacao(estiloPadrao.pontuacao)
   aplicarEstilo(parsed.data, false)
 
   /*
@@ -248,7 +243,8 @@ export function salvarPreset(nome: string): void {
 
 export function aplicarPreset(nome: string): void {
   const p = useProject.getState().captionPresets.find((x) => x.nome === nome)
-  if (p) aplicarEstilo(p.estilo, true)
+  // A pontuacao e escolha dele, e nao do visual: trocar de preset nao a desfaz.
+  if (p) aplicarEstilo({ ...p.estilo, pontuacao: undefined }, true)
 }
 
 export function removerPreset(nome: string): void {

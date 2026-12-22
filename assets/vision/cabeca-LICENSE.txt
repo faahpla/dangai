@@ -1,0 +1,4 @@
+cabeca.onnx
+Detector de cabeca de personagem de anime.
+Origem: https://huggingface.co/deepghs/anime_head_detection (head_detect_v0.5_s), licenca MIT.
+Convertido para ONNX em meia precisao, com a entrada em bytes (altura x largura x 3).

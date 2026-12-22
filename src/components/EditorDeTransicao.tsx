@@ -10,8 +10,10 @@ import {
   ChevronsRight,
   Download,
   MoveHorizontal,
+  Newspaper,
   Scissors,
   Sun,
+  Tv,
   Upload,
   X,
   ZoomIn,
@@ -34,11 +36,12 @@ import {
   TRANSITION_LABEL,
   usePresetsDeTransicao,
 } from '@/store/transicoes'
+import { MiniaturaDaTransicao } from './MiniaturaDaTransicao'
 import { Deslizante } from './painel'
 
 /**
- * O EDITOR DE UMA EMENDA: abre no botao direito entre dois blocos, num clique
- * na marca da transicao, ou no botao "Transicao" da barra. "Deixa essas
+ * O EDITOR DE UMA EMENDA: abre no botao direito entre dois blocos ou num clique
+ * na marca da transicao (o painel "Transicao" do trilho usa as mesmas pecas). "Deixa essas
  * transicoes serem aplicadas de forma facil, tanto drag and drop quanto
  * clicando na intersecao dos blocos com botao direito."
  *
@@ -61,6 +64,10 @@ export function IconeDaTransicao({ tipo, size = 13 }: { tipo: Transition; size?:
       return <ZoomOut {...props} />
     case 'light':
       return <Sun {...props} />
+    case 'glitch':
+      return <Tv {...props} />
+    case 'papel':
+      return <Newspaper {...props} />
     case 'pan-left':
       return <ArrowLeft {...props} />
     case 'pan-right':
@@ -82,12 +89,21 @@ export function IconeDaTransicao({ tipo, size = 13 }: { tipo: Transition; size?:
 export function PaletaDeTransicoes({
   atual,
   onEscolher,
+  de = null,
+  para = null,
+  grande = false,
 }: {
   atual?: Transition
   onEscolher: (t: Transition) => void
+  /** As miniaturas das duas cenas do corte: o efeito aparece com elas. */
+  de?: string | null
+  para?: string | null
+  /** No painel do editor: miniaturas grandes, quantas couberem. */
+  grande?: boolean
 }) {
+  const [emCima, setEmCima] = useState<Transition | null>(null)
   return (
-    <div className="grid grid-cols-4 gap-1">
+    <div className={grande ? 'grid grid-cols-[repeat(auto-fill,minmax(142px,1fr))] gap-x-2.5 gap-y-3' : 'grid grid-cols-5 gap-1.5'}>
       {TRANSITIONS_NA_TELA.map((t) => (
         <button
           key={t}
@@ -95,15 +111,27 @@ export function PaletaDeTransicoes({
           draggable={t !== 'cut'}
           onDragStart={(e) => iniciarArrasteDeTransicao(e, { tipo: t })}
           onClick={() => onEscolher(t)}
+          onPointerEnter={() => setEmCima(t)}
+          onPointerLeave={() => setEmCima((x) => (x === t ? null : x))}
           title={t === 'cut' ? 'Sem transição' : `${TRANSITION_LABEL[t]} -- clique aplica, ou arraste até um corte da linha do tempo`}
           className={[
-            'flex flex-col items-center gap-1 rounded-sm border px-1 py-1.5 text-[10px] leading-none transition-colors',
-            atual === t ? 'border-accent bg-accent-dim text-ink' : 'border-line bg-elevated text-ink-2 hover:border-line-strong hover:text-ink',
+            'group/t flex min-w-0 flex-col items-stretch rounded-sm leading-none transition-colors',
+            grande ? 'gap-1.5 text-[11px]' : 'gap-1 text-[10px]',
+            atual === t ? 'text-ink' : 'text-ink-2 hover:text-ink',
             t === 'cut' ? '' : 'cursor-grab active:cursor-grabbing',
           ].join(' ')}
         >
-          <IconeDaTransicao tipo={t} />
-          <span className="truncate">{TRANSITION_LABEL[t]}</span>
+          <span
+            className={[
+              'relative block overflow-hidden rounded-sm border bg-elevated',
+              // Sem as cenas (um clipe solto) fica so o icone: baixinho, para caber no painel.
+              de && para ? (grande ? 'h-[80px]' : 'h-[46px]') : 'h-[28px]',
+              atual === t ? 'border-accent ring-1 ring-accent' : 'border-line group-hover/t:border-line-strong',
+            ].join(' ')}
+          >
+            <MiniaturaDaTransicao tipo={t} de={de} para={para} tocando={emCima === t} />
+          </span>
+          <span className="truncate text-center">{TRANSITION_LABEL[t]}</span>
         </button>
       ))}
     </div>
@@ -141,7 +169,7 @@ export function AjusteDaTransicaoCampos({
           texto={`${(frames / VIDEO_FPS).toFixed(2)}s`}
         />
       </div>
-      {tipo !== 'crossfade' && (
+      {tipo !== 'crossfade' && tipo !== 'papel' && (
         <div className={linha}>
           <span className={rotulo}>{tipo === 'light' ? 'Força da luz' : 'Intensidade'}</span>
           <Deslizante
@@ -155,7 +183,7 @@ export function AjusteDaTransicaoCampos({
           />
         </div>
       )}
-      {tipo !== 'crossfade' && tipo !== 'light' && (
+      {tipo !== 'crossfade' && tipo !== 'light' && tipo !== 'glitch' && tipo !== 'papel' && (
         <div className={linha}>
           <span className={rotulo} title="O rastro do movimento: 0 = imagem nitida, 100% = obturador aberto o quadro inteiro">
             Motion blur
@@ -205,14 +233,14 @@ export function AjusteDaTransicaoCampos({
 
 const SEM_CENAS: never[] = []
 
-function tituloDaEmenda(e: number, n: number): string {
+export function tituloDaEmenda(e: number, n: number): string {
   if (e === 0) return 'Entrada do vídeo (bloco 1)'
   if (e === n) return `Saída do vídeo (bloco ${n})`
   return `Corte entre o bloco ${e} e o ${e + 1}`
 }
 
 /** Os presets de transicao: aplicar, guardar o que esta na emenda, exportar, importar, esquecer. */
-function PresetsDeTransicao({ onAplicar, atual }: { onAplicar: (p: { tipo: Transition; ajuste: AjusteDaTransicao }) => void; atual: { tipo: Transition; ajuste: AjusteDaTransicao | undefined } | null }) {
+export function PresetsDeTransicao({ onAplicar, atual }: { onAplicar: (p: { tipo: Transition; ajuste: AjusteDaTransicao }) => void; atual: { tipo: Transition; ajuste: AjusteDaTransicao | undefined } | null }) {
   const lista = usePresetsDeTransicao((s) => s.lista)
   const carregado = usePresetsDeTransicao((s) => s.carregado)
   const carregar = usePresetsDeTransicao((s) => s.carregar)
@@ -321,20 +349,15 @@ export function EditorDaEmenda({
   x,
   y,
   onFechar,
-  topo,
-  ignorar,
 }: {
   emenda: number
   x: number
   y: number
   onFechar: () => void
-  /** Algo entre o titulo e as transicoes (o botao da barra poe Entrada/Saida aqui). */
-  topo?: React.ReactNode
-  /** Um clique NESTE elemento nao conta como "fora" (o botao que abre e fecha). */
-  ignorar?: React.RefObject<HTMLElement | null>
 }) {
   const scenes = useProject((s) => s.plan)?.scenes ?? SEM_CENAS
   const duracao = useProject((s) => s.audio?.durationSec ?? 0)
+  const images = useProject((s) => s.images)
   const painel = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState({ left: x, top: y })
 
@@ -350,7 +373,6 @@ export function EditorDaEmenda({
 
   useEffect(() => {
     const fora = (e: PointerEvent): void => {
-      if (ignorar?.current?.contains(e.target as Node)) return
       if (painel.current && !painel.current.contains(e.target as Node)) onFechar()
     }
     const esc = (e: KeyboardEvent): void => {
@@ -362,10 +384,11 @@ export function EditorDaEmenda({
       window.removeEventListener('pointerdown', fora, true)
       window.removeEventListener('keydown', esc)
     }
-  }, [onFechar, ignorar])
+  }, [onFechar])
 
   const atual = lerEmenda(scenes, emenda, duracao)
   if (!atual) return null
+  const miniatura = (i: number): string | null => (scenes[i] ? images[scenes[i].imageIndex]?.thumbnail || null : null)
 
   return createPortal(
     <div
@@ -373,7 +396,7 @@ export function EditorDaEmenda({
       role="dialog"
       aria-label="Transição"
       onContextMenu={(e) => e.preventDefault()}
-      className="glass enter fixed z-[70] flex w-[340px] flex-col gap-3 rounded-md p-3"
+      className="glass enter fixed z-[70] flex w-[420px] flex-col gap-3 rounded-md p-3"
       style={{ left: pos.left, top: pos.top }}
     >
       <div className="flex items-center gap-2">
@@ -383,8 +406,7 @@ export function EditorDaEmenda({
         </button>
       </div>
 
-      {topo}
-      <PaletaDeTransicoes atual={atual.tipo} onEscolher={(t) => aplicarNaEmenda(emenda, t)} />
+      <PaletaDeTransicoes atual={atual.tipo} onEscolher={(t) => aplicarNaEmenda(emenda, t)} de={miniatura(emenda - 1) ?? miniatura(emenda)} para={miniatura(emenda) ?? miniatura(emenda - 1)} />
 
       {atual.tipo !== 'cut' && (
         <>

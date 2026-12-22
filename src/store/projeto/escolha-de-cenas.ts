@@ -2,7 +2,7 @@ import type { LugarDoRosto } from '@shared/rosto'
 import { esperarRosto } from '../rosto-por-tras'
 import { VIDEO_FPS, tocaDaSobreposicao, tocaMaximaDaSobreposicao, type ImageAsset, type Scene, type Transcript } from '@shared/contract'
 import { juntarComOProximo, separarTrecho as separarPedacos, tirarDaFita } from '@shared/juntar'
-import { buildCaptions, imagemDaMetade } from '@shared/plan'
+import { imagemDaMetade } from '@shared/plan'
 import { remapearEscolhas } from '@shared/remapear-escolhas'
 import { ancorasDasPalavras, fimDaFala, legendasNosTemposNovos, mapaDeTempo, temposDeOutraNarracao, transcricaoNosTemposNovos, trechoNosTemposNovos } from '@shared/reajustar-tempos'
 import { ancorasEntreTempos, mesmosTempos } from '@shared/edicao-de-audio'
@@ -22,7 +22,9 @@ import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { semPassoDeDesfazer } from '../quiet'
 import { cenasDosTrechos, roteiroQueBate } from '@shared/resumo-de-manga'
 import { avisar } from '../aviso'
-import { aplicarMarcacoes, planoDosBlocos } from './apoio'
+import { cenasNoQuadro } from '@shared/ataque-da-fala'
+import { aplicarMarcacoes, legendasDoPlano, planoDosBlocos } from './apoio'
+import { quemAFraseCita, trechoNoInstante } from './citados'
 
 /** Do store do editor (ver ../project.ts): a selecao por roteiro e os blocos da Biblioteca. */
 export type FatiaDaEscolhaDeCenas = Pick<ProjectState, 'openLibraryToReplace' | 'replaceSceneWith' | 'loadScriptBlocks' | 'trocarRoteiro' | 'setActiveBlock' | 'voltarParaSelecao' | 'toggleBlockClip' | 'alternarEscolhido' | 'removerEscolhido' | 'limparEscolhidos' | 'juntarTrechos' | 'separarTrecho' | 'reorderBlockClips' | 'toggleBlockSplit' | 'duplicateBlockClip' | 'setBlockWeight' | 'removeBlockClip' | 'setBlockCut' | 'clearBlockCuts' | 'applyBlockClips' | 'acertarTemposComANarracao' | 'narracaoNovaNoMesmoVideo' | 'aplicarResumoDoManga' | 'reconhecerRoteiroDeManga'>
@@ -51,7 +53,9 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
     if (alvo === null || !images[alvo]) return
 
     set({ busy: 'Trocando a cena...', error: null, libraryOpen: false })
-    const importada = await window.dangai.importImages([path])
+    const doBloco = get().plan?.scenes[replaceTarget!.scene]
+    const trecho = doBloco ? trechoNoInstante(get().scriptBlocks, (doBloco.start + doBloco.end) / 2) : -1
+    const importada = await window.dangai.importImages([path], undefined, undefined, [trecho < 0 ? [] : quemAFraseCita(get())(trecho)])
     if (!importada.ok || !importada.value[0]) {
       set({ busy: null, replaceTarget: null, error: importada.ok ? 'Não deu para abrir essa cena.' : importada.error })
       return
@@ -193,7 +197,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
         scriptBlocks: r.value.blocks,
         // A transcricao vem junto e fica: as legendas saem dela sem outra passada.
         transcript: r.value.transcript,
-        captions: get().captionsEdited ? get().captions : buildCaptions(r.value.transcript, get().captionRules),
+        captions: get().captionsEdited ? get().captions : legendasDoPlano(r.value.transcript, get().captionRules, get().plan),
         scriptNote: r.value.scriptNote,
         activeBlock: r.value.blocks.length > 0 ? 0 : null,
         scriptBlocksBusy: null,
@@ -246,7 +250,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
       scriptNote: r.value.scriptNote,
       scriptBlocks: novos,
       transcript: r.value.transcript ?? transcript,
-      captions: buildCaptions(r.value.transcript ?? transcript, get().captionRules),
+      captions: legendasDoPlano(r.value.transcript ?? transcript, get().captionRules, null),
       blockClips: remapeadas,
       // Peso, tela dividida e cortes por palavra eram de trechos que mudaram.
       blockWeights: {},
@@ -699,6 +703,8 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
     // cheia, dois quando ele uniu as cenas.
     const pares: number[][] = []
     const spans: { start: number; end: number }[] = []
+    /** O trecho de cada caminho, para o enquadramento saber de quem a frase fala. */
+    const trechos: number[] = []
     for (const [i, frase] of scriptBlocks.entries()) {
       /*
        * COM O ROSTO GRAVADO, frase sem cena e ELE na tela inteira -- a "cena" e a
@@ -725,6 +731,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
         pares.push(
           slot.paths.map((path) => {
             caminhos.push(path)
+            trechos.push(i)
             return caminhos.length - 1
           }),
         )
@@ -768,6 +775,8 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
     const { images: imagensVelhas, plan: planoVelho } = get()
     const reusadas = reaproveitar(caminhos, imagensVelhas)
     const faltam = caminhos.filter((_, i) => reusadas[i] === null)
+    const cita = quemAFraseCita(get())
+    const citados = trechos.filter((_, i) => reusadas[i] === null).map(cita)
 
     set({
       busy:
@@ -778,7 +787,7 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
     })
     let novas: ImageAsset[] = []
     if (faltam.length > 0) {
-      const importadas = await window.dangai.importImages(faltam)
+      const importadas = await window.dangai.importImages(faltam, undefined, undefined, citados)
       if (!importadas.ok) {
         set({ busy: null, error: importadas.error })
         return
@@ -827,11 +836,13 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
       planoVelho,
       imagensVelhas,
     )
-    const scenes = plan.scenes.map((c, i) => (lugares[i] ? { ...c, rosto: lugares[i] } : c))
+    // No quadro certo: o bloco e a legenda dele nascem na mesma linha (2.30).
+    const scenes = cenasNoQuadro(plan.scenes).map((c, i) => (lugares[i] ? { ...c, rosto: lugares[i] } : c))
 
     set({
       images: imagens,
       plan: { ...plan, scenes },
+      ...(transcript && !get().captionsEdited ? { captions: legendasDoPlano(transcript, get().captionRules, { scenes }) } : {}),
       planOrigin: 'auto',
       // O plano saiu das frases dele; reanalisar o trocaria por distribuicao.
       planEdited: true,
@@ -868,14 +879,14 @@ export function projetoNosTemposNovos(
   transcricao: Transcript | null,
 ): Partial<ProjectState> {
   const { scriptBlocks, captions, captionsEdited, captionRules, plan, sfxManual, trilhas, sobreposicoes, marcadores } = s
-  const cenas = plan ? cenasNosTemposNovos(plan.scenes, mapa, duracao) : null
+  const cenas = plan ? cenasNoQuadro(cenasNosTemposNovos(plan.scenes, mapa, duracao)) : null
   return {
     transcript: transcricao,
     scriptBlocks: scriptBlocks ? scriptBlocks.map((b) => trechoNosTemposNovos(b, mapa)) : scriptBlocks,
     captions: captionsEdited
       ? legendasNosTemposNovos(captions, mapa, VIDEO_FPS)
       : transcricao
-        ? buildCaptions(transcricao, captionRules)
+        ? legendasDoPlano(transcricao, captionRules, cenas ? { scenes: cenas } : null)
         : captions,
     plan: plan && cenas ? { ...plan, scenes: cenas } : plan,
     // Uma cena que sumiu (o pedaco dela foi cortado da narracao) muda os indices.

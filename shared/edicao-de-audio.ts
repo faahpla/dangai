@@ -704,28 +704,92 @@ export const SILENCIOS_PADRAO: OpcoesDosSilencios = { abaixoDaFalaDb: 30, minimo
  * O limiar e RELATIVO a fala: a fala e o percentil 90 das janelas, e silencio
  * e o que fica `abaixoDaFalaDb` abaixo dela. Um limiar fixo em -40 dB pegava a
  * gravacao baixinha inteira como silencio, e nenhum na gravacao com ruido.
+ *
+ * (2.30) A RESPIRACAO E O ESTALINHO NAO ENGANAM MAIS: um sopro ou um clique no
+ * meio da pausa a partia em duas curtas demais, e ela ficava. Medido em 2,5 min
+ * de uma gravacao dele: 27 pausas achadas, e havia 44. Agora o que e baixo, curto
+ * e SEM VOZ conta como pausa. `temVoz(de, ate)` (janelas) diz se ali ha voz de
+ * verdade -- a corda vocal vibrando; sem ele, so o clique e engolido.
  */
 export function silenciosDoSinal(
   rmsDb: readonly number[],
   passoSec: number,
   opcoes: OpcoesDosSilencios = SILENCIOS_PADRAO,
+  temVoz?: (de: number, ate: number) => boolean,
 ): { de: number; ate: number }[] {
   if (rmsDb.length === 0) return []
   const ordenados = [...rmsDb].filter((x) => Number.isFinite(x)).sort((a, b) => a - b)
   if (ordenados.length === 0) return []
   const fala = ordenados[Math.floor(ordenados.length * 0.9)]!
   const limiar = fala - opcoes.abaixoDaFalaDb
+  const quieto = rmsDb.map((x) => !(x > limiar))
+  // As ilhas de som entre dois silencios que nao sao fala: clique e respiracao.
+  let de = 0
+  while (de < quieto.length) {
+    if (quieto[de]) {
+      de++
+      continue
+    }
+    let ate = de
+    let pico = -Infinity
+    while (ate < quieto.length && !quieto[ate]) pico = Math.max(pico, rmsDb[ate++]!)
+    const dura = (ate - de) * passoSec
+    const clique = dura <= CLIQUE.ateSec && pico < fala - CLIQUE.abaixoDb
+    const sopro = temVoz !== undefined && dura <= SOPRO.ateSec && pico < fala - SOPRO.abaixoDb && !temVoz(de, ate)
+    if (clique || sopro) for (let k = de; k < ate; k++) quieto[k] = true
+    de = ate
+  }
   const silencios: { de: number; ate: number }[] = []
   let comeco: number | null = null
-  for (let i = 0; i <= rmsDb.length; i++) {
-    const quieto = i < rmsDb.length && !(rmsDb[i]! > limiar)
-    if (quieto && comeco === null) comeco = i
-    if (!quieto && comeco !== null) {
+  for (let i = 0; i <= quieto.length; i++) {
+    const q = i < quieto.length && quieto[i]!
+    if (q && comeco === null) comeco = i
+    if (!q && comeco !== null) {
       if ((i - comeco) * passoSec >= opcoes.minimoSec) silencios.push({ de: comeco * passoSec, ate: i * passoSec })
       comeco = null
     }
   }
   return silencios
+}
+
+/** O estalinho de boca: curtissimo e bem abaixo da fala. */
+const CLIQUE = { ateSec: 0.045, abaixoDb: 18 }
+/** A respiracao: sem voz e bem abaixo da fala. O "s" e o "ch" passam disto, e ficam. */
+const SOPRO = { ateSec: 0.6, abaixoDb: 18 }
+
+/**
+ * Ha VOZ neste pedaco? A corda vocal repete a onda de 70 a 350 vezes por segundo;
+ * sopro, clique e chiado nao repetem. Basta um quarto do pedaco com voz.
+ */
+export function temVozNoTrecho(x: Float32Array, taxa: number, de: number, ate: number): boolean {
+  // Uma amostra a cada ~8 kHz: a voz mora bem abaixo disso, e a conta fica leve.
+  const salto = Math.max(1, Math.floor(taxa / 8000))
+  const t = taxa / salto
+  const janela = Math.round(t * 0.04)
+  let com = 0
+  let total = 0
+  for (let c = de; c < ate; c += 0.01) {
+    const a = Math.round(((c - 0.015) * taxa) / salto)
+    if (a < 0 || (a + janela) * salto >= x.length) continue
+    total++
+    let melhor = 0
+    for (let atraso = Math.floor(t / 350); atraso <= Math.ceil(t / 70); atraso++) {
+      let cruz = 0
+      let e0 = 0
+      let e1 = 0
+      for (let i = 0; i < janela - atraso; i++) {
+        const p = x[(a + i) * salto]!
+        const q = x[(a + i + atraso) * salto]!
+        cruz += p * q
+        e0 += p * p
+        e1 += q * q
+      }
+      const r = cruz / Math.sqrt(e0 * e1 + 1e-12)
+      if (r > melhor) melhor = r
+    }
+    if (melhor > 0.5) com++
+  }
+  return total > 0 && com / total >= 0.25
 }
 
 /**
@@ -813,7 +877,9 @@ export function filtrosDaCadeia(cadeia: CadeiaDeAudio): string | null {
     if (nivelar.levantarBaixo || nivelar.abaixarAlto) {
       const maximo = nivelar.levantarBaixo ? 8 : 1
       const alvo = nivelar.abaixarAlto ? 0.5 : 0.95
-      f.push(`dynaudnorm=f=250:g=15:p=${alvo}:m=${maximo}:t=0.01`)
+      // Sem o t (limiar): com t=0.01 o nivelador derrubava o fim de cada frase
+      // 15 a 26 dB (a fala que caia perto da pausa ficava abaixo dele).
+      f.push(`dynaudnorm=f=250:g=15:p=${alvo}:m=${maximo}`)
     }
     if (nivelar.ganhoDeSaidaDb !== 0) f.push(`volume=${n(nivelar.ganhoDeSaidaDb, 2)}dB`)
   }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   AbsoluteFill,
   continueRender,
@@ -8,6 +8,7 @@ import {
   useVideoConfig,
 } from 'remotion'
 import type { TransicaoResolvida, Transition } from '@shared/contract'
+import { ETAPAS_DA_FENDA, FAIXAS_DO_GLITCH, mapaDoGlitch, POSES_DO_GLITCH, rasgoDoPapel, type Rasgo } from './texturas-da-transicao'
 
 /**
  * AS TRANSICOES, feitas a mao -- sem o TransitionSeries.
@@ -89,6 +90,37 @@ function direcaoDoPan(tipo: Transition): [number, number] | null {
   }
 }
 
+/*
+ * O ZOOM (2.30), refeito: "eu acho os zooms horriveis, nao e um zoom in e out
+ * comum". Antes a cena nova chegava com menos da metade do tamanho, com copias
+ * espelhadas dela em volta, e cada cena tinha o proprio embalo. Agora e UM
+ * movimento de camera so, que atravessa o corte: a velha se aproxima, a troca
+ * acontece no embalo, e a nova termina de chegar no mesmo passo. Quem fica maior
+ * que a tela e a que anda mais; a outra encolhe pouco, o bastante para nao se
+ * ver a beira.
+ */
+const embalo = (p: number): number => (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2)
+const quandoOEmbaloChega = (e: number): number => (e < 0.5 ? Math.cbrt(e / 4) : 1 - Math.cbrt(2 * (1 - e)) / 2)
+function zoomDaCamera(tipo: Transition, intensidade: number): { grande: number; pequena: number; troca: number } {
+  const grande = Math.log(1.12 + 0.4 * intensidade)
+  const pequena = -Math.log(1 - (0.04 + 0.12 * intensidade))
+  const total = grande + pequena
+  // zoom-in: a velha cresce ate `grande` e a nova parte de `pequena`. zoom-out, o contrario.
+  return { grande, pequena, troca: quandoOEmbaloChega((tipo === 'zoom-in' ? grande : pequena) / total) }
+}
+
+/** O papel: ate aqui so a rachadura desce; daqui em diante as metades abrem. */
+const PAPEL_ABRE = 0.3
+/** Animacao de papel, recortada: cada pose fica dois quadros. Num corte apertado, um so, senao vira tranco. */
+const deDoisEmDois = (p: number, frames: number): number => {
+  const passo = frames >= 12 ? 2 : 1
+  return (Math.floor((p * frames + 1e-6) / passo) * passo) / frames
+}
+const aberturaDoPapel = (p: number): number => {
+  const t = limita((p - PAPEL_ABRE) / (1 - PAPEL_ABRE))
+  return 0.25 * t + 0.75 * t * t * t
+}
+
 /** Transicao em duas fases: a cena de saida anda ate o meio, a de entrada termina. */
 function emDuasFases(tipo: Transition): boolean {
   return tipo === 'zoom-in' || tipo === 'zoom-out' || tipo === 'light' || direcaoDoPan(tipo) !== null
@@ -100,7 +132,7 @@ function emDuasFases(tipo: Transition): boolean {
  * Funcao pura: o borrao chama de novo meio obturador adiante e mede o rastro
  * pela diferenca.
  */
-function poseNa(tipo: Transition, lado: Lado, p: number, intensidade: number): Pose {
+export function poseNa(tipo: Transition, lado: Lado, p: number, intensidade: number): Pose {
   const u = limita(p / 0.5)
   const v = limita((p - 0.5) / 0.5)
   // A troca dura ~um quadro, no meio, com as duas no pico do borrao.
@@ -122,13 +154,17 @@ function poseNa(tipo: Transition, lado: Lado, p: number, intensidade: number): P
   }
 
   if (tipo === 'zoom-in' || tipo === 'zoom-out') {
-    const maximo = Math.log(1 + 0.3 + 1.7 * intensidade)
+    const z = zoomDaCamera(tipo, intensidade)
     const sinal = tipo === 'zoom-in' ? 1 : -1
-    // zoom-in: a de saida AMPLIA ate o centro, a de entrada chega pequena e
-    // cresce ate o quadro. zoom-out: o contrario. Sempre na mesma direcao --
-    // a camera nunca da re no meio.
-    const ln = lado === 'sai' ? sinal * maximo * entraCubica(u) : -sinal * maximo * (1 - saiCubica(v))
-    return { ...NEUTRA, s: Math.exp(ln), o: lado === 'sai' ? 1 : troca }
+    const caminho = (z.grande + z.pequena) * (lado === 'sai' ? embalo(p) : embalo(p) - 1)
+    return { ...NEUTRA, s: Math.exp(sinal * caminho), o: lado === 'sai' ? 1 : suave(z.troca - 0.1, z.troca + 0.1, p) }
+  }
+
+  if (tipo === 'papel') {
+    // A cena de baixo aparece por entre as metades: um pouco na sombra, chegando.
+    if (lado === 'sai') return NEUTRA
+    const t = suave(PAPEL_ABRE, 1, p)
+    return { ...NEUTRA, s: 1.07 - 0.07 * t, brilho: 0.72 + 0.28 * t }
   }
 
   if (tipo === 'light') {
@@ -160,6 +196,13 @@ function poseNa(tipo: Transition, lado: Lado, p: number, intensidade: number): P
  * ha a outra cena, entao a fase dela some e o resto vem do preto -- ou da luz.
  */
 function poseNaBorda(tipo: Transition, lado: Lado, q: number, intensidade: number): Pose {
+  // O glitch acende por faixas e o papel fecha as metades (ver Transicionada): sem sumir por igual.
+  if (tipo === 'glitch' || tipo === 'papel') return NEUTRA
+  if (tipo === 'zoom-in' || tipo === 'zoom-out') {
+    const { troca } = zoomDaCamera(tipo, intensidade)
+    const pose = poseNa(tipo, lado, lado === 'entra' ? troca + (1 - troca) * q : troca * q ** 0.6, intensidade)
+    return { ...pose, o: lado === 'entra' ? Math.min(1, q / 0.35) : Math.min(1, (1 - q) / 0.35) }
+  }
   const duas = emDuasFases(tipo)
   // Na saida a fase da cena acelera do repouso; sozinha, comecaria lenta demais
   // -- q^0,6 faz o movimento aparecer ja nos primeiros quadros.
@@ -213,13 +256,20 @@ function mapaDoZoom(w: number, h: number): string {
   return url
 }
 
-/** No render, segura o quadro ate o mapa decodificar -- o feImage carrega sozinho. */
-function useMapaPronto(src: string | null): void {
+/** No render, segura o quadro ate as texturas decodificarem -- o feImage carrega sozinho. */
+function useMapasProntos(srcs: readonly string[]): void {
   const [handle] = useState(() =>
-    src && getRemotionEnvironment().isRendering ? delayRender('mapa do borrao radial') : null,
+    srcs.length > 0 && getRemotionEnvironment().isRendering ? delayRender('texturas da transicao') : null,
   )
+  const chave = srcs.map((s) => s.length).join()
+  const lista = useRef(srcs)
+  lista.current = srcs
   useEffect(() => {
-    if (handle === null || !src) return
+    // No preview so aquece: quando a emenda chegar, a textura ja esta decodificada.
+    if (handle === null) {
+      for (const src of lista.current) new Image().src = src
+      return
+    }
     /*
      * onload, e nao img.decode(): no Chrome do render a promessa do decode de
      * uma imagem fora do documento as vezes nunca resolve, e o quadro ficava
@@ -231,16 +281,22 @@ function useMapaPronto(src: string | null): void {
       feito = true
       continueRender(handle)
     }
-    const img = new Image()
-    img.onload = pronto
-    img.onerror = pronto
-    img.src = src
+    let faltam = lista.current.length
+    const uma = (): void => {
+      if (--faltam <= 0) pronto()
+    }
+    for (const src of lista.current) {
+      const img = new Image()
+      img.onload = uma
+      img.onerror = uma
+      img.src = src
+    }
     const relogio = setTimeout(pronto, 2000)
     return () => {
       clearTimeout(relogio)
       pronto()
     }
-  }, [handle, src])
+  }, [handle, chave])
 }
 
 /** Amostras do borrao radial por passada (6 x 6 = 36). So no render -- ver Transicionada. */
@@ -368,6 +424,115 @@ function FiltroDoBorrao({
   )
 }
 
+/**
+ * O GLITCH: faixas e blocos fora do lugar, e as tres cores separadas -- vermelho
+ * para um lado, azul para o outro. Sem clarao nenhum: a tela nao pisca.
+ */
+function FiltroDoGlitch({ id, mapa, desvio, cores, largura, altura }: { id: string; mapa: string; desvio: number; cores: number; largura: number; altura: number }) {
+  return (
+    <svg width={0} height={0} style={{ position: 'absolute' }} aria-hidden>
+      <defs>
+        <filter id={id} x="-25%" y="-25%" width="150%" height="150%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          <feImage href={mapa} x={0} y={0} width={largura} height={altura} preserveAspectRatio="none" result="mapa" />
+          <feDisplacementMap in="SourceGraphic" in2="mapa" scale={desvio} xChannelSelector="R" yChannelSelector="G" result="fora" />
+          <feColorMatrix in="fora" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="so-r" />
+          <feOffset in="so-r" dx={cores} dy={0} result="r" />
+          <feColorMatrix in="fora" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
+          <feColorMatrix in="fora" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="so-b" />
+          <feOffset in="so-b" dx={-cores} dy={0} result="b" />
+          <feBlend in="r" in2="g" mode="screen" result="rg" />
+          <feBlend in="rg" in2="b" mode="screen" />
+        </filter>
+      </defs>
+    </svg>
+  )
+}
+
+/** As faixas da cena nova que ja apareceram (ou, na saida do video, as que ainda nao sumiram). */
+function mascaraDoGlitch(p: number, some: boolean): string | undefined {
+  const paradas: string[] = []
+  let todas = true
+  for (const f of FAIXAS_DO_GLITCH) {
+    const ve = some ? p < f.quando : p >= f.quando
+    if (!ve) todas = false
+    paradas.push(`${ve ? '#000' : 'transparent'} ${(f.de * 100).toFixed(2)}% ${(f.ate * 100).toFixed(2)}%`)
+  }
+  return todas ? undefined : `linear-gradient(to bottom, ${paradas.join(', ')})`
+}
+
+/** Riscos finos de cor e as linhas da tela, por cima da imagem quebrada. */
+function RiscosDoGlitch({ pose, forca, altura }: { pose: number; forca: number; altura: number }) {
+  const riscos = [0, 1, 2, 3].map((i) => {
+    const n = Math.sin((pose + 1) * 12.9898 + i * 78.233) * 43758.5453
+    const r = n - Math.floor(n)
+    return { y: r * 100, h: altura * (0.0015 + 0.006 * ((r * 7) % 1)), x: ((r * 13) % 1) * 45, w: 25 + ((r * 29) % 1) * 65, cor: ['#19f0ff', '#ff2a6d', '#ffffff', '#19f0ff'][i]! }
+  })
+  return (
+    <AbsoluteFill style={{ opacity: forca, mixBlendMode: 'screen' }}>
+      {riscos.map((x, i) => (
+        <div key={i} style={{ position: 'absolute', top: `${x.y}%`, left: `${x.x}%`, width: `${x.w}%`, height: x.h, background: x.cor, opacity: 0.75 }} />
+      ))}
+      <AbsoluteFill style={{ background: `repeating-linear-gradient(to bottom, rgba(160,220,255,0.10) 0 ${Math.max(1, altura / 640)}px, transparent 0 ${Math.max(3, altura / 210)}px)` }} />
+    </AbsoluteFill>
+  )
+}
+
+/**
+ * O PAPEL RASGADO: a cena vira uma folha partida em duas, e as metades vao cada
+ * uma para um lado. O miolo branco da beira e uma imagem solta por cima (ver
+ * BeirasDoPapel): dentro do filtro, a previa ia a 70 ms por quadro. So o clipe
+ * menor que a tela o leva aqui, para o papel ter o tamanho dele.
+ */
+function FiltroDoPapel({ id, rasgo, dx, dy, largura, altura, beiras }: { id: string; rasgo: Rasgo; dx: number; dy: number; largura: number; altura: number; beiras: boolean }) {
+  const imagem = (href: string, result: string) => <feImage href={href} x={0} y={0} width={largura} height={altura} preserveAspectRatio="none" result={result} />
+  return (
+    <svg width={0} height={0} style={{ position: 'absolute' }} aria-hidden>
+      <defs>
+        <filter id={id} x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          {imagem(rasgo.esquerda, 'me')}
+          {beiras && imagem(rasgo.beiraEsquerda, 'be')}
+          {beiras && imagem(rasgo.beiraDireita, 'bd')}
+          <feComposite in="SourceGraphic" in2="me" operator="in" result="ie" />
+          <feComposite in="SourceGraphic" in2="me" operator="out" result="id" />
+          {beiras && <feComposite in="be" in2="SourceAlpha" operator="in" result="pe" />}
+          {beiras && <feComposite in="bd" in2="SourceAlpha" operator="in" result="pd" />}
+          {beiras && (
+            <feMerge result="esq">
+              <feMergeNode in="ie" />
+              <feMergeNode in="pe" />
+            </feMerge>
+          )}
+          {beiras && (
+            <feMerge result="dir">
+              <feMergeNode in="id" />
+              <feMergeNode in="pd" />
+            </feMerge>
+          )}
+          <feOffset in={beiras ? 'esq' : 'ie'} dx={-dx} dy={dy} result="e" />
+          <feOffset in={beiras ? 'dir' : 'id'} dx={dx} dy={-dy} result="d" />
+          <feMerge>
+            <feMergeNode in="d" />
+            <feMergeNode in="e" />
+          </feMerge>
+        </filter>
+      </defs>
+    </svg>
+  )
+}
+
+/** As duas beiras brancas, andando com as metades. */
+function BeirasDoPapel({ rasgo, dx, dy }: { rasgo: Rasgo; dx: number; dy: number }) {
+  const beira = (src: string, x: number, y: number) => (
+    <AbsoluteFill style={{ backgroundImage: `url(${src})`, backgroundSize: '100% 100%', transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` }} />
+  )
+  return (
+    <>
+      {beira(rasgo.beiraDireita, dx, -dy)}
+      {beira(rasgo.beiraEsquerda, -dx, dy)}
+    </>
+  )
+}
+
 /** "#rrggbb" com alfa. */
 function rgba(hex: string, a: number): string {
   const n = Number.parseInt(hex.slice(1), 16)
@@ -458,7 +623,12 @@ export function Transicionada({
   const precisaMapa =
     entrada?.tipo === 'zoom-in' || entrada?.tipo === 'zoom-out' || saida?.tipo === 'zoom-in' || saida?.tipo === 'zoom-out'
   const mapa = precisaMapa ? mapaDoZoom(width, height) : null
-  useMapaPronto(mapa)
+  const temGlitch = entrada?.tipo === 'glitch' || saida?.tipo === 'glitch'
+  // So quem rasga desenha o papel: a cena que sai, ou uma ponta do video (que nao tem vizinha).
+  const temPapel = saida?.tipo === 'papel' || (entrada?.tipo === 'papel' && entrada.borda)
+  const rasgo = temPapel ? rasgoDoPapel(width, height) : null
+  const poses = temGlitch ? Array.from({ length: POSES_DO_GLITCH }, (_, i) => mapaDoGlitch(i, width > height)) : []
+  useMapasProntos([...(mapa ? [mapa] : []), ...poses, ...(rasgo ? [rasgo.esquerda, rasgo.beiraEsquerda, rasgo.beiraDireita, ...rasgo.fendas] : [])])
 
   const pose = ponta ? poseDa(ponta, lado, p) : NEUTRA
 
@@ -489,14 +659,33 @@ export function Transicionada({
   const comFiltro = radial || sx > 0.3 || sy > 0.3
 
   // Bordas espelhadas sempre que o quadro pode ficar descoberto.
-  const espelhar = !semEspelho && ponta !== null && (pose.s < 0.999 || Math.abs(pose.x) > 0.01 || Math.abs(pose.y) > 0.01 || comFiltro)
+  const espelhar = !semEspelho && ponta !== null && (pose.s < 0.999 || Math.abs(pose.x) > 0.01 || Math.abs(pose.y) > 0.01 || comFiltro || ponta.tipo === 'glitch')
 
   const filtros: string[] = []
   if (comFiltro) filtros.push(`url(#${id})`)
   if (zoomando && aoVivo) {
-    const borda = (Math.max(width, height) / 2) * Math.abs(1 - 1 / r) * 0.3
-    if (borda > 0.5) filtros.push(`blur(${Math.min(borda, 28).toFixed(1)}px)`)
+    const borda = (Math.max(width, height) / 2) * Math.abs(1 - 1 / r) * 0.16
+    if (borda > 0.5) filtros.push(`blur(${Math.min(borda, 12).toFixed(1)}px)`)
   }
+
+  // O GLITCH: mais forte no meio, uma pose nova a cada dois quadros.
+  const glitch = ponta?.tipo === 'glitch' ? ponta : null
+  const pGlitch = glitch ? deDoisEmDois(p, glitch.frames) + 1 / glitch.frames : 0
+  const poseDoGlitch = glitch ? Math.floor((pGlitch * glitch.frames) / 2) % POSES_DO_GLITCH : 0
+  const forcaDoGlitch = glitch ? Math.sin(Math.PI * limita(pGlitch)) ** 0.7 * (0.35 + 0.65 * glitch.intensidade) : 0
+  if (glitch) filtros.push(`url(#${id}-g)`)
+
+  // O PAPEL: quem rasga e a cena que sai. Na entrada do video, as metades FECHAM.
+  const papel = rasgo && ponta?.tipo === 'papel' && (lado === 'sai' || ponta.borda) ? ponta : null
+  const pPapel = papel ? deDoisEmDois(lado === 'sai' ? p : 1 - p, papel.frames) : 0
+  const abertura = papel ? aberturaDoPapel(pPapel) : 0
+  const abriu = papel !== null && pPapel >= PAPEL_ABRE
+  if (abriu) filtros.push(`url(#${id}-p)`)
+  // A folha abre ate a metade dela sair inteira da tela (a linha e torta: 0,4 a 0,6).
+  const papelX = width * (0.012 + 0.72 * abertura)
+  const papelY = height * 0.05 * abertura
+  const etapaDaFenda = papel && !abriu && pPapel > 0 ? Math.min(ETAPAS_DA_FENDA - 1, Math.floor((pPapel / PAPEL_ABRE) * ETAPAS_DA_FENDA)) : -1
+  if (pose.brilho < 0.999) filtros.push(`brightness(${pose.brilho.toFixed(3)})`)
   if (pose.brilho > 1.001) {
     filtros.push(`brightness(${pose.brilho.toFixed(3)})`)
     // Um brilho que estoura tambem desbota e espalha um pouco.
@@ -505,7 +694,35 @@ export function Transicionada({
   }
 
   return (
-    <AbsoluteFill style={{ opacity: pose.o, isolation: 'isolate' }}>
+    <AbsoluteFill
+      style={{
+        opacity: pose.o,
+        isolation: 'isolate',
+        // As faixas da cena nova que ja viraram, por cima da velha.
+        maskImage: glitch && (lado === 'entra' || glitch.borda) ? mascaraDoGlitch(pGlitch, lado === 'sai') : undefined,
+      }}
+    >
+      {glitch && (
+        <FiltroDoGlitch
+          id={`${id}-g`}
+          mapa={poses[poseDoGlitch] ?? ''}
+          desvio={Math.min(width, height) * 0.42 * forcaDoGlitch}
+          cores={Math.min(width, height) * 0.022 * forcaDoGlitch * (poseDoGlitch % 2 === 0 ? 1 : -1)}
+          largura={width}
+          altura={height}
+        />
+      )}
+      {abriu && rasgo && (
+        <FiltroDoPapel
+          id={`${id}-p`}
+          rasgo={rasgo}
+          dx={papelX}
+          dy={papelY}
+          largura={width}
+          altura={height}
+          beiras={semEspelho}
+        />
+      )}
       {comFiltro && (
         <FiltroDoBorrao
           id={id}
@@ -530,6 +747,11 @@ export function Transicionada({
           <Espelho ativo={espelhar}>{children}</Espelho>
         </AbsoluteFill>
       </AbsoluteFill>
+      {etapaDaFenda >= 0 && rasgo && (
+        <AbsoluteFill style={{ backgroundImage: `url(${rasgo.fendas[etapaDaFenda]})`, backgroundSize: '100% 100%' }} />
+      )}
+      {abriu && rasgo && !semEspelho && <BeirasDoPapel rasgo={rasgo} dx={papelX} dy={papelY} />}
+      {glitch && !semEspelho && <RiscosDoGlitch pose={poseDoGlitch} forca={forcaDoGlitch} altura={height} />}
       {ponta?.tipo === 'light' && <Luz cor={ponta.cor} forca={pose.luz} fase={p} />}
     </AbsoluteFill>
   )

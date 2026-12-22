@@ -5,15 +5,20 @@
 /* ------------------------------------------------------------------ tokens */
 
 @theme {
-  --color-bg: #0a0a0b;
-  --color-surface: #111113;
-  --color-elevated: #17171a;
-  --color-line: rgb(255 255 255 / 0.06);
-  --color-line-strong: rgb(255 255 255 / 0.1);
+  /*
+   * (2.30) MAIS CONFORTAVEL DE OLHAR: os paineis se separam do fundo pelo tom (era
+   * quase preto sobre preto), e o cinza dos nomes clareou -- 3,6:1 de contraste
+   * nao dava para ler uma tarde inteira; agora passa de 4,5:1.
+   */
+  --color-bg: #0d0d0f;
+  --color-surface: #16161a;
+  --color-elevated: #212126;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-line-strong: rgb(255 255 255 / 0.13);
 
-  --color-ink: #ededef;
-  --color-ink-2: #a0a0a8;
-  --color-ink-3: #6e6e76;
+  --color-ink: #f1f1f3;
+  --color-ink-2: #b3b3bc;
+  --color-ink-3: #85858f;
 
   --color-accent: #ff3d81;
   --color-accent-hover: #ff5c94;
@@ -22,9 +27,9 @@
 
   --color-danger: #e5484d;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
 
   --ease-dangai: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -117,7 +122,7 @@
  * estilo, o titulo grande da tela inicial por tras das boas-vindas.
  */
 @utility glass {
-  background-color: rgb(23 23 26 / 0.92);
+  background-color: rgb(28 28 33 / 0.96);
   backdrop-filter: var(--blur);
   border: 1px solid var(--color-line-strong);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
@@ -196,6 +201,21 @@
   .lift:hover {
     transform: none;
   }
+}
+
+/*
+ * SO O ICONE, ou o icone com o nome (2.30): escolha dele (Layout, ou nas
+ * Configuracoes). O nome some daqui e continua na dica do mouse; nenhum botao
+ * precisa saber. Os dos modulos trazem o nome solto no botao, sem um <span>: ali
+ * quem some e a letra.
+ */
+[data-botoes='icone'] .nome-do-botao {
+  display: none;
+}
+[data-botoes='icone'] [data-modulos-na-barra] button.lift {
+  gap: 0;
+  padding-inline: 9px;
+  font-size: 0;
 }
 
 /*

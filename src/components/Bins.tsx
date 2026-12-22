@@ -152,16 +152,16 @@ export function Bins() {
       <audio ref={audio} onEnded={() => setTocando(null)} className="hidden" />
 
       {/* As bins. */}
-      <div className="flex w-[180px] shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-surface p-2">
-        <span className="px-1 text-[10px] uppercase tracking-wide text-ink-3">Power Bins</span>
+      <div className="flex w-[200px] shrink-0 flex-col gap-0.5 overflow-y-auto rounded-lg bg-surface p-2.5">
+        <span className="mb-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Bins</span>
         {bins.map((b) => (
           <button
             key={b.id}
             type="button"
             onClick={() => setAtiva(b.id)}
             className={[
-              'flex items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-[12px]',
-              bin?.id === b.id ? 'bg-accent-dim text-ink' : 'text-ink-2 hover:bg-elevated',
+              'flex h-8 shrink-0 items-center justify-between gap-2 rounded-sm px-2.5 text-left text-[12.5px] transition-colors',
+              bin?.id === b.id ? 'bg-white/[0.1] font-medium text-ink' : 'text-ink-2 hover:bg-white/[0.05] hover:text-ink',
             ].join(' ')}
           >
             <span className="min-w-0 truncate">{b.nome}</span>
@@ -190,9 +190,9 @@ export function Bins() {
               setNome('')
               setNomeando('nova')
             }}
-            className="mt-1 flex items-center gap-1.5 rounded-sm border border-dashed border-line px-2 py-1.5 text-[11px] text-ink-3 hover:text-ink-2"
+            className="mt-1 flex h-8 shrink-0 items-center gap-1.5 rounded-sm px-2.5 text-[12px] text-ink-3 hover:bg-white/[0.05] hover:text-ink"
           >
-            <Plus size={11} strokeWidth={1.5} />
+            <Plus size={13} strokeWidth={1.6} />
             Nova bin
           </button>
         )}
@@ -219,14 +219,26 @@ export function Bins() {
           adicionarArquivos(bin.id, caminhos)
         }}
         className={[
-          'flex min-w-0 flex-1 flex-col gap-2 rounded-md border p-2',
-          sobre ? 'border-accent bg-accent-dim' : 'border-line bg-surface',
+          'flex min-w-0 flex-1 flex-col gap-2.5 rounded-lg p-3',
+          sobre ? 'bg-accent-dim ring-1 ring-inset ring-accent' : 'bg-surface',
         ].join(' ')}
       >
         {!bin ? (
-          <div className="grid flex-1 place-items-center px-6 text-center text-[11px] leading-relaxed text-ink-3">
-            Crie uma bin e solte aqui seus SFX, músicas e .mov -- ou ligue a bin a uma pasta. Depois e
-            só arrastar para a linha do tempo.
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="max-w-[420px] text-[12.5px] leading-relaxed text-ink-3">
+              Guarde aqui os seus sons, músicas e vídeos: uma bin pode ter arquivos soltos ou ser uma pasta inteira do PC. Depois é só arrastar para a linha do tempo.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setNome('')
+                setNomeando('nova')
+              }}
+              className="flex h-9 items-center gap-1.5 rounded-sm bg-white/[0.1] px-4 text-[13px] font-medium text-ink hover:bg-white/[0.16]"
+            >
+              <Plus size={14} strokeWidth={1.75} />
+              Criar a primeira bin
+            </button>
           </div>
         ) : (
           <>
@@ -293,30 +305,30 @@ export function Bins() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              {(['tudo', 'audio', 'video', 'image'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFiltro(f)}
-                  className={[
-                    'rounded-sm border px-2 py-0.5 text-[10px]',
-                    filtro === f ? 'border-accent bg-accent-dim text-ink' : 'border-line text-ink-3 hover:text-ink-2',
-                  ].join(' ')}
-                >
-                  {{ tudo: 'Tudo', audio: 'Áudio', video: 'Vídeo', image: 'Imagem' }[f]}
-                </button>
-              ))}
+              <div className="flex gap-0.5 rounded-sm bg-elevated p-0.5">
+                {(['tudo', 'audio', 'video', 'image'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFiltro(f)}
+                    aria-pressed={filtro === f}
+                    className={['h-7 rounded-[6px] px-3 text-[12px]', filtro === f ? 'bg-white/[0.14] font-medium text-ink' : 'text-ink-3 hover:text-ink-2'].join(' ')}
+                  >
+                    {{ tudo: 'Tudo', audio: 'Áudio', video: 'Vídeo', image: 'Imagem' }[f]}
+                  </button>
+                ))}
+              </div>
               <input
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
                 placeholder="Buscar"
-                className="ml-auto w-36 rounded-sm border border-line bg-elevated px-2 py-0.5 text-[11px] text-ink focus:border-accent focus:outline-none"
+                className="ml-auto h-8 w-56 rounded-sm bg-elevated px-2.5 text-[12px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-line-strong"
               />
             </div>
 
             {bin.pasta && (
-              <div className="flex min-w-0 items-center gap-1 text-[11px]" data-bin="caminho">
+              <div className="flex min-w-0 items-center gap-1 text-[12px]" data-bin="caminho">
                 {porPastas ? (
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
                     {['', ...sub.split('/').filter(Boolean).map((_, i, l) => l.slice(0, i + 1).join('/'))].map((alvo, i, l) => (
@@ -343,7 +355,7 @@ export function Bins() {
                   type="button"
                   onClick={() => setTudoJunto((v) => !v)}
                   title={porPastas ? 'Mostrar os arquivos de todas as subpastas numa lista só' : 'Navegar pelas subpastas'}
-                  className="flex shrink-0 items-center gap-1 rounded-sm border border-line px-2 py-0.5 text-[10px] text-ink-3 hover:text-ink-2"
+                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[11.5px] text-ink-3 hover:bg-white/[0.05] hover:text-ink"
                 >
                   {porPastas ? <LayoutList size={11} strokeWidth={1.5} /> : <Folder size={11} strokeWidth={1.5} />}
                   {porPastas ? 'Tudo junto' : 'Por pastas'}
@@ -355,17 +367,17 @@ export function Bins() {
 
             <div className="min-h-0 flex-1 overflow-y-auto">
               {subpastas.length > 0 && (
-                <div className="mb-1 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-1" data-bin="subpastas">
+                <div className="mb-1 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5" data-bin="subpastas">
                   {subpastas.map((p) => (
                     <button
                       key={p.nome}
                       type="button"
                       onClick={() => setSub(sub ? `${sub}/${p.nome}` : p.nome)}
                       title={`Abrir ${p.nome}`}
-                      className="flex items-center gap-1.5 rounded-sm border border-line bg-elevated px-2 py-1.5 text-left hover:border-line-strong"
+                      className="flex h-9 items-center gap-2 rounded-sm bg-elevated px-2.5 text-left hover:bg-white/[0.1]"
                     >
-                      <Folder size={13} strokeWidth={1.5} className="shrink-0 text-accent" />
-                      <span className="min-w-0 flex-1 truncate text-[11px] text-ink">{p.nome}</span>
+                      <Folder size={14} strokeWidth={1.5} className="shrink-0 text-ink-3" />
+                      <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{p.nome}</span>
                       <span className="tnum shrink-0 text-[10px] text-ink-3">{p.quantos}</span>
                     </button>
                   ))}
@@ -376,7 +388,7 @@ export function Bins() {
                   {lendo ? 'Lendo a pasta...' : 'Vazia. Solte arquivos aqui, ou ligue a bin a uma pasta.'}
                 </p>
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-1">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-1.5">
                   {itens.map((a) => {
                     const Icone = ICONE[a.tipo]
                     const solto = bin.arquivos.includes(a.path)
@@ -386,29 +398,29 @@ export function Bins() {
                         draggable
                         onDragStart={(e) => iniciarArraste(e, [a.path])}
                         title={`${a.path}\nArraste para a linha do tempo`}
-                        className="group/item flex cursor-grab items-center gap-1.5 rounded-sm border border-line bg-elevated px-1.5 py-1 hover:border-line-strong"
+                        className={['group/item flex h-9 cursor-grab items-center gap-2 rounded-sm px-1.5', tocando === a.path ? 'bg-accent-dim' : 'bg-elevated hover:bg-white/[0.1]'].join(' ')}
                       >
                         {a.tipo === 'audio' ? (
                           <button
                             type="button"
                             onClick={() => void ouvir(a.path)}
                             aria-label={tocando === a.path ? `Parar ${a.nome}` : `Ouvir ${a.nome}`}
-                            className="grid size-5 shrink-0 place-items-center rounded-sm text-ink-2 hover:bg-accent-dim hover:text-ink"
+                            className="grid size-7 shrink-0 place-items-center rounded-full bg-white/[0.06] text-ink-2 hover:bg-white/[0.16] hover:text-ink"
                           >
-                            {tocando === a.path ? <Pause size={11} strokeWidth={1.5} /> : <Play size={11} strokeWidth={1.5} />}
+                            {tocando === a.path ? <Pause size={12} strokeWidth={1.75} className="text-accent" /> : <Play size={12} strokeWidth={1.75} />}
                           </button>
                         ) : (
-                          <Icone size={13} strokeWidth={1.5} className="shrink-0 text-ink-3" />
+                          <Icone size={15} strokeWidth={1.5} className="mx-1.5 shrink-0 text-ink-3" />
                         )}
-                        <span className="min-w-0 flex-1 truncate text-[11px] text-ink-2">{a.nome}</span>
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">{a.nome}</span>
                         {solto && (
                           <button
                             type="button"
                             onClick={() => tirarArquivo(bin.id, a.path)}
                             aria-label={`Tirar ${a.nome} da bin`}
-                            className="shrink-0 text-ink-3 opacity-0 hover:text-danger group-hover/item:opacity-100"
+                            className="grid size-6 shrink-0 place-items-center text-ink-3 opacity-0 hover:text-danger focus-visible:opacity-100 group-hover/item:opacity-100"
                           >
-                            <X size={10} strokeWidth={2} />
+                            <X size={12} strokeWidth={1.75} />
                           </button>
                         )}
                       </div>
@@ -417,7 +429,7 @@ export function Bins() {
                 </div>
               )}
             </div>
-            <p className="text-[10px] text-ink-3">
+            <p className="text-[11px] text-ink-3">
               Arraste para a faixa de SFX, para uma faixa de áudio ou para a faixa de vídeo.
               {bin.pasta ? ` Pasta: ${bin.pasta}` : ''}
             </p>
@@ -454,7 +466,7 @@ function Botao({
       type="button"
       onClick={onClick}
       title={titulo}
-      className="lift flex items-center gap-1 rounded-sm border border-line bg-elevated px-2 py-1 text-[11px] text-ink-2 hover:text-ink"
+      className="flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-[12px] text-ink-2 hover:bg-white/[0.06] hover:text-ink"
     >
       {children}
     </button>

@@ -42,6 +42,8 @@ export interface PedidoDeCorte {
   origem?: string
   /** A pasta do anime dentro da saida; vazio = o motor decide (a memoria de pastas dele). */
   pastaDoAnime?: string
+  /** Ele mandou cortar por cima do episodio que ja esta nesse lugar. */
+  porCima?: boolean
 }
 
 /** O que o motor deduz do nome do arquivo ("[SubsPlease] Kusuriya no Hitorigoto - 30"). */
@@ -50,6 +52,8 @@ export interface NomeLido {
   temporada: number
   episodio: number
   tipo: TipoDoCorte
+  /** O nome do arquivo nao diz o numero do episodio (o 1 e palpite): a fila pede para conferir. */
+  semNumero?: boolean
 }
 
 /**
@@ -59,14 +63,112 @@ export interface NomeLido {
  * um anime proprio. Quem usa o motor do AnCut instalado (o de antes) continua
  * recebendo isso; aqui o nome se acerta antes de ir para a fila. Ano (19xx,
  * 20xx) nao e episodio: fica como veio.
+ *
+ * (2.30) "Jujutsu Kaisen - E06.mkv" TAMBEM VOLTAVA COMO EPISODIO 1: o motor so
+ * conhece "S01E06", "Ep 06" e "- 06". Os episodios 4, 5 e 6 dele foram parar
+ * todos em S01E01, um apagando o outro -- "nao sei pq os eps nao aparecem pra
+ * mim na biblioteca". Com o caminho do arquivo da para ler o "E06", o "06.mkv"
+ * e a temporada da pasta ("Season 2"); e quando nem assim ha numero, sai
+ * `semNumero` em vez de um 1 calado.
  */
-export function corrigirNomeLido(lido: NomeLido): NomeLido {
-  if (lido.tipo !== '' || lido.episodio !== 1) return lido
+export function corrigirNomeLido(lido: NomeLido, video = ''): NomeLido {
+  if (lido.tipo !== '') return lido
+  const partes = video.split(/[\\/]/).filter(Boolean)
+  const arquivo = (partes.pop() ?? '').replace(/\.[a-z0-9]{2,4}$/i, '')
+  const temporada = lido.temporada === 1 && arquivo && !DIZ_A_TEMPORADA.test(arquivo) ? (temporadaDaPasta(partes) ?? 1) : lido.temporada
+  const r: NomeLido = { ...lido, temporada }
+  if (lido.episodio !== 1) return temporada === lido.temporada ? lido : r
+
   const m = /^(.+?)\s+-\s+(\d{4})(?:\s*v\d+)?(?:\s+-\s+.*)?$/.exec(lido.anime.trim())
-  if (!m) return lido
-  const n = Number(m[2])
-  if (!(n > 0) || (n >= 1900 && n < 2050)) return lido
-  return { ...lido, anime: m[1]!.trim(), episodio: n }
+  if (m) {
+    const n = Number(m[2])
+    if (n > 0 && !(n >= 1900 && n < 2050)) return { ...r, anime: m[1]!.trim(), episodio: n }
+  }
+
+  // "Anime - E06", "Anime E06v2 - Titulo", "E06".
+  const marca = /(?:^|[\s._\-–\[(])(?:E|EP|EPS)\.?0*(\d{1,4})(?:v\d+)?(?=$|[\s._\-–\])])/i
+  const e = marca.exec(arquivo || lido.anime)
+  if (e && Number(e[1]) > 0) {
+    const corte = marca.exec(lido.anime)
+    return { ...r, anime: nomeLimpo(corte ? lido.anime.slice(0, corte.index) : lido.anime) || nomeDaPasta(partes) || lido.anime, episodio: Number(e[1]) }
+  }
+  // "06.mkv" e "06 - Titulo.mkv" dentro da pasta do anime.
+  const so = /^0*(\d{1,3})(?:v\d+)?(?:\s*[-–_.]\s*.*)?$/.exec(arquivo)
+  const pasta = nomeDaPasta(partes)
+  if (so && pasta && Number(so[1]) > 0) return { ...r, anime: pasta, episodio: Number(so[1]) }
+  // "Anime 06": so com o zero na frente ("Mob Psycho 100" e "Blue Lock 2" sao nomes).
+  const zero = /^(.+?)[\s._-]+0(\d{1,2})(?:v\d+)?$/.exec(lido.anime.trim())
+  if (zero && Number(zero[2]) > 0) return { ...r, anime: nomeLimpo(zero[1]!) || lido.anime, episodio: Number(zero[2]) }
+
+  if (!arquivo) return r
+  // Nenhum numero 1 escrito (fora a temporada e o "5.1" do audio): o episodio 1 e palpite.
+  const resto = arquivo.replace(/\d\.\d/g, ' ').replace(/\b(?:S|Season|Temporada)\s*0*\d{1,2}(?=\D|$)/gi, ' ')
+  return /(?:^|\D)0*1(?:v\d+)?(?:\D|$)/i.test(resto) ? r : { ...r, semNumero: true }
+}
+
+/** O nome do arquivo ja diz a temporada ("S02E05", "S2", "2x05", "Season 2")? */
+const DIZ_A_TEMPORADA = /(?:\bS\d{1,2}(?:E\d|\b)|\b\d{1,2}x\d{1,4}\b|\bSeason\s*\d|\bTemporada\s*\d)/i
+const PASTA_DE_TEMPORADA = /^(?:season|temporada|temp|s)\s*[._-]?\s*0*(\d{1,2})$|^0*(\d{1,2})\s*(?:a|ª|st|nd|rd|th)?\s*(?:season|temporada)$/i
+const PASTA_QUALQUER = /^(?:[a-z]:|downloads?|desktop|documents?|documentos|v[ií]deos?|animes?|series|séries|epis[oó]dios?|torrents?|baixados|users|home|media|m[ií]dia)$/i
+
+/** A temporada da pasta onde o arquivo mora ("...\\Jujutsu Kaisen\\Season 2\\"). */
+function temporadaDaPasta(pastas: readonly string[]): number | null {
+  const m = PASTA_DE_TEMPORADA.exec((pastas[pastas.length - 1] ?? '').trim())
+  const n = m ? Number(m[1] ?? m[2]) : 0
+  return n > 0 ? n : null
+}
+
+/** O nome do anime pela pasta, pulando a da temporada. Pasta de guardar coisas nao serve. */
+function nomeDaPasta(pastas: readonly string[]): string {
+  const dentro = PASTA_DE_TEMPORADA.test((pastas[pastas.length - 1] ?? '').trim()) ? pastas.slice(0, -1) : pastas
+  const nome = nomeLimpo(dentro[dentro.length - 1] ?? '')
+  return PASTA_QUALQUER.test(nome) ? '' : nome
+}
+
+const nomeLimpo = (t: string): string => t.replace(/[\s._\-–\[(]+$/, '').replace(/^[\s._\-–]+/, '').trim()
+
+// ------------------------------------------------- um episodio por cima do outro
+
+/** O episodio que ja esta cortado no lugar onde este pedido cairia. */
+export interface JaCortado {
+  /** A pasta do episodio (D:\Animes\Jujutsu Kaisen\S01E01). */
+  pasta: string
+  /** O arquivo de onde aquele corte saiu; null = nao ficou anotado. */
+  origem: string | null
+}
+
+/**
+ * O CONFLITO de um pedido da fila (2.30). Cortar grava por cima da pasta do
+ * episodio: dois arquivos no mesmo S01E01, e so o ultimo sobra.
+ *
+ * 'fila'    outro item da fila vai para o mesmo lugar: um dos dois esta errado;
+ * 'cortado' ja tem um episodio ali, vindo de OUTRO arquivo: so com ele mandando;
+ * null      lugar livre, ou o mesmo arquivo sendo cortado de novo.
+ */
+export type ConflitoDoCorte = { tipo: 'fila'; outro: string } | { tipo: 'cortado'; ja: JaCortado } | null
+
+const doCaminho = (c: string): string => (c.split(/[\\/]/).pop() ?? c).toLowerCase()
+
+/** O mesmo arquivo, ainda que tenha mudado de pasta. */
+export const mesmoVideo = (a: string, b: string): boolean => doCaminho(a) === doCaminho(b)
+
+/** O lugar de um pedido na saida; null = o motor escolhe um livre (B-roll). */
+export function lugarDoPedido(p: PedidoDeCorte): string | null {
+  if (p.tipo === 'BROLL' || !p.anime.trim()) return null
+  return `${(p.pastaDoAnime || p.anime).trim().toLowerCase()}|${p.temporada}|${p.episodio}`
+}
+
+export function conflitoDoPedido(
+  p: PedidoDeCorte,
+  outros: readonly { nome: string; pedido: PedidoDeCorte }[],
+  ja: JaCortado | null,
+): ConflitoDoCorte {
+  const meu = lugarDoPedido(p)
+  if (meu === null) return null
+  const outro = outros.find((o) => o.pedido !== p && lugarDoPedido(o.pedido) === meu && !mesmoVideo(o.pedido.video, p.video))
+  if (outro) return { tipo: 'fila', outro: outro.nome }
+  if (ja && !p.porCima && !(ja.origem && mesmoVideo(ja.origem, p.video))) return { tipo: 'cortado', ja }
+  return null
 }
 
 /** O motor do AnCut nesta maquina. */

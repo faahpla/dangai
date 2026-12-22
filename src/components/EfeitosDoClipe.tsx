@@ -38,6 +38,7 @@ export function EfeitosDoClipe({
   dica,
   inicioSec,
   duracaoSec,
+  empilhados = false,
 }: {
   efeitos: readonly EfeitoDoClipe[] | undefined
   onChange: (efeitos: EfeitoDoClipe[]) => void
@@ -46,6 +47,8 @@ export function EfeitosDoClipe({
   inicioSec: number
   /** Quanto o clipe fica na tela: o destaque nunca nasce depois do fim. */
   duracaoSec: number
+  /** Os botoes e os efeitos numa coluna so (o painel do bloco com os tres assuntos lado a lado). */
+  empilhados?: boolean
 }) {
   const lista = efeitos ?? []
   const mudar = (id: string, patch: Partial<EfeitoDoClipe>): void =>
@@ -65,11 +68,9 @@ export function EfeitosDoClipe({
     </Botaozinho>
   )
 
-  return (
-    <>
-    <Coluna>
+  const botoes = (
     <Grupo
-      titulo="Pôr um efeito"
+      titulo={empilhados ? 'Efeitos' : 'Pôr um efeito'}
       dica={dica ?? 'Desfoque, mosaico ou tarja para censurar: na tela toda ou só numa área.'}
     >
       <Linha label="Apontar" title="Aparece desenhado, na hora que você escolher">
@@ -80,18 +81,30 @@ export function EfeitosDoClipe({
       </Linha>
       {lista.length === 0 && <p className="text-[11px] leading-snug text-ink-3">Nenhum efeito aqui ainda.</p>}
     </Grupo>
+  )
+  const cartoes = lista.map((e) => {
+    const um = (
+      <UmEfeito
+        key={e.id}
+        efeito={e}
+        inicioSec={inicioSec}
+        duracaoSec={duracaoSec}
+        onChange={(patch) => mudar(e.id, patch)}
+        onApagar={() => onChange(lista.filter((x) => x.id !== e.id))}
+      />
+    )
+    return empilhados ? um : <Coluna key={e.id}>{um}</Coluna>
+  })
+
+  return empilhados ? (
+    <Coluna>
+      {botoes}
+      {cartoes}
     </Coluna>
-      {lista.map((e) => (
-        <Coluna key={e.id}>
-        <UmEfeito
-          efeito={e}
-          inicioSec={inicioSec}
-          duracaoSec={duracaoSec}
-          onChange={(patch) => mudar(e.id, patch)}
-          onApagar={() => onChange(lista.filter((x) => x.id !== e.id))}
-        />
-        </Coluna>
-      ))}
+  ) : (
+    <>
+      <Coluna>{botoes}</Coluna>
+      {cartoes}
     </>
   )
 }

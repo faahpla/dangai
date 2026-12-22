@@ -115,11 +115,39 @@ console.log('\nresgate da piscada (o caso de 45,44s)')
     cutCandidates: [],
   })
   const textos = blocos.map((b) => b.words.map((w) => w.text).join(' '))
-  // "suficiente para" e "para descobrir" passam dos dez caracteres. O teto
-  // nao se quebra por preposicao: "para" fica na propria linha, curta mesmo.
-  const passa = blocos.filter((b) => b.words.length > 1 && b.words.map((w) => w.text).join(' ').length > 10)
-  conferir('nenhuma linha de duas palavras passa de dez caracteres', passa.length, 0)
-  conferir('"para" fica sozinha, porque nao cabe com nenhuma vizinha', textos.includes('para'), true)
+  // (2.30) "para" nunca mais fica sozinha: gruda na seguinte mesmo passando do teto.
+  conferir('"para" desce com "descobrir", mesmo dando 14 letras', textos.includes('para descobrir'), true)
+}
+
+console.log('\nas palavrinhas grudam na seguinte (2.30, uma palavra por legenda, 12 letras)')
+{
+  const regras = { palavras: 1, caracteres: 12, minimo: 0.45, maximo: 2, adiantar: 0.04, fecharVaos: 0.5 }
+  const legenda = (frase: string, mais: Partial<typeof regras> = {}): string[] =>
+    buildCaptions(
+      {
+        source: 'script',
+        words: frase.split(' ').map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.28 })),
+        segments: [],
+        text: frase,
+        cutCandidates: [],
+      },
+      { ...regras, ...mais },
+    ).map((b) => b.words.map((w) => w.text).join(' '))
+  conferir('o exemplo dele: "a espada"', legenda('ele pegou a espada'), ['ele', 'pegou', 'a espada'])
+  conferir('contracao que passa do teto: "do personagem"', legenda('morte do personagem'), ['morte', 'do personagem'])
+  conferir('pronome: "se transformou"', legenda('Asta se transformou'), ['Asta', 'se transformou'])
+  conferir('conjuncao: "que ninguém"', legenda('disse que ninguém viu'), ['disse', 'que ninguém', 'viu'])
+  conferir('duas palavrinhas seguidas ficam juntas', legenda('lutou com a espada'), ['lutou', 'com a espada'])
+  conferir('"o que aconteceu" nao se parte', legenda('sabe o que aconteceu'), ['sabe', 'o que aconteceu'])
+  conferir('maiuscula conta igual', legenda('E A ESPADA CAIU'), ['E A ESPADA', 'CAIU'])
+  conferir('no fim da frase gruda na de tras', legenda('cada uma. Depois morreu'), ['cada uma.', 'Depois', 'morreu'])
+  conferir('a virgula nao separa a palavrinha', legenda('caiu e, mesmo assim'), ['caiu', 'e, mesmo', 'assim'])
+  conferir('ponto final separa', legenda('o quê? A guerra'), ['o quê?', 'A guerra'])
+  conferir('com duas por legenda tambem', legenda('ele pegou a espada negra', { palavras: 2 }), ['ele pegou', 'a espada', 'negra'])
+  // Uma por uma: nenhuma da lista sobra sozinha, seja qual for a palavra que vem depois.
+  const lista = 'o a os as um uma de do da em no na com pra para me te se e que mas'.split(' ')
+  conferir('nenhuma da lista fica sozinha', lista.filter((p) => legenda(`Asta ${p} transformação`).includes(p)), [])
+  conferir('a voz e a cor continuam: nenhuma palavra some', legenda('e a morte do rei que me viu').join(' '), 'e a morte do rei que me viu')
 }
 
 console.log('\no exemplo dele: "desde recem-nascido," com uma palavra por linha')

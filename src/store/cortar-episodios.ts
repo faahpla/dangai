@@ -1,8 +1,12 @@
 import { create } from 'zustand'
 import {
   andamentoGeral,
+  conflitoDoPedido,
+  lugarDoPedido,
   type BatismoDoMotor,
+  type ConflitoDoCorte,
   type EventoDoCorte,
+  type JaCortado,
   type ModoDoCorte,
   type MotorDoAncut,
   type PedidoDeCorte,
@@ -51,6 +55,21 @@ export interface ItemDoCorte {
   pergunta?: { motivo: string; mensagem: string; pastaDasFotos?: string }
   /** Reforcar as fotos do elenco quando o corte terminar (escolhido no batismo). */
   reforcarAoTerminar?: boolean
+  /** O nome do arquivo nao diz o numero do episodio: o que esta no campo e palpite. */
+  semNumero?: boolean
+}
+
+/** O que ja esta cortado em cada lugar perguntado (a chave e a do lugarDoPedido). */
+type Lugares = Record<string, JaCortado | null>
+
+/**
+ * O item esbarra em outro (na fila, ou ja cortado)? Enquanto esbarrar ele nao
+ * corta: gravaria por cima (ver conflitoDoPedido em shared/ancut.ts).
+ */
+export function conflitoDoItem(itens: readonly ItemDoCorte[], lugares: Lugares, item: ItemDoCorte): ConflitoDoCorte {
+  if (item.status !== 'esperando') return null
+  const vivos = itens.filter((i) => i.id !== item.id && (i.status === 'esperando' || i.status === 'cortando' || i.status === 'batizando'))
+  return conflitoDoPedido(item.pedido, vivos, lugares[lugarDoPedido(item.pedido) ?? ''] ?? null)
 }
 
 interface EstadoDoCorte {
@@ -58,6 +77,7 @@ interface EstadoDoCorte {
   aba: 'arquivos' | 'link'
   motor: MotorDoAncut | null
   itens: ItemDoCorte[]
+  lugares: Lugares
   rodando: boolean
   /** Lendo o nome dos arquivos que acabaram de entrar. */
   lendo: boolean
@@ -116,6 +136,7 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
   aba: 'arquivos',
   motor: null,
   itens: [],
+  lugares: {},
   rodando: false,
   lendo: false,
   modo: modoLembrado(),
@@ -190,7 +211,7 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
       set({
         itens: get().itens.map((i) =>
           i.id === item.id && !i.pedido.anime
-            ? { ...i, pedido: { ...i.pedido, anime: lido.anime, temporada: lido.temporada, episodio: lido.episodio, tipo: lido.tipo } }
+            ? { ...i, semNumero: lido.semNumero === true, pedido: { ...i.pedido, anime: lido.anime, temporada: lido.temporada, episodio: lido.episodio, tipo: lido.tipo } }
             : i,
         ),
       })
@@ -219,6 +240,7 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
           i.id === item.id && i.status === 'esperando'
             ? {
                 ...i,
+                semNumero: lido.semNumero === true,
                 pedido: {
                   ...i.pedido,
                   episodio: lido.episodio,
@@ -236,7 +258,8 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
 
   adicionarPedido: (pedido, nome) => {
     if (get().itens.some((i) => i.status === 'esperando' && i.pedido.video === pedido.video && i.pedido.modo === pedido.modo)) return
-    set({ itens: [...get().itens, { id: novoId(), nome, status: 'esperando', andamento: 0, pedido }], aba: 'arquivos' })
+    // Pedido pronto e o "Reconhecer de novo" de um episodio que JA esta la: gravar por cima e o que ele quer.
+    set({ itens: [...get().itens, { id: novoId(), nome, status: 'esperando', andamento: 0, pedido: { ...pedido, porCima: true } }], aba: 'arquivos' })
   },
 
   adicionarLinks: (videos, o) => {
@@ -252,7 +275,19 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
     set({ itens: [...get().itens, ...itens], aba: 'arquivos' })
   },
 
-  mudar: (id, pedido) => set({ itens: get().itens.map((i) => (i.id === id && i.status === 'esperando' ? { ...i, pedido: { ...i.pedido, ...pedido } } : i)) }),
+  mudar: (id, pedido) =>
+    set({
+      itens: get().itens.map((i) => {
+        if (i.id !== id || i.status !== 'esperando') return i
+        // Mudou de lugar: o "cortar por cima" valia para o lugar de antes.
+        const mudouDeLugar = 'anime' in pedido || 'temporada' in pedido || 'episodio' in pedido || 'tipo' in pedido
+        return {
+          ...i,
+          ...('episodio' in pedido ? { semNumero: false } : {}),
+          pedido: { ...i.pedido, ...(mudouDeLugar ? { porCima: false } : {}), ...pedido },
+        }
+      }),
+    }),
 
   remover: (id) => set({ itens: get().itens.filter((i) => i.id !== id || i.status === 'cortando' || i.status === 'baixando') }),
 
@@ -264,7 +299,9 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
     try {
       for (;;) {
         if (!get().rodando) break
-        const proximo = get().itens.find((i) => i.status === 'esperando')
+        await perguntarOsLugares()
+        // Quem esbarra em outro episodio fica esperando a decisao dele; os outros seguem.
+        const proximo = get().itens.find((i) => i.status === 'esperando' && !conflitoDoItem(get().itens, get().lugares, i))
         if (!proximo) break
         await processar(proximo.id)
       }
@@ -280,6 +317,24 @@ export const useCortar = create<EstadoDoCorte>((set, get) => ({
     if (atual?.status === 'cortando' || atual?.status === 'batizando') void window.dangai.ancutCancelar()
   },
 }))
+
+/** Pergunta ao main o que ja esta cortado no lugar de cada item que espera (uma vez por lugar). */
+async function perguntarOsLugares(): Promise<void> {
+  for (const i of useCortar.getState().itens) {
+    const lugar = i.status === 'esperando' ? lugarDoPedido(i.pedido) : null
+    if (lugar === null || lugar in useCortar.getState().lugares) continue
+    const r = await window.dangai.ancutJaCortado(i.pedido)
+    useCortar.setState((s) => ({ lugares: { ...s.lugares, [lugar]: r.ok ? r.value : null } }))
+  }
+}
+
+let perguntando: number | undefined
+useCortar.subscribe((s, antes) => {
+  if (s.itens === antes.itens || s.lendo) return
+  // Enquanto ele digita o numero nao pergunta a cada tecla.
+  window.clearTimeout(perguntando)
+  perguntando = window.setTimeout(() => void perguntarOsLugares(), 350)
+})
 
 function editar(id: string, parcial: Partial<ItemDoCorte>): void {
   useCortar.setState((s) => ({ itens: s.itens.map((i) => (i.id === id ? { ...i, ...parcial } : i)) }))
@@ -311,6 +366,9 @@ async function processar(id: string): Promise<void> {
   const r = await window.dangai.ancutCortar(atual.pedido)
   const fim: EventoDoCorte = r.ok ? r.value : { tipo: 'falhou', mensagem: r.error }
   if (useCortar.getState().batismo?.itemId === id) useCortar.setState({ batismo: null })
+  // Este lugar mudou (acabou de ser cortado): quem mais cair nele pergunta de novo.
+  const lugar = lugarDoPedido(atual.pedido)
+  if (lugar !== null) useCortar.setState((s) => ({ lugares: Object.fromEntries(Object.entries(s.lugares).filter(([k]) => k !== lugar)) }))
   if (fim.tipo === 'pronto') {
     editar(id, { status: 'pronto', andamento: 1, etapa: undefined, cenas: fim.cenas, personagens: fim.personagens })
     // A Biblioteca ja aberta le de novo (so o episodio novo); fechada, le quando abrir.

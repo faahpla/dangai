@@ -20,7 +20,9 @@ import { useFileDrop } from '@/hooks/useFileDrop'
 import { Dropzone } from '@/components/Dropzone'
 import { Timeline } from '@/components/Timeline'
 import { VisaoGeral } from '@/components/VisaoGeral'
-import { AbasDoPainel } from '@/components/AbasDoPainel'
+import { PartesDaSelecao, TrilhoDoPainel } from '@/components/TrilhoDoPainel'
+import { EstiloDaLegenda } from '@/components/EstiloDaLegenda'
+import { PainelDeTransicao } from '@/components/PainelDeTransicao'
 import { usePainel } from '@/store/painel'
 import { SceneCard } from '@/components/SceneCard'
 import { SceneEdit } from '@/components/SceneEdit'
@@ -100,10 +102,10 @@ export function App() {
     return q.height > q.width
   })
   // (2.22) A aba Video mostra o video inteiro sem soltar o que esta escolhido.
-  const doVideo = usePainel((s) => s.doVideo)
+  const aba = usePainel((s) => s.aba)
   /** O que ocupa o meio do editor agora (um de cada vez). */
-  const meio = doVideo
-    ? 'nada'
+  const meio = aba !== null
+    ? aba
     : captionsOpen
     ? 'legendas'
     : binsOpen
@@ -112,7 +114,7 @@ export function App() {
         ? 'clipe'
         : temBloco
           ? 'bloco'
-          : 'nada'
+          : 'video'
   const layout = useLayout()
   /*
    * O PREVIEW DE CIMA A BAIXO (o jeito do DaVinci): com ele na direita e o
@@ -567,7 +569,7 @@ export function App() {
           */}
           <RenderBar />
 
-          <div className="flex min-h-0 flex-1 gap-5 px-6 pt-4 pb-3">
+          <div className="flex min-h-0 flex-1 gap-4 px-4 pt-3 pb-3">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/*
             O LAYOUT E DELE, como no Premiere: as divisorias se arrastam (a
@@ -577,6 +579,10 @@ export function App() {
             direita, pelo botao Layout. Ver @/store/layout.
           */}
           <div className="flex min-h-0 flex-1">
+            {/* (2.30) Os assuntos em pe, sempre no mesmo lugar: ver TrilhoDoPainel. */}
+            <div className="mr-3 flex min-h-0 shrink-0">
+              <TrilhoDoPainel ativo={meio === 'bloco' || meio === 'clipe' ? 'selecao' : meio === 'bins' ? 'sons' : meio} />
+            </div>
             {/*
               A coluna do bloco so acompanha os controles DO BLOCO. Com a camada
               de ajuste, as legendas ou as bins no meio, ela dizia "Bloco 22"
@@ -604,7 +610,7 @@ export function App() {
               </div>
             )}
             <div
-              className={deitado ? 'flex min-w-0 shrink-0 flex-col gap-4' : 'flex min-w-0 flex-1 flex-col gap-4'}
+              className={deitado ? 'flex min-w-0 shrink-0 flex-col gap-3' : 'flex min-w-0 flex-1 flex-col gap-3'}
               style={deitado ? { width: layout.larguraDosPaineis } : undefined}
             >
               {/*
@@ -614,9 +620,7 @@ export function App() {
                 bloco aberto ela repetia a faixa de cenas da linha do tempo e
                 empurrava os controles para baixo.
               */}
-              <AbasDoPainel
-                ativa={meio === 'legendas' ? 'legendas' : meio === 'bins' ? 'bins' : meio === 'nada' ? 'video' : 'selecao'}
-              />
+              {meio === 'clipe' && <PartesDaSelecao />}
               {meio === 'legendas' ? (
                 <CaptionEditor />
               ) : meio === 'bins' ? (
@@ -625,6 +629,10 @@ export function App() {
                 <SobreposicaoEdit id={clipeDeVideo} />
               ) : meio === 'bloco' ? (
                 <SceneEdit />
+              ) : meio === 'estilo' ? (
+                <EstiloDaLegenda />
+              ) : meio === 'transicao' ? (
+                <PainelDeTransicao />
               ) : (
                 <VisaoGeral />
               )}

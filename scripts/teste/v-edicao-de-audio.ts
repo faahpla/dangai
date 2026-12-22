@@ -265,7 +265,7 @@ console.log('os efeitos viram filtros do ffmpeg, na ordem dele')
   const comp = filtrosDaCadeia({ ...tudoDesligado, compressor: { ligado: true, limiarDb: -20, razao: 3, ataqueMs: 10, soltarMs: 150, ganhoDb: 6 } })
   conferir('compressor em linear: -20 dB = 0,1 e +6 dB = 1,9953', comp, 'acompressor=threshold=0.1:ratio=3:attack=10:release=150:makeup=1.9953')
   const soSubir = filtrosDaCadeia({ ...tudoDesligado, nivelar: { ligado: true, abaixarAlto: false, levantarBaixo: true, abaixarFundo: false, ganhoDeSaidaDb: 0 } })
-  conferir('nivelar sem "abaixar o alto": o alvo e o teto', soSubir, 'dynaudnorm=f=250:g=15:p=0.95:m=8:t=0.01')
+  conferir('nivelar sem "abaixar o alto": o alvo e o teto', soSubir, 'dynaudnorm=f=250:g=15:p=0.95:m=8')
   conferir('IA no 100: sem limite', limiteDaIa(100), 100)
   conferir('IA no 50: tira ate 20 dB', limiteDaIa(50), 20)
 }

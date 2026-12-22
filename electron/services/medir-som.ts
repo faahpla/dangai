@@ -149,6 +149,7 @@ function decodificarEMedir(path: string): Promise<MedidaDoSom> {
         lufsIntegrado: lufs(r.integrado),
         lufsMomentaneoMax: lufs(r.momentaneoMax),
         picoSec: arred(r.picoSec),
+        ataqueSec: arred(r.ataqueSec),
         inicioSomSec: arred(r.inicioSomSec),
         fimSomSec: arred(r.fimSomSec),
         ...(canais !== undefined ? { canais } : {}),

@@ -96,14 +96,15 @@ export function EscolherFonte({
 
   return (
     <div data-estilo="fonte">
-      <span className="text-[10px] uppercase tracking-wide text-ink-3">Fonte</span>
+      {/* Na legenda o grupo ja se chama "Letra": o titulo repetido so gastava altura. */}
+      {de && <span className="mb-1.5 block text-[10px] uppercase tracking-wide text-ink-3">Fonte</span>}
 
       <button
         type="button"
         onClick={() => setAberta((v) => !v)}
         aria-expanded={aberta}
         title={de ? 'Trocar a fonte' : 'Trocar a fonte da legenda'}
-        className="mt-1.5 flex w-full items-center gap-2 rounded-sm border border-line bg-elevated px-2 py-1.5 text-left hover:border-line-strong"
+        className="flex w-full items-center gap-2 rounded-sm border border-line bg-elevated px-2 py-1.5 text-left hover:border-line-strong"
       >
         <span className="min-w-0 flex-1 truncate text-[14px] text-ink" style={{ fontFamily: familiaNaTela(nomeAtual) }}>
           {nomeAtual}
@@ -220,11 +221,6 @@ export function EscolherFonte({
         </BotaoDeEstilo>
         )}
       </div>
-      {!temNegrito && !estilo.forcarNegrito && !de?.semForcar && (
-        <p className="mt-1 text-[10px] leading-snug text-ink-3">
-          Esta fonte não tem negrito próprio: o “Forçar negrito” engrossa mesmo assim.
-        </p>
-      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, ChevronDown, CircleAlert, CircleHelp, Cpu, FolderOpen, Link2, Loader2, Play, Scissors, Square, Trash2, Users, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { rotuloDoEpisodio, type QualidadeDoDownload, type VideoDoLink } from '@shared/ancut'
-import { useCortar, ouvirOMotor, type ItemDoCorte } from '@/store/cortar-episodios'
+import { conflitoDoItem, useCortar, ouvirOMotor, type ItemDoCorte } from '@/store/cortar-episodios'
 import { useProject } from '@/store/project'
 import { Segmentos } from './painel'
 import { PainelDoMotor } from './MotorDeCortes'
@@ -33,8 +33,8 @@ export function CortarEpisodios() {
 const VIDEO = /\.(mkv|mp4|avi|mov|webm|m4v|ts|m2ts)$/i
 
 function Tela() {
-  const { aba, motor, itens, rodando, lendo, modo, reforco } = useCortar(
-    useShallow((s) => ({ aba: s.aba, motor: s.motor, itens: s.itens, rodando: s.rodando, lendo: s.lendo, modo: s.modo, reforco: s.reforco })),
+  const { aba, motor, itens, lugares, rodando, lendo, modo, reforco } = useCortar(
+    useShallow((s) => ({ aba: s.aba, motor: s.motor, itens: s.itens, lugares: s.lugares, rodando: s.rodando, lendo: s.lendo, modo: s.modo, reforco: s.reforco })),
   )
   const [sobre, setSobre] = useState(false)
 
@@ -50,6 +50,8 @@ function Tela() {
   }, [])
 
   const esperando = itens.filter((i) => i.status === 'esperando').length
+  const presos = itens.filter((i) => conflitoDoItem(itens, lugares, i) !== null).length
+  const livres = esperando - presos
   const prontos = itens.filter((i) => i.status === 'pronto').length
   const terminados = itens.filter((i) => i.status === 'pronto' || i.status === 'falhou' || i.status === 'cancelado').length
   const semMotor = motor !== null && !motor.achado
@@ -214,7 +216,7 @@ function Tela() {
               ? 'Lendo o nome dos arquivos…'
               : itens.length === 0
                 ? 'Nada na fila.'
-                : `${esperando} esperando${prontos > 0 ? ` · ${prontos} ${prontos === 1 ? 'pronto' : 'prontos'}` : ''}`}
+                : `${esperando} esperando${presos > 0 ? ` · ${presos} para conferir` : ''}${prontos > 0 ? ` · ${prontos} ${prontos === 1 ? 'pronto' : 'prontos'}` : ''}`}
           </span>
           {terminados > 0 && !rodando && (
             <button type="button" onClick={() => useCortar.getState().limparTerminados()} className="text-[12px] text-ink-3 underline-offset-2 hover:text-ink hover:underline">
@@ -247,13 +249,21 @@ function Tela() {
             <button
               type="button"
               onClick={() => void useCortar.getState().comecar()}
-              disabled={esperando === 0 || semMotor || semSaida || lendo}
-              title={semSaida ? 'Escolha antes onde guardar as cenas (no alto)' : semMotor ? 'Baixe o motor de cortes antes' : undefined}
+              disabled={livres === 0 || semMotor || semSaida || lendo}
+              title={
+                semSaida
+                  ? 'Escolha antes onde guardar as cenas (no alto)'
+                  : semMotor
+                    ? 'Baixe o motor de cortes antes'
+                    : livres === 0 && presos > 0
+                      ? 'Confira antes o número dos episódios marcados em amarelo'
+                      : undefined
+              }
               className="flex h-9 items-center gap-2 rounded-sm bg-accent px-5 text-[13px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
               data-cortar="comecar"
             >
               <Play size={13} strokeWidth={2} />
-              {esperando > 1 ? `Cortar os ${esperando}` : 'Cortar'}
+              {livres > 1 ? `Cortar os ${livres}` : 'Cortar'}
             </button>
           )}
         </footer>
@@ -284,11 +294,12 @@ function ItemDaFila({ item }: { item: ItemDoCorte }) {
   const mudar = useCortar.getState().mudar
   const broll = p.tipo === 'BROLL'
   const ativo = item.status === 'cortando' || item.status === 'baixando' || item.status === 'batizando'
+  const conflito = useCortar(useShallow((s) => conflitoDoItem(s.itens, s.lugares, item)))
   return (
     <div
       className={[
         'flex flex-col gap-2 rounded-md border px-3 py-2.5',
-        ativo ? 'border-accent/60 bg-accent-dim/30' : item.status === 'falhou' ? 'border-danger/40 bg-surface' : 'border-line bg-surface',
+        conflito ? 'border-[#f6a23c]/60 bg-surface' : ativo ? 'border-accent/60 bg-accent-dim/30' : item.status === 'falhou' ? 'border-danger/40 bg-surface' : 'border-line bg-surface',
       ].join(' ')}
       data-cortar="item"
     >
@@ -371,6 +382,30 @@ function ItemDaFila({ item }: { item: ItemDoCorte }) {
         )}
         <span className="text-[11px] text-ink-3">{rotuloDoEpisodio(p)}</span>
       </div>
+      {editavel && item.semNumero && !conflito && (
+        <p className="text-[11px] text-[#f6a23c]" data-cortar="sem-numero">
+          Não achei o número do episódio no nome do arquivo. Confira se é mesmo o {p.episodio}.
+        </p>
+      )}
+      {conflito && (
+        <div className="flex flex-wrap items-center gap-2 rounded-sm border border-[#f6a23c]/40 bg-[#f6a23c]/10 px-3 py-2" data-cortar="conflito">
+          <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink">
+            {conflito.tipo === 'fila'
+              ? `"${conflito.outro}" também está como ${rotuloDoEpisodio(p)}: um apagaria o outro. Acerte o número de um dos dois.`
+              : `Já existe um ${rotuloDoEpisodio(p)} cortado${conflito.ja.origem ? `, do arquivo "${conflito.ja.origem.split(/[\\/]/).pop()}"` : ''}. Cortar este apaga aquele. Confira o número.`}
+          </p>
+          {conflito.tipo === 'cortado' && (
+            <button
+              type="button"
+              onClick={() => mudar(item.id, { porCima: true })}
+              className="h-7 shrink-0 rounded-sm border border-line bg-elevated px-3 text-[12px] text-ink-2 hover:text-ink"
+              title="O episódio que está lá sai, e este entra no lugar"
+            >
+              Trocar pelo novo
+            </button>
+          )}
+        </div>
+      )}
       {ativo && (
         <div className="flex items-center gap-2.5">
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-black/40">

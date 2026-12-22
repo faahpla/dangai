@@ -1,4 +1,5 @@
 import type { Word } from './contract'
+import { grudaNaSeguinte } from './legendas'
 
 /**
  * Como o tempo de um trecho se reparte entre as cenas dele.
@@ -93,6 +94,10 @@ function palavraNoInstante(palavras: readonly Word[], instante: number): number 
   let melhor = 0
   let perto = Infinity
   for (const [i, w] of palavras.entries()) {
+    // (2.30) O corte nao separa "a" de "espada": a legenda leva as duas juntas, e a
+    // imagem trocaria no meio dela.
+    const anterior = palavras[i - 1]
+    if (anterior && grudaNaSeguinte(anterior.text) && !/[.!?…;:,]$/u.test(anterior.text)) continue
     const d = Math.abs(w.start - instante)
     if (d < perto) {
       perto = d

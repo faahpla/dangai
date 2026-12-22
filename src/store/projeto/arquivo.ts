@@ -8,6 +8,7 @@ import { perguntar, perguntarTexto } from '../pergunta'
 import { temposDeOutraNarracao } from '@shared/reajustar-tempos'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { semSujar } from '../quiet'
+import { ultimaPontuacao } from '../ultima-pontuacao'
 import type { SetState } from './apoio'
 
 /** Do store do editor (ver ../project.ts): salvar, abrir e o autosave. */
@@ -396,7 +397,7 @@ async function applyProjectFile(
       captionAnimationFrames: file.captionAnimationFrames,
       captionAnimationCurve: file.captionAnimationCurve,
       captionMark: file.captionMark,
-      captionPontuacao: file.captionPontuacao,
+      captionPontuacao: file.captionPontuacao ?? ultimaPontuacao(),
       captionShadow: file.captionShadow,
       captionStroke: file.captionStroke,
       // Sem URL ainda; `refreshSfxManual` a repoe logo depois de abrir.

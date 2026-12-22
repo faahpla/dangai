@@ -6,6 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Columns2, Laugh, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Type, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
 import { FaixaDaTela } from './FaixaDaTela'
+import { EFEITO_ATE_SEC, estaloDoTrecho } from '@shared/encaixar-som'
+import { medir, useMedidas } from '@/store/medida-do-som'
 import { AJUSTE_DE_COR_PADRAO, SFX_GAIN_MAX, SFX_GAIN_MIN, VIDEO_FPS, duracaoDoTrecho, tocaDaSobreposicao, velocidadeDa, type CaptionBlock } from '@shared/contract'
 import { clipesEscolhidos, idsEscolhidos, useProject } from '@/store/project'
 import { alturaDaFaixa, useAlturas, useFerramenta, useIma, usePresetsDeVolume } from '@/store/layout'
@@ -15,10 +17,12 @@ import { carregarOnda, useOndas } from '@/store/ondas'
 import { Waveform } from './Waveform'
 import { caminhosDoArraste } from './arrastar'
 import { CABECALHO, Cabecalho, ColunaDosCabecalhos, ControleDoClipe, GrupoDeFaixas, Linha, alinhar, alinharTrecho, type Ima } from './Faixas'
+import { noQuadro } from '@shared/ataque-da-fala'
 import { duracaoMinima, limitesDaLegenda, reposicionarLegenda } from '@shared/legenda-na-timeline'
 import { EditorDaEmenda, IconeDaTransicao } from './EditorDeTransicao'
 import { LinhasDosMarcadores, MarcadoresNaRegua } from './Marcadores'
 import { botaoDaBarra, Divisoria, iconeDaBarra } from './barra'
+import { usePainel } from '@/store/painel'
 import {
   aplicarNaEmenda,
   ehArrasteDeTransicao,
@@ -122,6 +126,11 @@ export function Timeline() {
   const cenasTrancadas = useProject((s) => s.cenasTrancadas)
   // As ondas finas (100 por segundo) da narracao e de cada arquivo das faixas.
   const ondas = useOndas((s) => s.ondas)
+  // Onde cada som bate, para o ima grudar por ali.
+  const medidas = useMedidas((s) => s.porArquivo)
+  useEffect(() => {
+    for (const t of trilhas) if (duracaoDoTrecho(t) <= EFEITO_ATE_SEC) void medir(t.path)
+  }, [trilhas])
   useEffect(() => {
     if (audio?.path) carregarOnda(audio.path)
     for (const t of trilhas) carregarOnda(t.path)
@@ -152,6 +161,7 @@ export function Timeline() {
         for (const m of useProject.getState().marcadores) alvos.push(m.at)
         return alvos
       },
+      cortes: scenes.slice(1).map((c) => c.start),
       mostrar: setLinhaDoIma,
     }),
     [imaLigado, duration, largura, scenes, trilhas, sobreposicoes, sfxManual],
@@ -215,7 +225,9 @@ export function Timeline() {
   const captions = useProject((s) => s.captions)
 
   const alvosDeSnap = useMemo(() => {
-    const alvos = [...(transcript?.cutCandidates ?? [])]
+    // (2.30) O comeco de cada palavra, onde a onda abre. O meio da pausa saiu: o
+    // corte colava nele e a imagem trocava antes da fala.
+    const alvos = (transcript?.words ?? []).map((w) => noQuadro(w.start))
     for (const bloco of captions) alvos.push(bloco.from / VIDEO_FPS)
     return alvos.sort((a, b) => a - b)
   }, [transcript, captions])
@@ -235,7 +247,7 @@ export function Timeline() {
   const comSnap = useCallback(
     (seconds: number, ignorar: boolean): number => {
       const track = trackRef.current
-      if (ignorar || !track || duration === 0 || alvosDeSnap.length === 0) return seconds
+      if (ignorar || !track || duration === 0 || alvosDeSnap.length === 0) return noQuadro(seconds)
 
       const tolerancia = (12 / track.clientWidth) * duration
       let melhor = seconds
@@ -248,7 +260,7 @@ export function Timeline() {
           melhor = alvo
         }
       }
-      return melhor
+      return noQuadro(melhor)
     },
     [alvosDeSnap, duration],
   )
@@ -299,7 +311,8 @@ export function Timeline() {
         if (melhor !== null) seconds = melhor
         setLinhaDoIma(melhor)
       }
-      setPlayhead(seconds)
+      // A agulha para sempre EM CIMA de um quadro: o que ela aponta e o que a previa mostra.
+      setPlayhead(noQuadro(seconds))
       // Pela regua, so a agulha anda: o clipe escolhido continua escolhido.
       if (soAgulha) return
       const sob = scenes.findIndex((scene) => seconds >= scene.start && seconds < scene.end)
@@ -802,7 +815,19 @@ export function Timeline() {
         meio, e as ferramentas das faixas na direita.
       */}
       <header className="flex h-9 items-center justify-between gap-3 px-1">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          {/* (2.30) O que se poe na linha do tempo fica na esquerda; o que mexe na VISTA dela (ima, zoom), na direita. */}
+          {duration > 0 && !isRendering && (
+            <>
+              <BotaoDaFerramenta />
+              <Divisoria />
+              <BotaoDeTexto />
+              <BotaoDeMotion />
+              <BotaoDeAjuste />
+              <BotaoDaPausa />
+              <span className="mr-3" />
+            </>
+          )}
           {/*
             (2.22) O PLAY E O RELOGIO moram so embaixo da preview (a barra do
             visor), como no DaVinci: eram dois "tocar" na tela. Aqui fica o que
@@ -848,11 +873,6 @@ export function Timeline() {
                 : `${scenes.length} ${scenes.length === 1 ? 'bloco' : 'blocos'}`}
           </span>
 
-          {duration > 0 && !isRendering && <BotaoDaFerramenta />}
-          {duration > 0 && !isRendering && <BotaoDeTexto />}
-          {duration > 0 && !isRendering && <BotaoDeMotion />}
-          {duration > 0 && !isRendering && <BotaoDeAjuste />}
-          {duration > 0 && !isRendering && <BotaoDaPausa />}
           {duration > 0 && !isRendering && (
             <button
               type="button"
@@ -1355,6 +1375,7 @@ export function Timeline() {
                 rms: ondas[t.path]?.rms ?? t.rms,
                 arquivoSec: t.durationSec,
                 inicioSec: t.inicioSec,
+                estalo: estaloDoTrecho(t, medidas[t.path]?.ataqueSec),
                 fadeInSec: t.fadeInSec,
                 fadeOutSec: t.fadeOutSec,
               }))}
@@ -2050,8 +2071,9 @@ function ControlesDoEscolhido() {
    * controle duas vezes. A barra fica com ele so quando o meio esta com outra
    * coisa (legendas, bins) -- e com o audio, que nao tem inspetor.
    */
+  const outroAssunto = usePainel((s) => s.aba !== null)
   const inspetorNoMeio = useProject((s) => s.clipeSelecionado?.tipo === 'video' && !s.captionsOpen && !s.binsOpen)
-  if (!escolhido || inspetorNoMeio) return null
+  if (!escolhido || (inspetorNoMeio && !outroAssunto)) return null
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-sm bg-surface px-2.5 py-1">
       {escolhido.tipo === 'audio' ? (
@@ -2099,7 +2121,7 @@ function BotaoDeAjuste() {
       className={botaoDaBarra()}
     >
       <SlidersHorizontal size={14} strokeWidth={1.5} />
-      Ajuste
+      <span className="nome-do-botao">Ajuste</span>
     </button>
   )
 }
@@ -2121,7 +2143,7 @@ function BotaoDeTexto() {
       className={botaoDaBarra()}
     >
       <Type size={14} strokeWidth={1.5} />
-      Texto
+      <span className="nome-do-botao">Texto</span>
     </button>
   )
 }
@@ -2182,7 +2204,7 @@ function BotaoDaPausa() {
       className={botaoDaBarra('normal')}
     >
       <Laugh size={14} strokeWidth={1.5} />
-      Pausa p/ meme
+      <span className="nome-do-botao">Pausa p/ meme</span>
     </button>
     </>
   )
@@ -2210,7 +2232,7 @@ function BotaoDaFerramenta() {
       className={botaoDaBarra(ferramenta === 'selecao' ? 'ligado' : 'normal')}
     >
       <SquareDashedMousePointer size={14} strokeWidth={1.5} />
-      Seleção
+      <span className="nome-do-botao">Seleção</span>
     </button>
   )
 }

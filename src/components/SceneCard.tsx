@@ -67,8 +67,8 @@ export function SceneCard() {
      * linha cada, e o "Inserir imagem" tres botoes da largura da coluna com um
      * paragrafo embaixo -- a coluna rolava para mostrar o resto.
      */
-    <aside className="enter flex w-full min-w-0 flex-col gap-3 overflow-y-auto rounded-lg bg-surface p-3">
-      <header className="flex flex-col gap-1">
+    <aside className="enter flex w-full min-w-0 flex-col gap-2.5 overflow-y-auto rounded-lg bg-surface p-3">
+      <header className="flex flex-col gap-0.5">
         <div className="flex items-center gap-2">
           <span className="text-[15px] font-semibold text-ink">
             Bloco {index + 1} <span className="text-[12px] font-normal text-ink-3">de {total}</span>
@@ -84,10 +84,10 @@ export function SceneCard() {
             <X size={13} strokeWidth={1.75} />
           </button>
         </div>
-        <span className="tnum text-[11px] text-ink-3">
-          entra em {formatTimecode(scene.start)} · {(scene.end - scene.start).toFixed(1)}s
-        </span>
-        <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-3" title={image.path}>
+        <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-3" title={`Entra em ${formatTimecode(scene.start)}. ${image.path}`}>
+          <span className="tnum shrink-0">
+            {formatTimecode(scene.start)} · {(scene.end - scene.start).toFixed(1)}s ·
+          </span>
           {/* Miniatura de clipe e miniatura de print sao a mesma coisa na tela.
               Sem esta marca nao da para saber qual bloco e qual. */}
           {image.kind === 'video' && (
@@ -99,8 +99,6 @@ export function SceneCard() {
           <span className="min-w-0 truncate">{image.fileName}</span>
         </p>
       </header>
-
-      <div className="h-px bg-line" />
 
       <PontoDeEntrada
         index={index}
@@ -188,9 +186,7 @@ export function SceneCard() {
         INSERIR IMAGEM: o tempo sai deste bloco, entao o resto da linha do tempo
         nao se mexe. Arrastar imagens direto na timeline faz o mesmo.
       */}
-      <div className="h-px bg-line" />
-
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5 border-t border-line pt-2.5">
         <Rotulo>Inserir imagem</Rotulo>
         <div className="grid grid-cols-3 gap-1">
           <BotaoDeInserir titulo="Antes deste bloco" onClick={() => void inserir(scene.start)}>

@@ -555,7 +555,8 @@ function BarraDoVisor({ largura, ativo }: { largura: number; ativo: boolean }) {
       <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
         {q.height > q.width && <MenuDaAreaDoApp />}
         <MenuDasGuias emPe={q.height > q.width} />
-        <ZoomDoVisor />
+        {/* Na previa estreita (janela menor) o zoom passava por cima do play. Ctrl+roda continua valendo. */}
+        {largura >= 400 && <ZoomDoVisor />}
         <button
           type="button"
           disabled={!ativo}
@@ -1052,7 +1053,12 @@ function Sincronia({
     if (!player) return
     const target = Math.round(playhead * VIDEO_FPS)
     if (frameDoPlayer.current === target) return
-    if (Math.abs(player.getCurrentFrame() - target) > 1) {
+    /*
+     * TOCANDO, um quadro de diferenca e so o player andando enquanto isto roda.
+     * PARADO, um quadro e o passo que ele pediu (seta para o lado): com a mesma
+     * folga, andar de um em um so mudava a imagem uma vez sim, outra nao.
+     */
+    if (Math.abs(player.getCurrentFrame() - target) > (player.isPlaying() ? 1 : 0)) {
       player.seekTo(target)
     }
   }, [player, playhead])

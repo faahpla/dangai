@@ -137,7 +137,7 @@ export function Segmentos<T>({
   onChange: (valor: T) => void
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap gap-0.5 rounded-sm border border-line bg-elevated p-0.5">
+    <div className="flex min-w-0 flex-1 flex-wrap gap-0.5 rounded-sm bg-elevated p-0.5">
       {opcoes.map((o, i) => {
         const ligado = ativo(o.valor)
         return (
@@ -151,8 +151,9 @@ export function Segmentos<T>({
             className={[
               // min-w-fit: sem caber, a opcao desce de linha em vez de encavalar o texto da vizinha (flex-1 sozinho
               // deixava encolher abaixo do texto). Cabendo, todas continuam da mesma largura.
-              'flex h-6 min-w-fit flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[3px] px-1.5 text-[11px] transition-colors',
-              ligado ? 'bg-accent-dim text-ink ring-1 ring-inset ring-accent' : 'text-ink-3 hover:bg-surface hover:text-ink-2',
+              'flex h-6 min-w-fit flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 text-[11px] transition-colors',
+              // Claro, e nao rosa: com seis escolhas na tela, seis caixas rosas gritavam mais que o Renderizar.
+              ligado ? 'bg-white/[0.14] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.35)]' : 'text-ink-3 hover:text-ink',
             ].join(' ')}
           >
             {o.rotulo}
@@ -160,6 +161,25 @@ export function Segmentos<T>({
         )
       })}
     </div>
+  )
+}
+
+/** Liga e desliga, com o nome do lado: diz como ESTA, e nao so o que o clique faz. */
+export function Interruptor({ ligado, onChange, title, children }: { ligado: boolean; onChange: (v: boolean) => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ligado}
+      title={title}
+      onClick={() => onChange(!ligado)}
+      className="group/int flex h-7 shrink-0 items-center gap-2 whitespace-nowrap text-[12px] text-ink-2 hover:text-ink"
+    >
+      <span className={['flex h-4 w-7 items-center rounded-full p-0.5 transition-colors', ligado ? 'bg-accent' : 'bg-white/[0.14] group-hover/int:bg-white/20'].join(' ')}>
+        <span className={['size-3 rounded-full bg-white transition-transform duration-150', ligado ? 'translate-x-3' : ''].join(' ')} />
+      </span>
+      {children}
+    </button>
   )
 }
 
@@ -186,7 +206,7 @@ export function Botaozinho({
       aria-pressed={active}
       className={[
         'flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-2 text-[11px] transition-colors disabled:opacity-40',
-        active ? 'border-accent bg-accent-dim text-ink' : 'border-line bg-elevated text-ink-2 hover:text-ink',
+        active ? 'border-accent/60 bg-accent-dim text-ink' : 'border-transparent bg-elevated text-ink-2 hover:bg-white/[0.1] hover:text-ink',
       ].join(' ')}
     >
       {children}

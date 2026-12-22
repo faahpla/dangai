@@ -1,9 +1,9 @@
 import { KEN_BURNS_EFFECTS, segundosDoClipe } from '@shared/contract'
 import type { Scene } from '@shared/contract'
-import { buildCaptions, imagemDaMetade, reordenarBlocos, MIN_SCENE_SEC } from '@shared/plan'
+import { imagemDaMetade, reordenarBlocos, MIN_SCENE_SEC } from '@shared/plan'
 import { abrirEspaco, removerCena } from '@shared/indices'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
-import { setInterimPlan, clamp01 } from './apoio'
+import { setInterimPlan, clamp01, legendasDoPlano } from './apoio'
 
 /** Do store do editor (ver ../project.ts): a analise, as imagens e os blocos da faixa de cenas. */
 export type FatiaDasCenas = Pick<ProjectState, 'analyze' | 'reorderImages' | 'removeImage' | 'alternarTrancaDasCenas' | 'insertImages' | 'removeScene' | 'setImageFocus' | 'commitImageFocus' | 'updateScene' | 'inverterClipe' | 'alternarImagemInteira'>
@@ -51,7 +51,7 @@ export const fatiaDasCenas = (set: SetProjeto, get: GetProjeto): FatiaDasCenas =
         transcript: result.value.transcript,
         captions: state.captionsEdited
           ? state.captions
-          : buildCaptions(result.value.transcript, state.captionRules),
+          : legendasDoPlano(result.value.transcript, state.captionRules, keepPlan ? state.plan : result.value.plan),
         aiNote: result.value.aiNote,
         scriptNote: result.value.scriptNote,
         sectionNote: result.value.sectionNote,
@@ -320,6 +320,9 @@ export const fatiaDasCenas = (set: SetProjeto, get: GetProjeto): FatiaDasCenas =
       return
     }
 
+    // Inteira: a montagem mudou de lugar, e e dela que a camera livre e o giro partem.
+    const montagem = image.inteira ? await window.dangai.montagemDaInteira(image.path, image.focusX, image.focusY) : null
+
     // A imagem pode ter sido removida ou o foco ter mudado de novo enquanto o
     // recorte rodava; so aplica se ainda for o mesmo enquadramento.
     const current = get().images.find((item) => item.id === id)
@@ -328,7 +331,7 @@ export const fatiaDasCenas = (set: SetProjeto, get: GetProjeto): FatiaDasCenas =
     // O recorte novo esta pronto: o preview volta a copia leve.
     set((state) => ({
       images: state.images.map((item) =>
-        item.id === id ? { ...item, url: result.value } : item,
+        item.id === id ? { ...item, url: result.value, ...(montagem?.ok ? { urlSource: montagem.value } : {}) } : item,
       ),
       enquadrando: state.enquadrando === id ? null : state.enquadrando,
     }))

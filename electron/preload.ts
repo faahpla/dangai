@@ -55,11 +55,12 @@ const bridge: DangaiBridge = {
       IpcResult<{ peaks: number[]; rms: number[]; durationSec: number }>
     >,
 
-  importImages: (paths, focus, sections) =>
-    ipcRenderer.invoke(IPC.importImages, paths, focus, sections) as Promise<
+  importImages: (paths, focus, sections, citados) =>
+    ipcRenderer.invoke(IPC.importImages, paths, focus, sections, citados) as Promise<
       IpcResult<ImageAsset[]>
     >,
 
+  montagemDaInteira: (path, focusX, focusY) => ipcRenderer.invoke(IPC.montagemDaInteira, path, focusX, focusY),
   reframeImage: (args: ReframeArgs) =>
     ipcRenderer.invoke(IPC.reframeImage, args) as Promise<IpcResult<string>>,
 
@@ -106,6 +107,7 @@ const bridge: DangaiBridge = {
     >,
   sincronizarLegendas: (audioPath, palavras) =>
     ipcRenderer.invoke(IPC.sincronizarLegendas, audioPath, palavras) as Promise<IpcResult<LegendasSincronizadas>>,
+  encostarNoSom: (audioPath, palavras) => ipcRenderer.invoke(IPC.encostarNoSom, audioPath, palavras),
 
   onLibraryProgress: (listener) => {
     const handler = (_event: unknown, mensagem: string): void => listener(mensagem)
@@ -281,6 +283,8 @@ const bridge: DangaiBridge = {
   prepararCenaDeAnime: (origem, instante, recortar) => ipcRenderer.invoke(IPC.prepararCenaDeAnime, origem, instante, recortar),
   abrirCenaDeAnime: (imagem) => ipcRenderer.invoke(IPC.abrirCenaDeAnime, imagem),
   letraJaponesa: () => ipcRenderer.invoke(IPC.letraJaponesa),
+  quadrosParaConferir: (pedidos) => ipcRenderer.invoke(IPC.quadrosParaConferir, pedidos),
+  planosDasCenas: (pedidos) => ipcRenderer.invoke(IPC.planosDasCenas, pedidos),
   estadoDoRecorte: () => ipcRenderer.invoke(IPC.estadoDoRecorte),
   baixarRecorte: () => ipcRenderer.invoke(IPC.baixarRecorte),
   onProgressoDoRecorte: (listener) => {
@@ -313,6 +317,7 @@ const bridge: DangaiBridge = {
   ancutMotor: () => ipcRenderer.invoke(IPC.ancutMotor),
   ancutLerNome: (video) => ipcRenderer.invoke(IPC.ancutLerNome, video),
   ancutPastaDoAnime: (anime) => ipcRenderer.invoke(IPC.ancutPastaDoAnime, anime),
+  ancutJaCortado: (pedido) => ipcRenderer.invoke(IPC.ancutJaCortado, pedido),
   ancutEscolherVideos: () => ipcRenderer.invoke(IPC.ancutEscolherVideos),
   ancutCortar: (pedido) => ipcRenderer.invoke(IPC.ancutCortar, pedido),
   ancutCancelar: () => ipcRenderer.invoke(IPC.ancutCancelar),

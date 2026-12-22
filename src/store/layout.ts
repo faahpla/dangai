@@ -108,6 +108,41 @@ export const useLayout = create<Layout & { mudar: (patch: Partial<Layout>) => vo
   }),
 )
 
+/**
+ * (2.30) OS BOTOES COM O NOME, OU SO O ICONE: "faca uma variacao deles so com o
+ * icone e outra com o nome junto, o usuario escolhe". Vale para o app inteiro; o
+ * nome continua na dica do mouse. Quem esconde e o CSS (`.nome-do-botao`), pelo
+ * atributo no <html>: nenhum botao precisa saber.
+ */
+const CHAVE_DOS_BOTOES = 'dangai.botoes'
+export type JeitoDosBotoes = 'nome' | 'icone'
+function lerBotoes(): JeitoDosBotoes {
+  try {
+    return localStorage.getItem(CHAVE_DOS_BOTOES) === 'icone' ? 'icone' : 'nome'
+  } catch {
+    return 'nome'
+  }
+}
+function marcarBotoes(jeito: JeitoDosBotoes): void {
+  document.documentElement.dataset['botoes'] = jeito
+}
+export const useBotoes = create<{ jeito: JeitoDosBotoes; mudar: (j: JeitoDosBotoes) => void }>((set) => {
+  const jeito = lerBotoes()
+  if (typeof document !== 'undefined') marcarBotoes(jeito)
+  return {
+    jeito,
+    mudar: (j) => {
+      marcarBotoes(j)
+      try {
+        localStorage.setItem(CHAVE_DOS_BOTOES, j)
+      } catch {
+        /* vale so nesta sessao */
+      }
+      set({ jeito: j })
+    },
+  }
+})
+
 /*
  * O IMA da linha do tempo, ligado ou nao. Mora fora da Timeline porque agora
  * um atalho (N, como no DaVinci) liga e desliga, e o atalho vive no App.

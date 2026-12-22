@@ -359,8 +359,8 @@ function clamp(value: number, min: number, max: number): number {
  * Instantes bons para cortar, tirados da transcricao.
  *
  * Fronteira de frase vale mais que intervalo entre palavras, entao as duas
- * entram -- o snap escolhe a mais proxima. O meio do intervalo e melhor que a
- * borda: cortar exatamente no fim da palavra ainda soa apertado.
+ * entram -- o snap escolhe a mais proxima. E o COMECO da palavra (2.30), onde a
+ * onda abre: era o meio do respiro, e o corte puxado pelo ima caia antes da fala.
  */
 export function cutCandidatesFrom(words: readonly { start: number; end: number }[],
   segments: readonly { start: number; end: number }[]): number[] {
@@ -368,7 +368,7 @@ export function cutCandidatesFrom(words: readonly { start: number; end: number }
 
   for (let i = 1; i < words.length; i++) {
     const gap = words[i]!.start - words[i - 1]!.end
-    if (gap > 0.08) candidates.push((words[i - 1]!.end + words[i]!.start) / 2)
+    if (gap > 0.08) candidates.push(words[i]!.start)
   }
 
   for (const segment of segments) {

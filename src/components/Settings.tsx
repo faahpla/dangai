@@ -9,8 +9,10 @@ import {
   Volume2,
   X,
   type LucideIcon,
+  Palette,
 } from "lucide-react";
 import type { PublicSettings } from "@shared/channels";
+import { useBotoes } from "@/store/layout";
 import { useProject } from "@/store/project";
 import { tocarSomDePronto } from "@/store/som-de-pronto";
 import { Atalhos } from "./Atalhos";
@@ -28,6 +30,7 @@ import { MarcasDagua } from "./MarcasDagua";
  * chaves da IA). Agora: um menu na esquerda com poucas paginas de nome claro,
  * e cada coisa num cartao com titulo e uma frase do que faz.
  *
+ * - Aparencia: os botoes com nome ou so o icone;
  * - Inteligencia artificial: quem responde, as chaves, o modelo e o Whisper;
  * - Sons: a pasta de SFX, o som do Pan e o aviso do render;
  * - Pastas: projetos, biblioteca, mangas e filmes;
@@ -40,7 +43,7 @@ import { MarcasDagua } from "./MarcasDagua";
  * a secao, abre nela e rola ate o cartao.
  */
 
-type IdDaPagina = "ia" | "sons" | "pastas" | "cortar" | "marca" | "atalhos" | "modulos" | `modulo:${string}`;
+type IdDaPagina = "aparencia" | "ia" | "sons" | "pastas" | "cortar" | "marca" | "atalhos" | "modulos" | `modulo:${string}`;
 
 interface Pagina {
   id: IdDaPagina;
@@ -53,6 +56,13 @@ interface Pagina {
 }
 
 const PAGINAS_DO_NUCLEO: Pagina[] = [
+  {
+    id: "aparencia",
+    rotulo: "Aparência",
+    icone: Palette,
+    sobre: "Como os botões aparecem no editor e na Biblioteca.",
+    secoes: ["botoes"],
+  },
   {
     id: "ia",
     rotulo: "Inteligência artificial",
@@ -85,7 +95,7 @@ const PAGINAS_DO_NUCLEO: Pagina[] = [
     id: "marca",
     rotulo: "Marca d'água",
     icone: Stamp,
-    sobre: "A marca de cada canal, por cima de tudo no vídeo. No editor, o botão “Marca” escolhe qual vai em cada vídeo.",
+    sobre: "A marca de cada canal, por cima de tudo no vídeo. No editor, a aba Vídeo escolhe qual vai em cada um.",
     secoes: ["marca-dagua"],
   },
   { id: "atalhos", rotulo: "Atalhos de teclado", icone: Keyboard, secoes: ["atalhos"] },
@@ -109,6 +119,7 @@ export function Settings() {
   const sfxFiles = useProject((s) => s.sfxFiles);
   const refreshSfx = useProject((s) => s.refreshSfx);
   const paginasDosModulos = usePaginasDosModulos();
+  const botoes = useBotoes();
 
   const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [keyInput, setKeyInput] = useState("");
@@ -325,6 +336,19 @@ export function Settings() {
 
           <div ref={conteudo} className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="flex flex-col gap-3 pb-6">
+              {atual.id === "aparencia" && (
+                <Cartao secao="botoes" titulo="Botões" sobre="Com só o ícone, o nome aparece ao parar o mouse em cima.">
+                  <Escolha
+                    opcoes={[
+                      ["nome", "Ícone e nome"],
+                      ["icone", "Só o ícone"],
+                    ]}
+                    valor={botoes.jeito}
+                    onChange={botoes.mudar}
+                  />
+                </Cartao>
+              )}
+
               {atual.id === "ia" && (
                 <>
                   <Cartao secao="ia" titulo="Quem responde" sobre="Escreve o roteiro, escolhe as cenas e o título. O Gemini tem cota grátis.">
@@ -679,7 +703,7 @@ function Escolha<T extends string | boolean>({
           aria-pressed={valor === v}
           className={[
             "lift flex-1 rounded-sm border px-2 py-1.5 text-[13px]",
-            valor === v ? "border-accent bg-accent-dim text-ink" : "border-line bg-elevated text-ink-2",
+            valor === v ? "border-white/40 bg-white/[0.12] font-medium text-ink" : "border-transparent bg-elevated text-ink-2",
           ].join(" ")}
         >
           {nome}

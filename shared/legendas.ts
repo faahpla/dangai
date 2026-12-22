@@ -1,5 +1,6 @@
 import {
   CAPTION_BREAK_AFTER,
+  CAPTION_GRUDA_NA_SEGUINTE,
   CAPTION_NAO_FECHA_LINHA,
   REGRAS_DA_LEGENDA_PADRAO,
   VIDEO_FPS,
@@ -15,7 +16,9 @@ import {
  * O AGRUPAMENTO e o que ele foi afinando aqui desde agosto: duas palavras e dez
  * caracteres por linha, pontuacao fecha a linha, pausa longa fecha a linha, e
  * artigo/preposicao nunca fecham -- descem junto com o que apresentam. Os dois
- * tetos viraram opcao; as regras do portugues continuam valendo sempre.
+ * tetos viraram opcao; as regras do portugues continuam valendo sempre. Desde a
+ * 2.30 as palavrinhas curtas grudam na seguinte ANTES da quebra (ver `grudar`):
+ * a linha e feita de pedacos inteiros, como se houvesse um espaco inseparavel.
  *
  * O TEMPO e o Legend Engine do LegendAI (legendai/engine.py), portado com uma
  * excecao so: a legenda NUNCA recua para dentro do silencio anterior para
@@ -31,14 +34,18 @@ interface Grupo {
   words: Word[]
   start: number
   end: number
+  /** (2.30) Comeca junto com um bloco: entra no mesmo quadro que ele, e nao se junta a de tras. */
+  noCorte?: boolean
 }
 
 export function buildCaptions(
   transcript: Transcript | null,
   regras: RegrasDaLegenda = REGRAS_DA_LEGENDA_PADRAO,
+  /** (2.30) Onde os blocos comecam, em segundos: a legenda troca junto com a imagem. */
+  cortes: readonly number[] = [],
 ): CaptionBlock[] {
   if (!transcript || transcript.words.length === 0) return []
-  const grupos = agrupar(transcript.words, regras)
+  const grupos = agrupar(transcript.words, regras, cortes)
   resgatarPiscadas(grupos, regras)
   cronometrar(grupos, regras)
   return grupos.map(paraQuadros)
@@ -78,14 +85,22 @@ export function retemporizar(
  * virgula ja fecha a linha pela regra da pontuacao, antes de chegar aqui.
  */
 export function ehLigante(text: string): boolean {
-  const limpa = text
+  return CAPTION_NAO_FECHA_LINHA.includes(semPontuacao(text)) || grudaNaSeguinte(text)
+}
+
+/** Artigo, preposicao, contracao, pronome ou conjuncao CURTA: nunca fica sozinha na tela. */
+export function grudaNaSeguinte(text: string): boolean {
+  return CAPTION_GRUDA_NA_SEGUINTE.includes(semPontuacao(text))
+}
+
+function semPontuacao(text: string): string {
+  return text
     // NFC: um "a" com acento combinante e um "à" sao a mesma palavra, e o
     // Whisper devolve ora uma forma ora a outra.
     .normalize('NFC')
     .toLowerCase()
     .replace(/^[«"'“‘([{]+/u, '')
     .replace(/[."'”’)\]}»,!?;:…]+$/u, '')
-  return CAPTION_NAO_FECHA_LINHA.includes(limpa)
 }
 
 /**
@@ -103,22 +118,71 @@ function fechaIdeia(text: string): boolean {
 /** Pausa que sempre fecha a linha: ler atraves de um silencio longo desconecta o texto da fala. */
 const PAUSA_QUE_QUEBRA = 0.45
 
-function agrupar(palavras: readonly Word[], r: RegrasDaLegenda): Grupo[] {
+/** Fim de frase de verdade: nem a palavrinha curta atravessa. A virgula ela atravessa ("e, mesmo"). */
+const terminaAFrase = (text: string): boolean => /[.!?…;:]$/u.test(text.replace(/["'”’)\]}»]+$/u, ''))
+
+/**
+ * O ESPACO INSEPARAVEL: cada palavrinha curta gruda na seguinte, e na seguinte
+ * dela se for outra palavrinha ("e a espada", "o que aconteceu"). O pedaco que
+ * sai daqui nunca se parte -- quem decide a linha ve ele como uma palavra so,
+ * e por isso ele pode passar um pouco do teto.
+ *
+ * No fim da frase ("cada uma."), sem palavra seguinte, ela gruda na de tras.
+ */
+function grudar(palavras: readonly Word[]): Word[][] {
+  const pedacos: Word[][] = []
+  let atual: Word[] = []
+  for (const [i, word] of palavras.entries()) {
+    atual.push(word)
+    if (grudaNaSeguinte(word.text) && !terminaAFrase(word.text) && i + 1 < palavras.length) continue
+    const anterior = pedacos.at(-1)
+    if (anterior && atual.every((w) => grudaNaSeguinte(w.text)) && !terminaAFrase(anterior.at(-1)!.text)) anterior.push(...atual)
+    else pedacos.push(atual)
+    atual = []
+  }
+  return pedacos
+}
+
+const comprimento = (ws: readonly Word[]): number => ws.reduce((soma, w) => soma + w.text.length + 1, -1)
+
+/**
+ * O corte no comeco EXATO da palavra dele. E o que cai entre "a" e "espada" volta
+ * para antes do "a": a legenda leva as duas juntas, e a imagem trocaria no meio
+ * dela. Corte que nao esta em cima de palavra nenhuma fica onde esta.
+ */
+export function corteNaPalavra(corte: number, palavras: readonly Word[]): number {
+  let i = -1
+  for (const [k, w] of palavras.entries()) {
+    const d = Math.abs(w.start - corte)
+    if (d <= 0.07 && (i < 0 || d < Math.abs(palavras[i]!.start - corte))) i = k
+  }
+  if (i < 0) return corte
+  const era = i
+  while (i > 0 && grudaNaSeguinte(palavras[i - 1]!.text) && !/[.!?…;:,]$/u.test(palavras[i - 1]!.text)) i--
+  return corte - palavras[i]!.start > 0.35 ? palavras[era]!.start : palavras[i]!.start
+}
+
+/** Ate quanto o comeco do bloco e o da palavra sao o mesmo ponto: um quadro. */
+const MESMO_PONTO = 1 / VIDEO_FPS
+
+function agrupar(palavras: readonly Word[], r: RegrasDaLegenda, cortes: readonly number[]): Grupo[] {
   const grupos: Grupo[] = []
   let atual: Word[] = []
+  const caiNoCorte = (w: Word): boolean => cortes.some((c) => c > 0 && Math.abs(c - w.start) < MESMO_PONTO)
   const fechar = (): void => {
     if (atual.length === 0) return
-    grupos.push({ words: atual, start: atual[0]!.start, end: atual.at(-1)!.end })
+    grupos.push({ words: atual, start: atual[0]!.start, end: atual.at(-1)!.end, ...(caiNoCorte(atual[0]!) ? { noCorte: true } : {}) })
     atual = []
   }
 
-  for (const [i, word] of palavras.entries()) {
+  const pedacos = grudar(palavras)
+  for (const [i, pedaco] of pedacos.entries()) {
     const anterior = atual.at(-1)
-    const vao = anterior ? word.start - anterior.end : 0
-    // Comprimento da linha se esta palavra entrar, contando o espaco.
-    const chars = atual.reduce((soma, w) => soma + w.text.length + 1, 0) + word.text.length
+    const vao = anterior ? pedaco[0]!.start - anterior.end : 0
+    // Comprimento da linha se este pedaco entrar, contando os espacos.
+    const chars = comprimento([...atual, ...pedaco])
 
-    const cheio = atual.length >= r.palavras
+    const cheio = atual.length > 0 && atual.length + pedaco.length > r.palavras
     // As duas checagens exigem a linha ja ocupada: com a linha vazia, quebrar
     // aqui deixaria um bloco sem palavra nenhuma.
     const largo = atual.length > 0 && chars > r.caracteres
@@ -137,19 +201,26 @@ function agrupar(palavras: readonly Word[], r: RegrasDaLegenda): Grupo[] {
      * com o limite em 10. Palavras dele: "a excecao do limite serve apenas para
      * palavras individuais que sao naturalmente maiores, e para palavras
      * compostas". Nao cabendo, cada uma fica na sua linha.
+     *
+     * (2.30) Isto vale para as COMPRIDAS ("desde", "quando", "sobre"). As curtas
+     * ele mandou grudar sempre, e ja chegam aqui grudadas (ver `grudar`).
      */
-    const proxima = palavras[i + 1]
-    const fecharia = atual.length > 0 && atual.length + 1 >= r.palavras
+    const proximo = pedacos[i + 1]
+    const word = pedaco.at(-1)!
+    const fecharia = atual.length > 0 && atual.length + pedaco.length >= r.palavras
     const prendeNaProxima =
       fecharia &&
       ehLigante(word.text) &&
       !fechaIdeia(word.text) &&
-      proxima !== undefined &&
-      proxima.start - word.end <= PAUSA_QUE_QUEBRA &&
-      word.text.length + 1 + proxima.text.length <= r.caracteres
+      proximo !== undefined &&
+      proximo[0]!.start - word.end <= PAUSA_QUE_QUEBRA &&
+      comprimento([...pedaco, ...proximo]) <= r.caracteres
 
-    if (cheio || largo || pausou || pontuou || prendeNaProxima) fechar()
-    atual.push(word)
+    // A imagem troca aqui: a legenda troca junto.
+    const trocaDeBloco = atual.length > 0 && caiNoCorte(pedaco[0]!)
+
+    if (cheio || largo || pausou || pontuou || prendeNaProxima || trocaDeBloco) fechar()
+    atual.push(...pedaco)
   }
   fechar()
 
@@ -184,14 +255,15 @@ function absorverLigantesSozinhas(grupos: Grupo[], caracteres: number): void {
       continue
     }
     const seguinte = grupos[i + 1]
-    if (seguinte && seguinte.start - g.end <= PAUSA_QUE_QUEBRA && cabe(g, seguinte)) {
+    if (seguinte && !seguinte.noCorte && seguinte.start - g.end <= PAUSA_QUE_QUEBRA && cabe(g, seguinte)) {
       seguinte.words = [...g.words, ...seguinte.words]
       seguinte.start = g.start
+      if (g.noCorte) seguinte.noCorte = true
       grupos.splice(i, 1)
       continue // o grupo unido pode, ele mesmo, ser so de ligantes
     }
     const anterior = grupos[i - 1]
-    if (!seguinte && anterior && !fechaIdeia(anterior.words.at(-1)!.text) && cabe(anterior, g)) {
+    if (!seguinte && anterior && !g.noCorte && !fechaIdeia(anterior.words.at(-1)!.text) && cabe(anterior, g)) {
       anterior.words = [...anterior.words, ...g.words]
       anterior.end = g.end
       grupos.splice(i, 1)
@@ -215,6 +287,7 @@ function resgatarPiscadas(grupos: Grupo[], r: RegrasDaLegenda): void {
   // inteiro em pares.
   const pisca = r.minimo * 0.5
   const cabeJunto = (a: Grupo, b: Grupo): boolean => {
+    if (b.noCorte) return false
     if (fechaIdeia(a.words.at(-1)!.text)) return false
     if (a.words.length + b.words.length > r.palavras) return false
     return [...a.words, ...b.words].map((w) => w.text).join(' ').length <= r.caracteres
@@ -307,6 +380,8 @@ function adiantar(grupos: Grupo[], quanto: number): void {
   if (quanto <= 0) return
   for (let i = 0; i < grupos.length; i++) {
     const g = grupos[i]!
+    // A que troca com o bloco entra no quadro dele, nem antes nem depois.
+    if (g.noCorte) continue
     const vao = i === 0 ? g.start : g.start - grupos[i - 1]!.end
     g.start -= Math.min(quanto, Math.max(i === 0 ? vao : vao / 2, 0))
   }

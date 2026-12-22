@@ -1,12 +1,13 @@
 import { BotoesDosModulosNaBarraDeRender } from '@/modulos'
+import { arrumar, CONSERTOS, olharAsCenas, useAvisosDoConferir, useConferir } from '@/store/conferir'
 import {
   FolderOpen,
   LayoutPanelLeft,
-  Captions,
-  CaptionsOff,
   Music,
   X,
   TriangleAlert,
+  ListChecks,
+  Loader2,
   ChevronDown,
   Type,
   Hash,
@@ -16,46 +17,12 @@ import {
 } from 'lucide-react'
 import { aplicarMeuJeito, resumoDoPerfil, useMeuJeito } from '@/store/meu-jeito'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import {
-  aplicarPreset,
-  exportarEstiloAtual,
-  exportarPresetDeLegenda,
-  importarEstilo,
-  removerPreset,
-  salvarPreset,
-} from '@/store/estilo-legenda'
-import { EscolherFonte } from './EscolherFonte'
-import { BotaoDoGrao } from './Grao'
-import { BotaoDaMarca } from './BotaoDaMarca'
-import { CurvaDaEntradaEditor } from './CurvaDaEntrada'
 import { BarraDeEtapas } from './BarraDeEtapas'
-import { BotaoDeTransicao } from './BotaoDeTransicao'
 import { botaoDaBarra, Divisoria, iconeDaBarra } from './barra'
-import { SeletorDeCor } from './SeletorDeCor'
-import { useLayout } from '@/store/layout'
+import { Segmentos } from './painel'
+import { useBotoes, useLayout } from '@/store/layout'
 import { useProject } from '@/store/project'
-import {
-  CAPTION_ANIMATION_FRAMES_MAX,
-  CAPTION_ANIMATION_FRAMES_MIN,
-  CAPTION_COLOR_HEX,
-  corDaLegenda,
-  CAPTION_COLOR_DEFAULT,
-  CAPTION_SHADOW_DEFAULT,
-  CAPTION_STROKE_MAX,
-  CAPTION_STROKE_MIN,
-  CAPTION_COLORS,
-  CAPTION_SCALE_DEFAULT,
-  CAPTION_SCALE_MAX,
-  CAPTION_SCALE_MIN,
-  CAPTION_Y_DEFAULT,
-  CAPTION_Y_MAX,
-  CAPTION_Y_MIN,
-  captionYNoMeio,
-  MUSIC_GAIN_DB_MAX,
-  MUSIC_GAIN_DB_MIN,
-  medidasDo,
-  VIDEO_FPS,
-} from '@shared/contract'
+import { medidasDo, MUSIC_GAIN_DB_MAX, MUSIC_GAIN_DB_MIN } from '@shared/contract'
 import { agruparAvisos, dedupe, preflight, roteiroNaoBate } from '@shared/preflight'
 
 /**
@@ -171,9 +138,11 @@ function useNaoCabe(ref: RefObject<HTMLDivElement | null>): boolean {
  * as ferramentas do video e o render numa fila so de botoes iguais -- "muito
  * poluido visualmente". Agora sao grupos, da esquerda para a direita:
  *
- *   casa e etapas | legendas | o video inteiro (transicao, do meu jeito,
- *   bins) ... avisos, modulos | layout, upscale e o RENDERIZAR
+ *   casa e etapas | do meu jeito ... conferir, modulos | layout, upscale e o
+ *   RENDERIZAR
  *
+ * (2.30) A legenda, a transicao, o grao e a marca sairam daqui: abriam janelinhas
+ * por cima da linha do tempo, e agora sao assuntos do painel (TrilhoDoPainel).
  * O play desceu para a barra da linha do tempo, junto do tempo que ele anda.
  * Um botao cheio so -- renderizar, que vira cancelar durante o render.
  */
@@ -182,17 +151,6 @@ export function RenderBar() {
   const images = useProject((s) => s.images)
   const render = useProject((s) => s.render)
   const lastOutput = useProject((s) => s.lastOutput)
-  const captionsEnabled = useProject((s) => s.captionsEnabled)
-  /*
-   * No horizontal a legenda some da barra.
-   *
-   * As regras dela -- dez caracteres, duas palavras -- foram calibradas para
-   * 1080px de largura; no quadro deitado o mesmo texto vira uma tira minuscula
-   * no meio da tela. Melhor nao oferecer do que oferecer torto. Palavras dele:
-   * "no 16:9 nao precisa das legendas".
-   */
-  const captionCount = useProject((s) => s.captions.length)
-  const toggleCaptions = useProject((s) => s.toggleCaptions)
   const upscale = useProject((s) => s.upscale)
   const toggleUpscale = useProject((s) => s.toggleUpscale)
   const startRender = useProject((s) => s.startRender)
@@ -203,7 +161,6 @@ export function RenderBar() {
   const busy = useProject((s) => s.busy)
   const barra = useRef<HTMLDivElement>(null)
   const naoCabe = useNaoCabe(barra)
-  const temLegendas = captionCount > 0
 
   return (
     <div
@@ -221,38 +178,11 @@ export function RenderBar() {
       */}
       <BarraDeEtapas />
 
-      {/* AS LEGENDAS: ligar, mexer no texto e no estilo, lado a lado. */}
-      {temLegendas && !isRendering && (
-        <>
-          <Divisoria />
-          {/*
-            LONG FORM TAMBEM (04/12): ligar a legenda e o Estilo ficavam
-            escondidos no horizontal -- "nao encontrei o lugar para modificar a
-            legenda" (ajk). O projeto horizontal continua nascendo sem legenda;
-            um clique liga.
-          */}
-          <button
-            type="button"
-            onClick={toggleCaptions}
-            aria-pressed={captionsEnabled}
-            title={captionsEnabled ? 'Legendas queimadas no vídeo (clique para tirar)' : 'Sem legendas (clique para pôr)'}
-            className={botaoDaBarra(captionsEnabled ? 'ligado' : 'normal')}
-          >
-            {captionsEnabled ? <Captions size={14} strokeWidth={1.5} /> : <CaptionsOff size={14} strokeWidth={1.5} />}
-            <span className="group-data-[compacto]/barra:hidden">Legenda</span>
-          </button>
-          {captionsEnabled && <EstiloControl />}
-        </>
-      )}
-
-      {/* O VIDEO INTEIRO: o que mexe em todos os blocos de uma vez. */}
+      {/* O video inteiro num clique. Legenda, transicao, grao e marca moram no painel (ver TrilhoDoPainel). */}
       {!isRendering && (
         <>
           <Divisoria />
-          <BotaoDeTransicao />
           <BotaoDoMeuJeito desligado={!canRender || busy !== null} />
-          <BotaoDoGrao />
-          <BotaoDaMarca />
         </>
       )}
 
@@ -269,7 +199,7 @@ export function RenderBar() {
           className={botaoDaBarra()}
         >
           <FolderOpen size={14} strokeWidth={1.5} />
-          <span className="group-data-[compacto]/barra:hidden">Abrir pasta</span>
+          <span className="nome-do-botao group-data-[compacto]/barra:hidden">Abrir pasta</span>
         </button>
       )}
 
@@ -309,7 +239,7 @@ export function RenderBar() {
             className={botaoDaBarra(upscale ? 'ligado' : 'normal')}
           >
             <Sparkle size={14} strokeWidth={1.5} />
-            <span className="group-data-[compacto]/barra:hidden">Upscale</span>
+            <span className="nome-do-botao group-data-[compacto]/barra:hidden">Upscale</span>
           </button>
 
           <button
@@ -344,7 +274,7 @@ function BotaoDoMeuJeito({ desligado }: { desligado: boolean }) {
       className={botaoDaBarra()}
     >
       <Wand2 size={14} strokeWidth={1.5} className="text-accent" />
-      <span className="group-data-[compacto]/barra:hidden">Do meu jeito</span>
+      <span className="nome-do-botao group-data-[compacto]/barra:hidden">Do meu jeito</span>
     </button>
   )
 }
@@ -487,415 +417,6 @@ function Copiavel({
       >
         {texto}
       </button>
-    </div>
-  )
-}
-
-/**
- * A aparencia da legenda: cor do marcador e altura na tela.
- *
- * So aparece com as legendas ligadas -- controle que nao faz nada e pior que
- * controle nenhum.
- *
- * As amostras sao os tons de verdade, nao aproximacoes: vem do mesmo
- * CAPTION_COLOR_HEX que a composicao usa. O corpo da legenda continua branco em
- * todas: sobre print de anime, branco com contorno preto e o unico par que se le
- * em qualquer fundo, e trocar isso seria trocar legibilidade por gosto.
- *
- * A altura fecha o popover so no soltar do mouse, e nao a cada passo: arrastar
- * o controle com o preview aberto e justamente como se escolhe a altura.
- */
-function EstiloControl() {
-  const captionColor = useProject((s) => s.captionColor)
-  const setCaptionColor = useProject((s) => s.setCaptionColor)
-  const captionY = useProject((s) => s.captionY)
-  const setCaptionY = useProject((s) => s.setCaptionY)
-  const captionScale = useProject((s) => s.captionScale)
-  const setCaptionScale = useProject((s) => s.setCaptionScale)
-  const formato = useProject((s) => s.formato)
-  const refreshFontes = useProject((s) => s.refreshFontes)
-  const captionAnimation = useProject((s) => s.captionAnimation)
-  const setCaptionAnimation = useProject((s) => s.setCaptionAnimation)
-  const captionAnimationFrames = useProject((s) => s.captionAnimationFrames)
-  const setCaptionAnimationFrames = useProject((s) => s.setCaptionAnimationFrames)
-  const captionAnimationCurve = useProject((s) => s.captionAnimationCurve)
-  const setCaptionAnimationCurve = useProject((s) => s.setCaptionAnimationCurve)
-  const captionMark = useProject((s) => s.captionMark)
-  const setCaptionMark = useProject((s) => s.setCaptionMark)
-  const captionPontuacao = useProject((s) => s.captionPontuacao)
-  const setCaptionPontuacao = useProject((s) => s.setCaptionPontuacao)
-  const sombra = useProject((s) => s.captionShadow)
-  const setCaptionShadow = useProject((s) => s.setCaptionShadow)
-  const captionStroke = useProject((s) => s.captionStroke)
-  const setCaptionStroke = useProject((s) => s.setCaptionStroke)
-  const [aberto, setAberto] = useState(false)
-  const painel = useRef<HTMLDivElement | null>(null)
-  const [alturaMax, setAlturaMax] = useState<number | null>(null)
-
-  /*
-   * Quanto cabe abaixo do botao, medido na hora de abrir.
-   *
-   * O painel desce do pe do botao (a barra mora no alto da janela), entao o
-   * teto dele e a distancia ate o pe da janela -- nao a altura da tela.
-   * Redimensionar a janela com o painel aberto refaz a conta.
-   */
-  useEffect(() => {
-    if (!aberto) return
-    const medir = (): void => {
-      const caixa = painel.current?.parentElement?.getBoundingClientRect()
-      if (caixa) setAlturaMax(Math.max(Math.round(window.innerHeight - caixa.bottom - 16), 160))
-    }
-    medir()
-    window.addEventListener('resize', medir)
-    return () => window.removeEventListener('resize', medir)
-  }, [aberto])
-
-  // A pasta e do usuario: ele pode ter largado uma fonte com o app aberto.
-  // Reler ao abrir o painel e mais barato que um botao de "atualizar".
-  useEffect(() => {
-    if (aberto) void refreshFontes()
-  }, [aberto, refreshFontes])
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        aria-label="Estilo da legenda"
-        title="Cor, fonte, tamanho e altura da legenda"
-        className={botaoDaBarra(aberto ? 'aberto' : 'normal')}
-      >
-        <span
-          className="size-3 rounded-full ring-1 ring-white/15"
-          style={{ backgroundColor: corDaLegenda(captionColor) }}
-        />
-        <span className="group-data-[compacto]/barra:hidden">Estilo</span>
-      </button>
-
-      {aberto && (
-        <>
-          <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
-          {/*
-            DUAS COLUNAS, e nao uma lista alta.
-            O painel cresceu com o contorno, a sombra e a entrada, e passou a
-            ser cortado pela borda da tela -- pior ainda em janela, onde sobra
-            menos altura acima da barra. Deitado ele cabe inteiro, e continua
-            sem rolagem, que e o que ele pediu quando reclamou da coluna antiga.
-
-            O max-h e a rede: numa tela muito baixa ele rola em vez de sumir.
-          */}
-          {/*
-            DUAS COLUNAS, e nao uma lista alta.
-            O painel cresceu com o contorno, a sombra e a entrada, e passou a
-            ser cortado pela borda da tela -- pior em janela, onde sobra menos
-            altura acima da barra. Deitado ele cabe, e continua sem rolagem.
-
-            A altura maxima e MEDIDA, e nao chutada em vh: o que limita nao e a
-            tela e sim o espaco acima do botao, que tem a barra e a linha do
-            tempo por baixo. Numa janela baixa demais ele rola, que ainda e
-            melhor do que sumir pela borda.
-          */}
-          <div
-            ref={painel}
-            style={alturaMax === null ? undefined : { maxHeight: `${alturaMax}px` }}
-            className="glass enter absolute top-[calc(100%+6px)] left-0 z-50 grid w-[520px] grid-cols-2 gap-x-4 overflow-y-auto rounded-md p-3"
-          >
-            <PresetsDeEstilo />
-            <div>
-            <span className="text-[10px] uppercase tracking-wide text-ink-3">
-              {captionMark === 'tudo' ? 'Cor do texto' : 'Cor da palavra'}
-            </span>
-            <div className="mt-1.5 flex gap-1">
-              {CAPTION_COLORS.map((cor) => (
-                <button
-                  key={cor}
-                  type="button"
-                  onClick={() => setCaptionColor(cor)}
-                  title={cor}
-                  aria-label={cor}
-                  aria-pressed={cor === captionColor}
-                  className={[
-                    'grid size-7 place-items-center rounded-sm border',
-                    cor === captionColor ? 'border-ink-2' : 'border-transparent hover:border-line',
-                  ].join(' ')}
-                >
-                  <span
-                    className="size-4 rounded-full"
-                    style={{ backgroundColor: CAPTION_COLOR_HEX[cor] }}
-                  />
-                </button>
-              ))}
-            </div>
-            <CorLivre />
-
-            <div className="mt-2 flex flex-col gap-1">
-              <Opcao
-                ativo={captionMark === 'palavra'}
-                onClick={() => setCaptionMark('palavra')}
-              >
-                Só na palavra dita <span className="text-ink-3">(acompanha a narração)</span>
-              </Opcao>
-              <Opcao ativo={captionMark === 'tudo'} onClick={() => setCaptionMark('tudo')}>
-                No texto inteiro <span className="text-ink-3">(sem marcar palavra)</span>
-              </Opcao>
-            </div>
-
-            <span className="mt-3 block text-[10px] uppercase tracking-wide text-ink-3">Pontuação</span>
-            <div className="mt-1.5 flex flex-col gap-1">
-              <Opcao ativo={captionPontuacao === 'manter'} onClick={() => setCaptionPontuacao('manter')}>
-                Como no roteiro
-              </Opcao>
-              <Opcao ativo={captionPontuacao === 'limpar'} onClick={() => setCaptionPontuacao('limpar')}>
-                Só <b>? ! %</b> <span className="text-ink-3">(tira vírgula, ponto, reticências)</span>
-              </Opcao>
-            </div>
-
-            <div className="my-3 h-px bg-line" />
-
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10px] uppercase tracking-wide text-ink-3">Altura</span>
-              <span className="flex items-baseline gap-3">
-                {/* "Um botao pra centralizar": arrastar ate o meio exato no olho nao da. */}
-                <button
-                  type="button"
-                  onClick={() => setCaptionY(captionYNoMeio(captionScale, formato))}
-                  disabled={Math.abs(captionY - captionYNoMeio(captionScale, formato)) < 0.001}
-                  className="text-[10px] text-ink-3 hover:text-ink-2 disabled:opacity-0"
-                >
-                  centralizar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCaptionY(CAPTION_Y_DEFAULT)}
-                  disabled={captionY === CAPTION_Y_DEFAULT}
-                  className="text-[10px] text-ink-3 hover:text-ink-2 disabled:opacity-0"
-                >
-                  voltar ao padrão
-                </button>
-              </span>
-            </div>
-            <input
-              type="range"
-              aria-label="Altura da legenda"
-              min={CAPTION_Y_MIN}
-              max={CAPTION_Y_MAX}
-              step={0.005}
-              value={captionY}
-              onChange={(event) => setCaptionY(Number(event.target.value))}
-              className="dangai-range mt-1.5 w-full"
-            />
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-              {captionY < CAPTION_Y_DEFAULT - 0.02
-                ? 'Abaixo do padrão: no TikTok e no Reels a faixa de baixo fica coberta pela interface do app.'
-                : captionY > 0.45
-                  ? 'Perto do meio da tela, onde o card de fechamento aparece.'
-                  : 'Fora da área que a interface do TikTok e do Reels cobre.'}
-            </p>
-
-            <div className="my-3 h-px bg-line" />
-
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10px] uppercase tracking-wide text-ink-3">Tamanho</span>
-              <button
-                type="button"
-                onClick={() => setCaptionScale(CAPTION_SCALE_DEFAULT)}
-                disabled={captionScale === CAPTION_SCALE_DEFAULT}
-                className="text-[10px] text-ink-3 hover:text-ink-2 disabled:opacity-0"
-              >
-                voltar ao padrão
-              </button>
-            </div>
-            <input
-              type="range"
-              aria-label="Tamanho da legenda"
-              min={CAPTION_SCALE_MIN}
-              max={CAPTION_SCALE_MAX}
-              step={0.05}
-              value={captionScale}
-              onChange={(event) => setCaptionScale(Number(event.target.value))}
-              className="dangai-range mt-1.5 w-full"
-            />
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-              {captionScale === CAPTION_SCALE_DEFAULT
-                ? 'Tamanho padrão.'
-                : `${Math.round(captionScale * 100)}% do padrão. A linha comprida encolhe assim mesmo, para não sair pela borda.`}
-            </p>
-
-            <div className="my-3 h-px bg-line" />
-
-            <span className="text-[10px] uppercase tracking-wide text-ink-3">Contorno</span>
-            <Medida
-              rotulo="Espessura"
-              valor={captionStroke === 0 ? 'sem' : `${captionStroke}px`}
-              min={CAPTION_STROKE_MIN}
-              max={CAPTION_STROKE_MAX}
-              valorBruto={captionStroke}
-              onChange={setCaptionStroke}
-            />
-
-            </div>
-
-            <div>
-
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10px] uppercase tracking-wide text-ink-3">Sombra</span>
-              <button
-                type="button"
-                onClick={() => setCaptionShadow(CAPTION_SHADOW_DEFAULT)}
-                disabled={
-                  sombra.distancia === CAPTION_SHADOW_DEFAULT.distancia &&
-                  sombra.desfoque === CAPTION_SHADOW_DEFAULT.desfoque &&
-                  sombra.opacidade === CAPTION_SHADOW_DEFAULT.opacidade &&
-                  (sombra.angulo ?? 90) === CAPTION_SHADOW_DEFAULT.angulo
-                }
-                className="text-[10px] text-ink-3 hover:text-ink-2 disabled:opacity-0"
-              >
-                voltar ao padrão
-              </button>
-            </div>
-            {/* Opacidade primeiro: e o controle que APAGA a sombra, e quem quer
-                desligar procura por ele antes de qualquer ajuste fino. */}
-            <Medida
-              rotulo="Força"
-              valor={`${Math.round(sombra.opacidade * 100)}%`}
-              min={0}
-              max={100}
-              valorBruto={Math.round(sombra.opacidade * 100)}
-              onChange={(v) => setCaptionShadow({ opacidade: v / 100 })}
-            />
-            <Medida
-              rotulo="Distância"
-              valor={`${sombra.distancia}px`}
-              min={0}
-              max={24}
-              valorBruto={sombra.distancia}
-              onChange={(v) => setCaptionShadow({ distancia: v })}
-            />
-            <Medida
-              rotulo="Desfoque"
-              valor={`${sombra.desfoque}px`}
-              min={0}
-              max={40}
-              valorBruto={sombra.desfoque}
-              onChange={(v) => setCaptionShadow({ desfoque: v })}
-            />
-            {/* Para onde ela cai: 90 e para baixo, como sempre foi. */}
-            <Medida
-              rotulo="Angulo"
-              valor={`${Math.round(sombra.angulo ?? 90)}°`}
-              min={0}
-              max={359}
-              valorBruto={Math.round(sombra.angulo ?? 90)}
-              onChange={(v) => setCaptionShadow({ angulo: v })}
-            />
-            {sombra.opacidade === 0 && (
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-3">
-                Sem sombra. O contorno preto continua separando a letra do fundo.
-              </p>
-            )}
-
-            <div className="my-3 h-px bg-line" />
-
-            <EscolherFonte />
-
-            <div className="my-3 h-px bg-line" />
-
-            <span className="text-[10px] uppercase tracking-wide text-ink-3">Entrada</span>
-            <div className="mt-1.5 flex flex-col gap-1">
-              <Opcao
-                ativo={captionAnimation === 'nenhuma'}
-                onClick={() => setCaptionAnimation('nenhuma')}
-              >
-                Sem animação
-              </Opcao>
-              <Opcao
-                ativo={captionAnimation === 'elastica'}
-                onClick={() => setCaptionAnimation('elastica')}
-              >
-                Elástica <span className="text-ink-3">(cresce e repica)</span>
-              </Opcao>
-            </div>
-
-            {/* A velocidade so aparece havendo o que acelerar. */}
-            {captionAnimation === 'elastica' && (
-              <>
-                <div className="mt-2 flex items-baseline justify-between">
-                  <span className="text-[10px] uppercase tracking-wide text-ink-3">
-                    Velocidade
-                  </span>
-                  <span className="tnum text-[10px] text-ink-3">
-                    {(captionAnimationFrames / VIDEO_FPS).toFixed(2)}s
-                  </span>
-                </div>
-                {/*
-                  O controle anda ao contrario do numero: para a DIREITA e mais
-                  rapido, que e como se le "velocidade". Guardar frames e mostrar
-                  segundos mantem a conta honesta -- a mola trabalha em frames.
-                */}
-                <input
-                  type="range"
-                  aria-label="Velocidade da entrada"
-                  min={CAPTION_ANIMATION_FRAMES_MIN}
-                  max={CAPTION_ANIMATION_FRAMES_MAX}
-                  step={1}
-                  value={
-                    CAPTION_ANIMATION_FRAMES_MIN +
-                    CAPTION_ANIMATION_FRAMES_MAX -
-                    captionAnimationFrames
-                  }
-                  onChange={(event) =>
-                    setCaptionAnimationFrames(
-                      CAPTION_ANIMATION_FRAMES_MIN +
-                        CAPTION_ANIMATION_FRAMES_MAX -
-                        Number(event.target.value),
-                    )
-                  }
-                  className="dangai-range mt-1.5 w-full"
-                />
-                <span className="mt-3 block text-[10px] uppercase tracking-wide text-ink-3">Curva da entrada</span>
-                <CurvaDaEntradaEditor curva={captionAnimationCurve} onChange={setCaptionAnimationCurve} />
-              </>
-            )}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-/** Um controle deslizante com rotulo e valor, do jeito do painel de estilo. */
-function Medida({
-  rotulo,
-  valor,
-  min,
-  max,
-  valorBruto,
-  onChange,
-}: {
-  rotulo: string
-  valor: string
-  min: number
-  max: number
-  valorBruto: number
-  onChange: (valor: number) => void
-}) {
-  return (
-    <div className="mt-1.5">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[11px] text-ink-2">{rotulo}</span>
-        <span className="tnum text-[10px] text-ink-3">{valor}</span>
-      </div>
-      <input
-        type="range"
-        aria-label={rotulo}
-        min={min}
-        max={max}
-        step={1}
-        value={valorBruto}
-        onChange={(event) => onChange(Number(event.target.value))}
-        className="dangai-range mt-1 w-full"
-      />
     </div>
   )
 }
@@ -1078,13 +599,20 @@ function Preflight() {
   const formato = useProject((s) => s.formato)
   const [aberto, setAberto] = useState(false)
   const [abertos, setAbertos] = useState<ReadonlySet<string>>(new Set())
+  const setPlayhead = useProject((s) => s.setPlayhead)
+  // (2.30) O que so os quadros e os sons contam: olhado quando ele abre a lista.
+  const doConferir = useAvisosDoConferir()
+  const olhando = useConferir((s) => s.olhando)
 
   const grupos = useMemo(
-    () => agruparAvisos(dedupe(preflight({ plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro }))),
-    [plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro],
+    () =>
+      agruparAvisos(
+        dedupe([...preflight({ plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro }), ...doConferir]),
+      ),
+    [plan, images, captions, captionsEnabled, durationSec, formato, notaDoRoteiro, doConferir],
   )
 
-  if (grupos.length === 0) return null
+  if (!plan || plan.scenes.length === 0) return null
   const importantes = grupos.filter((g) => g.importante)
   const total = grupos.reduce((n, g) => n + g.avisos.length, 0)
 
@@ -1092,21 +620,33 @@ function Preflight() {
     <div className="relative">
       <button
         type="button"
-        onClick={() => setAberto((v) => !v)}
-        title={`${total} ${total === 1 ? 'coisa' : 'coisas'} para olhar antes de renderizar, em ${grupos.length} ${grupos.length === 1 ? 'assunto' : 'assuntos'}`}
+        onClick={() => {
+          if (!aberto) void olharAsCenas()
+          setAberto((v) => !v)
+        }}
+        title={
+          total > 0
+            ? `${total} ${total === 1 ? 'coisa' : 'coisas'} para olhar antes de renderizar`
+            : 'Olha as cenas e os sons antes de renderizar: close demais, barra preta, personagem cortado, cena repetida, som alto'
+        }
         className={botaoDaBarra(aberto ? 'aberto' : 'normal')}
       >
         {/* Ambar: e para olhar, mas nao e erro (o vermelho e do erro). Cinza quando nada estraga o video. */}
-        <TriangleAlert size={14} strokeWidth={1.5} className={importantes.length > 0 ? 'text-[#e8b65c]' : 'text-ink-3'} />
+        {importantes.length > 0 ? (
+          <TriangleAlert size={14} strokeWidth={1.5} className="text-[#e8b65c]" />
+        ) : (
+          <ListChecks size={14} strokeWidth={1.5} />
+        )}
         {/*
           (2.22) O numero e de ASSUNTOS, e nao de avisos soltos: "198 avisos"
           ninguem le. Com algo que estraga o video, ele diz "importante".
         */}
-        <span className="group-data-[compacto]/barra:hidden">
-          {importantes.length > 0
-            ? `${importantes.length} ${importantes.length === 1 ? 'aviso importante' : 'avisos importantes'}`
-            : 'Avisos'}
+        <span className="nome-do-botao group-data-[compacto]/barra:hidden">
+          Conferir
         </span>
+        {importantes.length > 0 && (
+          <span className="tnum text-[11px] text-[#e8b65c]">{importantes.reduce((n, g) => n + g.avisos.length, 0)}</span>
+        )}
       </button>
 
       {aberto && (
@@ -1114,6 +654,15 @@ function Preflight() {
           {/* Fecha ao clicar fora sem virar modal: nao escurece nem prende o foco. */}
           <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
           <div className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 flex max-h-[460px] w-[400px] flex-col gap-1 overflow-y-auto rounded-md p-1.5">
+            {olhando && (
+              <p className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-ink-2">
+                <Loader2 size={12} strokeWidth={1.75} className="animate-spin text-accent" />
+                Olhando as cenas…
+              </p>
+            )}
+            {!olhando && grupos.length === 0 && (
+              <p className="px-2.5 py-2 text-[12px] text-ink-2">Tudo certo: nada para arrumar antes de renderizar.</p>
+            )}
             {grupos.map((g) => {
               const expandido = abertos.has(g.tipo) || g.avisos.length === 1
               const alternar = (): void =>
@@ -1149,13 +698,15 @@ function Preflight() {
                   {expandido && (
                     <ul className="border-t border-line/60 p-1">
                       {g.avisos.map((aviso, index) => (
-                        <li key={`${aviso.tipo}-${index}`}>
+                        <li key={`${aviso.tipo}-${index}`} className="flex items-center gap-1">
                           <button
                             type="button"
                             disabled={aviso.scene === undefined}
                             onClick={() => {
                               if (aviso.scene === undefined) return
                               selectScene(aviso.scene)
+                              // A agulha vai junto: ele ve a cena do aviso na previa.
+                              setPlayhead((plan.scenes[aviso.scene]?.start ?? 0) + 0.05)
                               setAberto(false)
                             }}
                             className={[
@@ -1165,6 +716,16 @@ function Preflight() {
                           >
                             {aviso.texto}
                           </button>
+                          {CONSERTOS[aviso.tipo] !== undefined && (
+                            <button
+                              type="button"
+                              onClick={() => arrumar(aviso)}
+                              title={CONSERTOS[aviso.tipo]}
+                              className="shrink-0 rounded-sm border border-line px-1.5 py-1 text-[11px] text-ink-2 hover:border-accent hover:text-ink"
+                            >
+                              Arrumar
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -1246,155 +807,6 @@ function MusicControl() {
 }
 
 /**
- * Qualquer cor, pelo codigo hexadecimal ou pelo seletor do sistema.
- *
- * "Opcao de hexadecimal nas cores das legendas." O campo so aplica quando o
- * codigo esta completo (#RRGGBB): digitar "#FF" no meio do caminho nao pode
- * pintar a legenda de uma cor que ele nao pediu.
- */
-function CorLivre() {
-  const captionColor = useProject((s) => s.captionColor)
-  const setCaptionColor = useProject((s) => s.setCaptionColor)
-  const hex = corDaLegenda(captionColor)
-  const [texto, setTexto] = useState(hex)
-  useEffect(() => setTexto(hex), [hex])
-  const aplicar = (valor: string): void => {
-    const limpo = valor.trim().startsWith('#') ? valor.trim() : `#${valor.trim()}`
-    if (/^#[0-9a-fA-F]{6}$/.test(limpo)) setCaptionColor(limpo.toUpperCase())
-  }
-  return (
-    <div className="mt-1.5 flex items-center gap-2">
-      {/* O seletor do Dangai, e nao a janela branca do sistema. */}
-      <SeletorDeCor
-        cor={hex}
-        onChange={(c) => setCaptionColor(c.toUpperCase())}
-        titulo="Escolher qualquer cor"
-        className="h-7 w-9 cursor-pointer rounded-sm border border-line p-0.5 transition-colors hover:border-line-strong"
-      >
-        <span className="block h-full w-full rounded-[6px]" style={{ background: hex }} />
-      </SeletorDeCor>
-      <input
-        type="text"
-        aria-label="Cor em hexadecimal"
-        value={texto}
-        maxLength={7}
-        spellCheck={false}
-        onChange={(e) => {
-          setTexto(e.target.value)
-          aplicar(e.target.value)
-        }}
-        onBlur={() => setTexto(hex)}
-        className="tnum w-24 rounded-sm border border-line bg-elevated px-2 py-1 text-[11px] uppercase text-ink focus:border-accent focus:outline-none"
-      />
-    </div>
-  )
-}
-
-/**
- * Os estilos com nome, no topo do painel.
- *
- * "Poder salvar preset de estilo." Um clique aplica; "Salvar o estilo atual"
- * guarda tudo que este painel controla -- cor, altura, tamanho, contorno,
- * sombra, fonte, entrada e a curva dela, e as regras da legenda. Guardar com um
- * nome que ja existe substitui.
- */
-function PresetsDeEstilo() {
-  const presets = useProject((s) => s.captionPresets)
-  const [nomeando, setNomeando] = useState(false)
-  const [nome, setNome] = useState('')
-  const [recado, setRecado] = useState<string | null>(null)
-  const salvar = (): void => {
-    if (nome.trim()) salvarPreset(nome)
-    setNomeando(false)
-    setNome('')
-  }
-  return (
-    <div className="col-span-2 mb-3 border-b border-line pb-3">
-      <div className="flex items-center gap-1">
-        <span className="flex-1 text-[10px] uppercase tracking-wide text-ink-3">Presets de estilo</span>
-        <button
-          type="button"
-          onClick={() => void importarEstilo().then(setRecado)}
-          title="Importar um estilo de legenda (.dangai-legenda) -- vira preset e já é aplicado"
-          className="rounded-sm px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink"
-        >
-          Importar
-        </button>
-        <button
-          type="button"
-          onClick={() => void exportarEstiloAtual().then(setRecado)}
-          title="Exportar a legenda inteira de agora (cor, fonte, tamanho, sombra, contorno, entrada, regras) para um arquivo"
-          className="rounded-sm px-1.5 py-0.5 text-[10px] text-ink-3 hover:text-ink"
-        >
-          Exportar estilo atual
-        </button>
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        {presets.map((p) => (
-          <span key={p.nome} className="group/preset flex items-center rounded-sm border border-line bg-elevated">
-            <button
-              type="button"
-              onClick={() => aplicarPreset(p.nome)}
-              title="Aplicar este estilo"
-              className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-ink-2 hover:text-ink"
-            >
-              <span
-                className="size-2.5 rounded-full"
-                style={{ backgroundColor: corDaLegenda(p.estilo.color ?? CAPTION_COLOR_DEFAULT) }}
-              />
-              {p.nome}
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportarPresetDeLegenda(p.nome).then(setRecado)}
-              aria-label={`Exportar o preset ${p.nome}`}
-              title="Exportar para um arquivo"
-              className="px-1 py-1 text-[11px] text-ink-3 opacity-0 hover:text-ink group-hover/preset:opacity-100"
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              onClick={() => removerPreset(p.nome)}
-              aria-label={`Apagar o preset ${p.nome}`}
-              title="Apagar"
-              className="px-1.5 py-1 text-[11px] text-ink-3 opacity-0 hover:text-danger group-hover/preset:opacity-100"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {nomeando ? (
-          <input
-            autoFocus
-            value={nome}
-            maxLength={40}
-            placeholder="Nome do estilo"
-            onChange={(e) => setNome(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') salvar()
-              if (e.key === 'Escape') setNomeando(false)
-            }}
-            onBlur={salvar}
-            className="w-36 rounded-sm border border-accent bg-elevated px-2 py-1 text-[11px] text-ink focus:outline-none"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNomeando(true)}
-            className="rounded-sm border border-dashed border-line px-2 py-1 text-[11px] text-ink-3 hover:text-ink-2"
-          >
-            + Salvar o estilo atual
-          </button>
-        )}
-      </div>
-      {recado && <p className="mt-1.5 text-[10px] text-ink-3">{recado}</p>}
-    </div>
-  )
-}
-
-/**
  * O LAYOUT: onde mora o preview, e voltar tudo ao padrao. As divisorias em si
  * se arrastam direto na tela; aqui fica o que nao e arraste.
  */
@@ -1406,6 +818,8 @@ function BotaoDeLayout() {
     return q.height > q.width
   })
   const mudar = useLayout((s) => s.mudar)
+  const botoes = useBotoes((s) => s.jeito)
+  const mudarBotoes = useBotoes((s) => s.mudar)
   const restaurar = useLayout((s) => s.restaurar)
   const [aberto, setAberto] = useState(false)
   return (
@@ -1414,7 +828,7 @@ function BotaoDeLayout() {
         type="button"
         onClick={() => setAberto((v) => !v)}
         aria-label="Layout"
-        title="Layout: onde fica o preview, e voltar ao padrão"
+        title="Layout: botões com nome ou só ícone, e onde fica o preview"
         className={iconeDaBarra(aberto ? 'aberto' : 'normal')}
       >
         <LayoutPanelLeft size={15} strokeWidth={1.5} />
@@ -1422,7 +836,19 @@ function BotaoDeLayout() {
       {aberto && (
         <>
           <div className="fixed inset-0 z-40" onPointerDown={() => setAberto(false)} />
-          <div className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 flex w-[260px] flex-col gap-1 rounded-md p-2">
+          <div className="glass enter absolute top-[calc(100%+6px)] right-0 z-50 flex w-[290px] flex-col gap-1 rounded-md p-3">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3">Botões</span>
+            <div className="mb-2 flex">
+              <Segmentos
+                opcoes={[
+                  { valor: 'nome' as const, rotulo: 'Ícone e nome', title: 'Cada botão com o nome do lado' },
+                  { valor: 'icone' as const, rotulo: 'Só o ícone', title: 'Mais espaço: o nome aparece com o mouse em cima' },
+                ]}
+                ativo={(b) => botoes === b}
+                onChange={mudarBotoes}
+              />
+            </div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3">Preview</span>
             {emPe ? (
               <>
                 <Opcao ativo={previewAoLado} onClick={() => mudar({ previewAoLado: true })}>
@@ -1449,8 +875,8 @@ function BotaoDeLayout() {
               Voltar o layout ao padrão
             </button>
             <p className="px-2 text-[10px] leading-relaxed text-ink-3">
-              Arraste as divisorias para mudar a altura da linha do tempo e a largura da coluna do bloco.
-              Dois cliques numa divisoria voltam aquele tamanho ao padrão.
+              Arraste as divisórias para mudar a altura da linha do tempo e a largura da coluna do bloco.
+              Dois cliques numa divisória voltam aquele tamanho ao padrão.
             </p>
           </div>
         </>

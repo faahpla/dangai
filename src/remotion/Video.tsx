@@ -123,6 +123,16 @@ export function Video({
   }, [scenes])
 
   /*
+   * QUEM FICA POR CIMA na emenda: a cena nova, menos no papel rasgado -- ali e a
+   * velha que se rasga por cima dela. So as vizinhas se sobrepoem, entao basta a
+   * ordem entre cada par.
+   */
+  const alturas = useMemo(() => {
+    let z = 0
+    return scenes.map((scene, index) => (index === 0 ? 0 : (z += scene.transitionIn === 'papel' ? -1 : 1)))
+  }, [scenes])
+
+  /*
    * SO O QUE ESTA PERTO DA AGULHA (04/12, Long Form). Cada <Sequence> le o
    * quadro do Remotion e era refeita a CADA quadro, mesmo fora da tela: num
    * video de 10 min eram ~600 blocos e ~1.500 legendas reavaliados 24 vezes
@@ -156,6 +166,7 @@ export function Video({
         <>
       <CamaDoPreview scenes={scenes} />
 
+      <AbsoluteFill style={{ isolation: 'isolate' }}>
       {scenes.map((scene, index) => {
         const dura = scene.durationInFrames + (scene.cauda ?? 0)
         if (!perto(inicios[index]!, dura)) return null
@@ -192,6 +203,7 @@ export function Video({
             <Sequence
               from={inicios[index]!}
               durationInFrames={dura}
+              style={{ zIndex: alturas[index] }}
               {...(premount > 0 ? { premountFor: premount } : {})}
             >
               <NaArea rosto={rosto ?? null} scene={scene} from={inicios[index]!}>
@@ -210,6 +222,7 @@ export function Video({
           </Fragment>
         )
       })}
+      </AbsoluteFill>
       {/* O rosto por cima das cenas e por baixo dos textos, dos climas e da legenda. */}
       {rosto && <CamadaDoRosto rosto={rosto} />}
         </>

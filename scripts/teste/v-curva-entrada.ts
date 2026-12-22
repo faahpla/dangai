@@ -4,6 +4,7 @@
  * Ease do After Effects. `npx tsx scripts/teste/v-curva-entrada.ts`.
  */
 import { CURVA_DA_ENTRADA_PADRAO, escalaDaEntrada, type CurvaDaEntrada } from '../../shared/contract.ts'
+import { comIma, PONTOS_MAX, porPontoNaLinha } from '../../shared/curva-da-entrada.ts'
 
 let falhas = 0
 const ok = (nome: string, c: boolean, d = ''): void => {
@@ -69,6 +70,28 @@ ok('alca longa segura mais perto do pico', escalaDaEntrada(longa, 0.35) > escala
 const exagerada: CurvaDaEntrada = [{ t: 0, v: 0.5, sai: { dt: 0.9, dv: 0.4 } }, { t: 0.3, v: 1.1 }, { t: 1, v: 1 }]
 const amostras = Array.from({ length: 201 }, (_, k) => escalaDaEntrada(exagerada, k / 200))
 ok('alca exagerada nao quebra a curva', amostras.every((v) => Number.isFinite(v) && v > 0 && v < 2.5))
+
+// (2.30) Um ponto novo em cima da linha: o desenho nao muda, em curva nenhuma.
+for (const [nome, c] of Object.entries({ ...curvas, easy, longa, exagerada })) {
+  let pior = 0
+  let semLugar = 0
+  for (const t of [0.05, 0.12, 0.3, 0.41, 0.5, 0.58, 0.77, 0.93]) {
+    const r = porPontoNaLinha(c, t)
+    if (!r) {
+      semLugar++
+      continue
+    }
+    if (Math.abs(r.curva[r.indice]!.t - t) > 0.001) pior = 9
+    if (r.curva.some((p, i) => i > 0 && p.t <= r.curva[i - 1]!.t)) pior = 8
+    for (let k = 0; k <= 200; k++) pior = Math.max(pior, Math.abs(escalaDaEntrada(r.curva, k / 200) - escalaDaEntrada(c, k / 200)))
+  }
+  ok(`${nome}: o ponto novo nao muda a curva`, pior < 0.004 && semLugar < 3, `diferenca ${pior.toFixed(5)}, sem lugar ${semLugar}`)
+}
+let cheia: CurvaDaEntrada = easy
+for (let k = 1; k < 40; k++) cheia = porPontoNaLinha(cheia, k / 40)?.curva ?? cheia
+ok('para no maximo de pontos', cheia.length === PONTOS_MAX, String(cheia.length))
+ok('em cima de um ponto que ja existe nao poe outro', porPontoNaLinha(curta, 0.5) === null && porPontoNaLinha(curta, 0) === null && porPontoNaLinha(curta, 1) === null)
+ok('o ima gruda so perto do normal', comIma(1.02) === 1 && comIma(1.05) === 1.05)
 
 console.log(falhas === 0 ? '\nTUDO PASSOU' : `\n${falhas} FALHA(S)`)
 process.exit(falhas === 0 ? 0 : 1)

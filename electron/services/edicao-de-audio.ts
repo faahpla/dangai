@@ -26,6 +26,7 @@ import {
   limiteDaIa,
   semTratamento,
   silenciosDoSinal,
+  temVozNoTrecho,
   type EdicaoDeAudio,
   type EfeitoDoTrecho,
   type OpcoesDosSilencios,
@@ -694,7 +695,7 @@ export async function silenciosDaGravacao(
       for (let k = i; k < i + passo; k++) soma += x[k]! * x[k]!
       db.push(10 * Math.log10(soma / passo + 1e-12))
     }
-    for (const s of silenciosDoSinal(db, 0.01, opcoes)) todos.push({ ...s, fonte: id })
+    for (const s of silenciosDoSinal(db, 0.01, opcoes, (de, ate) => temVozNoTrecho(x, TAXA, de * 0.01, ate * 0.01))) todos.push({ ...s, fonte: id })
   }
   return todos
 }

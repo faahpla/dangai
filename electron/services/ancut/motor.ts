@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ambienteDoRuntime, backendDoRuntime } from './runtime'
 import { ambienteDosDados, dadosDeTeste, usaRuntime } from './runtime/pastas'
@@ -11,8 +11,11 @@ import {
   corrigirNomeLido,
   eventoDoMotor,
   pedidoParaOMotor,
+  conflitoDoPedido,
+  rotuloDoEpisodio,
   type ConfigDoMotor,
   type EventoDoCorte,
+  type JaCortado,
   type MotorDoAncut,
   type NomeLido,
   type PedidoDeCorte,
@@ -379,7 +382,47 @@ export async function lerNome(video: string): Promise<NomeLido | null> {
     temporada: Number(r.season) || 1,
     episodio: Number(r.episode) || 1,
     tipo: r.kind === 'BROLL' ? 'BROLL' : '',
-  })
+  }, video)
+}
+
+/** A pasta de cada anime ja perguntada: cada pergunta abre o motor, e a fila pergunta o mesmo anime varias vezes. */
+const pastasPerguntadas = new Map<string, Promise<string>>()
+
+/**
+ * O EPISODIO QUE JA MORA no lugar deste pedido, e o arquivo de onde ele saiu
+ * (o "source" do shot_bounds.json, que fica no comeco do arquivo). null = livre.
+ */
+export async function jaCortado(p: PedidoDeCorte): Promise<JaCortado | null> {
+  const saida = pastaDeSaida()
+  if (!saida || p.tipo === 'BROLL' || !p.anime.trim()) return null
+  let rel = p.pastaDoAnime ?? ''
+  if (!rel) {
+    const chave = p.anime.trim()
+    const pedido = pastasPerguntadas.get(chave) ?? pastaDoAnime(chave).then((r) => r?.pasta ?? '')
+    pastasPerguntadas.set(chave, pedido)
+    rel = await pedido
+    if (!rel) pastasPerguntadas.delete(chave)
+  }
+  if (!rel) return null
+  const pasta = join(pastaInteira(saida, rel), rotuloDoEpisodio(p))
+  // So o corte que terminou conta: um cancelado no meio deixa a pasta, e refazer nao pode pedir licenca.
+  if (!existsSync(join(pasta, 'metadata', 'shots.json'))) return null
+  return { pasta, origem: origemDoCorte(pasta) }
+}
+
+function origemDoCorte(pasta: string): string | null {
+  let fd: number | null = null
+  try {
+    fd = openSync(join(pasta, 'metadata', 'shot_bounds.json'), 'r')
+    const b = Buffer.alloc(4096)
+    const n = readSync(fd, b, 0, b.length, 0)
+    const m = /"source"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(b.toString('utf8', 0, n))
+    return m ? String(JSON.parse(m[1]!)) : null
+  } catch {
+    return null
+  } finally {
+    if (fd !== null) closeSync(fd)
+  }
 }
 
 /** Em que pasta da saida um anime cai (a memoria de pastas do motor), e as que ja existem. */
@@ -481,6 +524,18 @@ export async function cortar(pedido: PedidoDeCorte, aoEvento: (e: EventoDoCorte)
   const saida = pastaDeSaida()
   if (!saida) return { tipo: 'falhou', mensagem: 'Escolha antes onde guardar as cenas cortadas (a pasta dos animes), no alto desta janela.' }
   if (!existsSync(pedido.video)) return { tipo: 'falhou', mensagem: `O vídeo não está mais no lugar: ${pedido.video}` }
+
+  /*
+   * UM EPISODIO NUNCA APAGA OUTRO CALADO (2.30): os episodios 4, 5 e 6 do
+   * Jujutsu dele cairam todos em S01E01, e so o ultimo sobrou. A tela avisa
+   * antes; aqui e a ultima porta, para qualquer caminho que chegue ate o corte.
+   */
+  const conflito = conflitoDoPedido(pedido, [], await jaCortado(pedido))
+  if (conflito?.tipo === 'cortado')
+    return {
+      tipo: 'falhou',
+      mensagem: `Já existe um ${rotuloDoEpisodio(pedido)} cortado nessa pasta${conflito.ja.origem ? `, do arquivo "${conflito.ja.origem.split(/[\\/]/).pop()}"` : ''}. Confira o número do episódio.`,
+    }
 
   // O nome do anime que JA mora na pasta, quando o digitado nao tem ninguem
   // batizado ("Black Clover (TV)" -> "Black Clover 2nd Season"): ver nome-do-anime.ts.

@@ -42,6 +42,14 @@ export type AvisoTipo =
   | 'sobra-de-audio'
   | 'legenda-desligada'
   | 'roteiro-nao-bate'
+  // (2.30) O Conferir: ver shared/conferir.ts.
+  | 'super-close'
+  | 'barra-preta'
+  | 'personagem-cortado'
+  | 'cena-repetida'
+  | 'som-alto'
+  | 'som-fora-do-corte'
+  | 'fora-da-fala'
 
 export interface Aviso {
   tipo: AvisoTipo
@@ -49,6 +57,8 @@ export interface Aviso {
   texto: string
   /** Bloco a selecionar quando o usuario clica no aviso. */
   scene?: number
+  /** (2.30) O som do aviso, para o "Arrumar". */
+  som?: string
 }
 
 /**
@@ -197,9 +207,16 @@ export const GRUPOS_DE_AVISO: Record<AvisoTipo, { titulo: string; importante: bo
   'roteiro-nao-bate': { titulo: 'O roteiro não bate com a narração', importante: true, ordem: 0 },
   'sobra-de-audio': { titulo: 'Fim do vídeo sem imagem', importante: true, ordem: 1 },
   'imagem-pequena': { titulo: 'Imagens pequenas (vão sair moles)', importante: true, ordem: 2 },
-  'bloco-curto': { titulo: 'Blocos curtos (passam como flash)', importante: false, ordem: 3 },
-  'legenda-comprida': { titulo: 'Legendas compridas (encolhem para caber)', importante: false, ordem: 4 },
-  'legenda-desligada': { titulo: 'Legendas desligadas', importante: false, ordem: 5 },
+  'barra-preta': { titulo: 'Barra preta aparecendo', importante: true, ordem: 3 },
+  'super-close': { titulo: 'Close demais', importante: true, ordem: 4 },
+  'personagem-cortado': { titulo: 'Personagem cortado pela borda', importante: true, ordem: 5 },
+  'cena-repetida': { titulo: 'Cenas repetidas', importante: true, ordem: 6 },
+  'som-alto': { titulo: 'Som mais alto que a voz', importante: true, ordem: 7 },
+  'som-fora-do-corte': { titulo: 'Som fora do corte', importante: false, ordem: 8 },
+  'fora-da-fala': { titulo: 'Imagem, legenda e voz desencontradas', importante: false, ordem: 9 },
+  'bloco-curto': { titulo: 'Blocos curtos (passam como flash)', importante: false, ordem: 10 },
+  'legenda-comprida': { titulo: 'Legendas compridas (encolhem para caber)', importante: false, ordem: 11 },
+  'legenda-desligada': { titulo: 'Legendas desligadas', importante: false, ordem: 12 },
 }
 
 export interface GrupoDeAvisos {

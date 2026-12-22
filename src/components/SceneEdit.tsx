@@ -37,7 +37,9 @@ import {
 } from '@shared/contract'
 import { useProject } from '@/store/project'
 import { EnquadramentoDoRosto, RostoEdit, useLugarDoBloco, useParteDoAnime } from './RostoEdit'
-import { usePainel, verSecao } from '@/store/painel'
+import { usePainel, verSecao, type Secao } from '@/store/painel'
+import { useLargura } from '@/hooks/useLargura'
+import { PartesDaSelecao } from './TrilhoDoPainel'
 import { exportarPreset, importarPreset, nomeLivre } from '@/store/arquivo-de-preset'
 import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos, type Segmento } from './painel'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
@@ -94,8 +96,9 @@ export function SceneEdit() {
    */
   const [espalharArmado, setEspalharArmado] = useState<number | null>(null)
 
-  /** Quadro, Movimento ou Efeitos: um assunto por vez, sem rolar (as abas em cima do painel). */
+  /** Quadro, Movimento ou Efeitos, quando os tres nao cabem lado a lado. */
   const secao = usePainel((s) => s.secoes.bloco)
+  const [caixa, largura, altura] = useLargura()
   /** Onde o rosto dele fica neste bloco. null = projeto sem rosto. */
   const formato = useProject((s) => s.formato)
   const lugarDele = useLugarDoBloco(index)
@@ -155,10 +158,28 @@ export function SceneEdit() {
    */
   const alvos = selecionados.length > 0 ? selecionados : [index]
 
+  /*
+   * (2.30) OS TRES ASSUNTOS LADO A LADO, quando cabem: "bem distribuido, sem espaco
+   * vazio". O Quadro sozinho usava um terco do painel e deixava o resto preto, com
+   * o Movimento e os Efeitos escondidos atras de um clique. Com ele no video, a
+   * camera livre ou a tela dividida, um assunto so ja enche a largura: voltam as
+   * abas (PartesDaSelecao).
+   */
+  const juntos = largura >= 860 && lugarDele === null && !larga
+  /*
+   * (2.30) Em DUAS colunas (o video deitado, ou a janela menor): o quadro fica sempre
+   * a vista na esquerda, e a direita troca entre Movimento e Efeitos. Com um assunto
+   * por aba, metade do painel sobrava vazia.
+   */
+  const dois = !juntos && largura >= 600 && lugarDele === null && !larga
+  const colado = juntos || dois
+  const ve = (s: Secao): boolean =>
+    juntos || (dois ? s === 'quadro' || (s === 'efeitos') === (secao === 'efeitos') : secao === s)
+
   // So ele na tela: o anime deste bloco nao aparece, e os controles dele nao fariam nada.
   if (lugarDele === 'cheio') {
     return (
-      <Colunas>
+      <Moldura caixa={caixa} abas>
         {secao === 'quadro' ? (
           <>
             <RostoEdit indice={index} alvos={alvos} />
@@ -176,7 +197,7 @@ export function SceneEdit() {
             </Grupo>
           </Coluna>
         )}
-      </Colunas>
+      </Moldura>
     )
   }
 
@@ -328,10 +349,23 @@ export function SceneEdit() {
       </Grupo>
   ) : null
 
+  /* (2.21) A velocidade so em clipe (print nao anda). Vale para os blocos escolhidos juntos. */
+  const velocidade =
+    image.kind === 'video' || imageB?.kind === 'video' ? (
+      <GrupoDaVelocidade
+        velocidade={velocidadeDa(scene)}
+        quantos={alvos.length}
+        onChange={(v) => {
+          const nova = Math.round(v * 100) / 100
+          for (const i of alvos) updateScene(i, { velocidade: nova === 1 ? undefined : nova })
+        }}
+      />
+    ) : null
+
   return (
     /*
-     * UM ASSUNTO POR ABA (Quadro | Movimento | Efeitos, ver store/painel), cada
-     * um em colunas que cabem sem rolar, e cada controle numa LINHA.
+     * QUADRO, MOVIMENTO E EFEITOS lado a lado, ou um por aba (ver `juntos`), em
+     * colunas que cabem sem rolar, e cada controle numa LINHA.
      *
      * "Ainda acho que a hierarquia desses botoes ta ocupando muito espaco na
      * tela desnecessariamente." Cada escolha era um botao da largura da coluna,
@@ -339,8 +373,8 @@ export function SceneEdit() {
      * tela. Agora e rotulo na esquerda, seletor colado na direita (os efeitos
      * viraram icones) e as explicacoes moram no tooltip.
      */
-    <Colunas>
-      {secao === 'quadro' && (
+    <Moldura caixa={caixa} abas={!juntos} dois={dois} quadroMaior={altura >= 440 && largura >= 1000}>
+      {ve('quadro') && (
         <>
           {lugarDele !== null && <RostoEdit indice={index} alvos={alvos} />}
           <Coluna>
@@ -435,12 +469,15 @@ export function SceneEdit() {
                   ) : (
                     <Framing
                       image={image}
+                      // Lado a lado, o enquadramento cresce com a altura do painel (o resto da coluna mede 200 px).
+                      alturaMax={colado ? Math.min(320, Math.max(130, altura - 205)) : undefined}
                       parte={parteDoAnime}
                       trecho={{ inicio: scene.start, fim: scene.end, entrada: scene.sourceStart ?? 0, vel: velocidadeDa(scene) }}
                       zoom={{
                         escala: scene.escala ?? 1,
                         origem: scene.escalaOrigem ?? { x: 0.5, y: 0.5 },
                         onOrigem: (o) => updateScene(index, { escalaOrigem: o }),
+                        onZoom: (z) => updateScene(index, { escala: z.escala, escalaOrigem: z.origem }),
                       }}
                     />
                   )}
@@ -490,7 +527,7 @@ export function SceneEdit() {
           {lugarDele !== null && <EnquadramentoDoRosto indice={index} />}
         </>
       )}
-      {secao === 'movimento' && (
+      {ve('movimento') && (
         <>
           <Coluna largo={larga}>
             <Grupo
@@ -705,30 +742,25 @@ export function SceneEdit() {
               )}
               </div>
             </Grupo>
+            {colado && grupoDoRitmo}
+            {colado && velocidade}
           </Coluna>
           {/*
             O RITMO e a VELOCIDADE do lado: os dois dizem como o bloco anda no
             tempo. Com a camera livre ou duas cenas eles dividem a terceira.
           */}
-          {!larga && grupoDoRitmo && <Coluna>{grupoDoRitmo}</Coluna>}
-          <Coluna>
-            {larga && grupoDoRitmo}
-            {/* (2.21) A velocidade so em clipe (print nao anda). Vale para os blocos escolhidos juntos. */}
-            {(image.kind === 'video' || imageB?.kind === 'video') && (
-              <GrupoDaVelocidade
-                velocidade={velocidadeDa(scene)}
-                quantos={alvos.length}
-                onChange={(v) => {
-                  const velocidade = Math.round(v * 100) / 100
-                  for (const i of alvos) updateScene(i, { velocidade: velocidade === 1 ? undefined : velocidade })
-                }}
-              />
-            )}
-          </Coluna>
+          {!colado && !larga && grupoDoRitmo && <Coluna>{grupoDoRitmo}</Coluna>}
+          {!colado && (
+            <Coluna>
+              {larga && grupoDoRitmo}
+              {velocidade}
+            </Coluna>
+          )}
         </>
       )}
-      {secao === 'efeitos' && (
+      {ve('efeitos') && (
         <EfeitosDoClipe
+          empilhados={colado}
           efeitos={scene.efeitos}
           onChange={(efeitos) => updateScene(index, { efeitos })}
           inicioSec={scene.start}
@@ -736,7 +768,32 @@ export function SceneEdit() {
           dica="Para apontar (marca-texto, círculo, sublinhado, holofote) ou para censurar (desfoque, mosaico, tarja) no bloco: na tela toda ou só numa área. O que estiver por cima (inserts, legenda) continua nítido."
         />
       )}
-    </Colunas>
+    </Moldura>
+  )
+}
+
+/** As colunas do painel do bloco: tres que enchem a altura, ou as de um assunto com as abas em cima. */
+function Moldura({ caixa, abas, dois = false, quadroMaior, children }: { caixa: (el: HTMLElement | null) => void; abas: boolean; dois?: boolean; /** Sobra altura: o enquadramento fica com a maior parte da largura. */ quadroMaior?: boolean; children: React.ReactNode }) {
+  return (
+    <div ref={caixa} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      {dois ? (
+        // As abas moram em cima da coluna que elas trocam; o quadro (o segundo filho) ocupa a esquerda inteira.
+        <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[auto_minmax(0,1fr)] gap-3 *:min-h-0 [&>*:nth-child(n+2)]:overflow-y-auto [&>*:nth-child(2)]:col-start-1 [&>*:nth-child(2)]:row-span-2 [&>*:nth-child(2)]:row-start-1 [&>*:nth-child(n+3)]:col-start-2 [&>*:nth-child(n+3)]:row-start-2">
+          <div className="col-start-2 row-start-1">
+            <PartesDaSelecao quadroAVista />
+          </div>
+          {children}
+        </div>
+      ) : abas ? (
+        <>
+          <PartesDaSelecao />
+          <Colunas>{children}</Colunas>
+        </>
+      ) : (
+        // Cada coluna rola sozinha, se um dia passar da altura: o enquadramento nunca sai da vista.
+        <div className={['enter @container grid min-h-0 flex-1 gap-3 *:min-h-0 *:overflow-y-auto', quadroMaior ? 'grid-cols-[1.35fr_1.05fr_0.9fr]' : 'grid-cols-3'].join(' ')}>{children}</div>
+      )}
+    </div>
   )
 }
 

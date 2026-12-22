@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Ducking, Word } from '@shared/contract'
 import { envelopeDeDucking, ganhoDoEnvelope, type PontoDeGanho } from '@shared/ducking'
 import { LUFS_DA_NARRACAO, monoEmDoisCanais, type MedidaDoSom } from '@shared/loudness'
+import { medidaPronta, medir } from '../store/medida-do-som'
 
 /**
  * O SOM DO PREVIEW IGUAL AO DO RENDER.
@@ -51,26 +52,6 @@ export function useDucking(
   )
 }
 
-const medidas = new Map<string, Promise<MedidaDoSom | null>>()
-/** As medidas que ja chegaram: reabrir o preview comeca no valor certo, sem degrau. */
-const chegaram = new Map<string, MedidaDoSom | null>()
-
-function medir(path: string): Promise<MedidaDoSom | null> {
-  let p = medidas.get(path)
-  if (!p) {
-    p = window.dangai
-      .medirSom(path)
-      .then((r) => (r.ok ? r.value : null))
-      .catch(() => null)
-      .then((m) => {
-        chegaram.set(path, m)
-        return m
-      })
-    medidas.set(path, p)
-  }
-  return p
-}
-
 /** Quanto a voz do render fica acima da voz tocada aqui, em dB (negativo = a voz aqui e mais alta). */
 export function descontoDaVoz(m: Pick<MedidaDoSom, 'lufsIntegrado' | 'canais'> | null | undefined): number {
   if (!m || m.lufsIntegrado === null) return 0
@@ -88,7 +69,7 @@ export function descontoDoArquivo(m: Pick<MedidaDoSom, 'canais'> | null | undefi
  * sem medida usa so o desconto da voz.
  */
 export function useAjusteDasFaixas(vozPath: string | undefined, faixaPaths: readonly string[]): (path: string) => number {
-  const [vozDb, setVozDb] = useState(() => (vozPath ? descontoDaVoz(chegaram.get(vozPath)) : 0))
+  const [vozDb, setVozDb] = useState(() => (vozPath ? descontoDaVoz(medidaPronta(vozPath)) : 0))
   const [arquivoDb, setArquivoDb] = useState<Record<string, number>>({})
   const chave = [...new Set(faixaPaths)].sort().join('\n')
 
@@ -120,5 +101,5 @@ export function useAjusteDasFaixas(vozPath: string | undefined, faixaPaths: read
     }
   }, [chave])
 
-  return useMemo(() => (path: string) => vozDb + (arquivoDb[path] ?? descontoDoArquivo(chegaram.get(path))), [vozDb, arquivoDb])
+  return useMemo(() => (path: string) => vozDb + (arquivoDb[path] ?? descontoDoArquivo(medidaPronta(path))), [vozDb, arquivoDb])
 }

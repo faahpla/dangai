@@ -55,9 +55,9 @@ function pontuacaoFinal(text: string): string {
 /**
  * Pontua cada fronteira entre duas palavras.
  *
- * O instante fica no meio do intervalo entre as duas: cortar exatamente no fim
- * da palavra ainda soa apertado, e o meio do respiro e onde a troca passa
- * despercebida.
+ * O instante e o COMECO DA PALAVRA SEGUINTE (2.30): "o bloco deveria comecar no
+ * mesmo lugar" em que a onda abre. Antes era o meio do respiro, e a imagem
+ * trocava antes de a fala dela comecar.
  */
 export function boundariesFrom(words: readonly Word[]): Boundary[] {
   const boundaries: Boundary[] = []
@@ -74,7 +74,7 @@ export function boundariesFrom(words: readonly Word[]): Boundary[] {
     else if (PAUSA_CURTA.includes(fim)) score += PESO_VIRGULA
     if (atual.paragraph) score += PESO_PARAGRAFO
 
-    boundaries.push({ at: atual.end + gap / 2, score })
+    boundaries.push({ at: Math.max(proxima.start, atual.end), score })
   }
 
   return boundaries

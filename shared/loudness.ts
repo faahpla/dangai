@@ -30,6 +30,12 @@ export interface MedidaDoSom {
   lufsMomentaneoMax: number | null
   /** O centro da janela de 100 ms mais forte (K-ponderada), s. */
   picoSec: number
+  /**
+   * (2.30) O ESTALO: onde o som BATE, o primeiro instante a 6 dB do maximo. E ele
+   * que cai em cima do corte (o "pico" e o meio da parte mais forte, e num soco
+   * vem 0,2 s depois da pancada).
+   */
+  ataqueSec?: number
   /** O primeiro e o ultimo instante audivel (acima do piso), s. */
   inicioSomSec: number
   fimSomSec: number
@@ -200,6 +206,8 @@ export interface LoudnessMedido {
   momentaneoMaxFimSec: number
   /** O centro da janela de 100 ms mais forte (K-ponderada): o "pico" do som. */
   picoSec: number
+  /** O primeiro sub-bloco a 6 dB do mais forte: onde o som bate. */
+  ataqueSec: number
   /** Primeiro e ultimo instante acima do piso (50 dB abaixo do sub-bloco mais forte, nunca abaixo de -70 dBFS). */
   inicioSomSec: number
   fimSomSec: number
@@ -230,6 +238,7 @@ function medirDaEnergia(energia: Float64Array, h: number, taxa: number, n: numbe
     momentaneoMax: null,
     momentaneoMaxFimSec: 0,
     picoSec: 0,
+    ataqueSec: 0,
     inicioSomSec: 0,
     fimSomSec: durationSec,
     blocos: [],
@@ -290,6 +299,8 @@ function medirDaEnergia(energia: Float64Array, h: number, taxa: number, n: numbe
   const piso = Math.max(nivel(eMax) - 50, -70)
   let ini = -1
   let fim = -1
+  let ataque = 0
+  while (ataque < J && energia[ataque]! < eMax * 10 ** -0.6) ataque++
   for (let j = 0; j < J; j++) {
     if (nivel(energia[j]!) > piso) {
       if (ini < 0) ini = j
@@ -303,6 +314,7 @@ function medirDaEnergia(energia: Float64Array, h: number, taxa: number, n: numbe
     momentaneoMax: mMax > 0 ? lufsDaPotencia(mMax) : null,
     momentaneoMaxFimSec: Math.min(mMaxFim * h, n) / taxa,
     picoSec,
+    ataqueSec: (Math.min(ataque, J - 1) * h) / taxa,
     inicioSomSec: ini < 0 ? 0 : (ini * h) / taxa,
     fimSomSec: fim < 0 ? durationSec : Math.min((fim + 1) * h, n) / taxa,
     blocos,

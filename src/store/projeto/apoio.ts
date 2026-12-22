@@ -1,9 +1,17 @@
 import { VIDEO_FPS, CLIP_INTENSITY, CLIP_MOTION_CURVE, KEN_BURNS_EFFECTS } from '@shared/contract'
-import type { Word, Scene, ScenePlan, Transcript } from '@shared/contract'
+import type { RegrasDaLegenda, Word, Scene, ScenePlan, Transcript } from '@shared/contract'
 import { planEqualSplit } from '@shared/plan'
 import type { CaptionBlock } from '@shared/contract'
 import { type MarcacoesDosTrechos } from '@shared/juntar'
+import { buildCaptions } from '@shared/legendas'
 import type { ProjectState } from '../project'
+
+/** As legendas do zero, trocando junto com os blocos do plano (2.30). */
+export const legendasDoPlano = (
+  transcript: Transcript | null,
+  regras: RegrasDaLegenda,
+  plan: { scenes: readonly Pick<Scene, 'start'>[] } | null,
+): CaptionBlock[] => buildCaptions(transcript, regras, plan?.scenes.slice(1).map((c) => c.start))
 
 /*
  * As funcoes de apoio do store do editor (../project.ts e as fatias desta

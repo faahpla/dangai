@@ -43,7 +43,7 @@ export function BotaoDeMotion() {
       className={botaoDaBarra(aberta ? 'aberto' : 'normal')}
     >
       <Shapes size={14} strokeWidth={1.5} />
-      Motion
+      <span className="nome-do-botao">Motion</span>
     </button>
   )
 }

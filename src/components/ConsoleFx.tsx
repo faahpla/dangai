@@ -43,7 +43,9 @@ interface ItemDeTransicao {
 
 /** Palavras que tambem acham cada transicao. */
 const SINONIMOS: Partial<Record<Transition, string>> = {
-  light: 'luz flash brilho',
+  light: 'light flash brilho',
+  glitch: 'falha erro digital rgb',
+  papel: 'rasgar rasgado torn paper',
   'zoom-in': 'aproximar entrar',
   'zoom-out': 'afastar sair',
   'pan-left': 'whip esquerda',

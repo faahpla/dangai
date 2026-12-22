@@ -1,12 +1,14 @@
-import { Bookmark, ChevronDown, LayoutGrid } from 'lucide-react'
+import { Bookmark, ChevronDown } from 'lucide-react'
 import { medidasDo } from '@shared/contract'
 import { formatTimecode, useProject } from '@/store/project'
 import { dicaDoAtalho, useAtalhos, type Acao } from '@/store/atalhos'
 import { usePainel } from '@/store/painel'
+import { useLargura } from '@/hooks/useLargura'
 import { ImageStrip } from './ImageStrip'
 import { EscolherNaBiblioteca } from './EscolherNaBiblioteca'
 import { ControlesDoGrao } from './Grao'
 import { COR_DO_MARCADOR } from './Marcadores'
+import { MarcaDoVideo } from './MarcaDoVideo'
 import { Coluna, Colunas, Grupo } from './painel'
 import { RostoNoVideoTodo } from './RostoEdit'
 
@@ -16,59 +18,77 @@ import { RostoNoVideoTodo } from './RostoEdit'
  * Antes, sem nada escolhido, o meio do editor era quase todo um vazio com
  * "Clique num bloco para editar" -- metade da tela parada. Agora e o painel do
  * video: o grao, os marcadores (clicar leva a agulha), o resumo do projeto e os
- * atalhos. A fila de cenas (arrastar para reordenar) continua aqui, escondida
- * ate ele abrir: ela repetia a faixa Cenas da linha do tempo.
+ * atalhos. A fila de cenas (arrastar para reordenar) fica no pe, quando
+ * sobra altura.
  */
 export function VisaoGeral() {
   const quantas = useProject((s) => s.images.length)
   const fila = usePainel((s) => s.fila)
-  const alternarFila = usePainel((s) => s.alternarFila)
+  const mostrarFila = usePainel((s) => s.mostrarFila)
   // Os atalhos sao dele (Configuracoes): as dicas mostram as teclas de agora.
   useAtalhos((s) => s.mapa)
 
+  const [ref, largura, altura] = useLargura()
+  const cabe = altura >= 480 && largura >= 1000
+  // Painel estreito (video deitado): cabem duas colunas, e a terceira caia toda embaixo da primeira.
+  const emDuas = largura > 0 && largura < 990
+  // Num Long Form (centenas de cenas) a fila nao diz nada e custa caro: so abre se ele pedir.
+  const aberta = fila ?? (cabe && quantas <= 150)
+
   if (quantas === 0) return <EscolherNaBiblioteca />
 
-  return (
-    <div className="enter flex min-h-0 flex-1 flex-col gap-3">
-      <button
-        type="button"
-        onClick={alternarFila}
-        aria-expanded={fila}
-        title="As cenas em fila, na ordem do vídeo: arraste uma para mudar de lugar"
-        className="flex w-fit items-center gap-1.5 rounded-sm px-1 py-0.5 text-[11px] text-ink-3 hover:text-ink-2"
-      >
-        <LayoutGrid size={12} strokeWidth={1.5} />
-        {fila ? 'Esconder a fila de cenas' : `Mostrar a fila de cenas (${quantas})`}
-        <ChevronDown size={12} strokeWidth={1.75} className={fila ? 'rotate-180' : ''} />
-      </button>
-      {fila && <ImageStrip />}
+  const atalhos = (
+    <Grupo titulo="Atalhos">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+        <Dica acao="tocar" texto="tocar" />
+        <Dica acao="cortar" texto="cortar na agulha" />
+        <Dica acao="excluir" texto="apagar" />
+        <Dica acao="texto" texto="texto novo" />
+        <Dica acao="marcador" texto="marcador" />
+        <Dica acao="caberTudo" texto="caber tudo" />
+        <Dica acao="visorCheio" texto="tela cheia" />
+        <Dica tecla="Esc" texto="soltar a seleção" />
+      </div>
+    </Grupo>
+  )
 
+  return (
+    <div ref={ref} className="enter flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       <Colunas>
         <Coluna>
           <Grupo titulo="Grão de filme" dica="Textura de cinema por cima do vídeo inteiro (por baixo da legenda e da marca)">
             <ControlesDoGrao />
           </Grupo>
+          {emDuas && <ResumoDoVideo />}
         </Coluna>
         <Coluna>
           <RostoNoVideoTodo />
+          <MarcaDoVideo />
           <ListaDeMarcadores />
+          {emDuas && atalhos}
         </Coluna>
         <Coluna>
-          <ResumoDoVideo />
-          <Grupo titulo="Atalhos">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-              <Dica acao="tocar" texto="tocar" />
-              <Dica acao="cortar" texto="cortar na agulha" />
-              <Dica acao="excluir" texto="apagar" />
-              <Dica acao="texto" texto="texto novo" />
-              <Dica acao="marcador" texto="marcador" />
-              <Dica acao="caberTudo" texto="caber tudo" />
-              <Dica acao="visorCheio" texto="tela cheia" />
-              <Dica tecla="Esc" texto="soltar a seleção" />
-            </div>
-          </Grupo>
+          {!emDuas && <ResumoDoVideo />}
+          {!emDuas && atalhos}
         </Coluna>
       </Colunas>
+
+      {/* No pe, e so quando sobra altura: em cima, ela empurrava os grupos para fora da tela. */}
+      {(cabe || fila === true) && (
+        <section className="flex shrink-0 flex-col gap-2 rounded-lg bg-surface p-3">
+          <button
+            type="button"
+            onClick={() => mostrarFila(!aberta)}
+            aria-expanded={aberta}
+            title="As cenas em fila, na ordem do vídeo: arraste uma para mudar de lugar"
+            className="flex w-fit items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-3 hover:text-ink-2"
+          >
+            Fila de cenas · {quantas}
+            <ChevronDown size={12} strokeWidth={1.75} className={aberta ? '' : '-rotate-90'} />
+          </button>
+          {aberta && <ImageStrip />}
+        </section>
+      )}
     </div>
   )
 }
