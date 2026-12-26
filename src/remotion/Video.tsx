@@ -24,6 +24,7 @@ import { Transicionada, type Ponta } from './Transition'
 import { FundoDoTexto, TextoNoVideo } from './Texto'
 import { FundoDoMotion, MotionNoVideo } from './Motion'
 import { AtrasDoClean } from './Clean'
+import { AtrasDoSpoiler } from './Spoiler'
 import { alturaNaCena, cenaDoClean, ehClean } from '@shared/clean'
 import { AtrasDoCartao, EmCartao } from './Cartao'
 import { Rastro } from './Rastro'
@@ -423,6 +424,8 @@ function Pilha({ itens, children }: { itens: RenderProps['sobreposicoes']; child
             <AtrasDoClean motion={{ ...o.motion, modelo: o.motion.modelo }} from={o.from} duracao={o.durationInFrames} x={o.x} y={o.y}>
               {pilha}
             </AtrasDoClean>
+          ) : o.motion?.modelo === 'spoiler' ? (
+            <AtrasDoSpoiler from={o.from} duracao={o.durationInFrames}>{pilha}</AtrasDoSpoiler>
           ) : (
             pilha
           )}

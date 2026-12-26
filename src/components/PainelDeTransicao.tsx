@@ -78,15 +78,17 @@ export function PainelDeTransicao() {
         <span className="text-[11px] text-ink-3">Clique para aplicar, ou arraste até um corte da linha do tempo.</span>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-3 overflow-y-auto @min-[760px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto @min-[760px]:grid-cols-[minmax(0,1fr)_300px]">
         <PaletaDeTransicoes
           grande
           atual={atual.tipo}
+          ajuste={atual.ajuste}
           onEscolher={(t) => aplicarNaEmenda(emenda, t)}
           de={miniatura(emenda - 1) ?? miniatura(emenda)}
           para={miniatura(emenda) ?? miniatura(emenda - 1)}
         />
-        <div className="flex flex-col gap-3">
+        {/* Estreito (video deitado): os dois ficam embaixo, lado a lado. */}
+        <div className="grid grid-cols-2 items-start gap-3 @min-[760px]:grid-cols-1">
           <Grupo titulo="Ajuste">
             {atual.tipo === 'cut' ? (
               <p className="text-[11px] leading-snug text-ink-3">Corte seco: não há o que ajustar.</p>

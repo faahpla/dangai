@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { imagemDoAnimeSchema, MODELOS_DE_ANIME } from './anime'
 import { MODELOS_CLEAN } from './clean'
 import { camposDoEstilo, temposDaFala, type PalavraDita } from './estilo-do-motion'
+import { QUADROS_DO_ALERTA, quadrosDoAlerta } from './spoiler'
 
 /**
  * (2.24) AS CENAS DE MOTION: "coisas de motion de qualidade, sem cara de IA".
@@ -39,8 +40,13 @@ export const MODELOS_DE_MOTION = [
   'quadro',
   // (2.31) A pagina de explicacao: tudo dela mora no clipe (shared/pagina.ts), e tambem nao aparece na galeria.
   'pagina',
+  // (2.32) O alerta de spoiler (shared/spoiler.ts): o video vira manga. Tem botao proprio.
+  'spoiler',
 ] as const
 export type ModeloDeMotion = (typeof MODELOS_DE_MOTION)[number]
+/** Estes nascem de um botao proprio, com o que so eles tem: ninguem vira um deles trocando de modelo. */
+const COM_BOTAO_PROPRIO: ReadonlySet<ModeloDeMotion> = new Set<ModeloDeMotion>(['quadro', 'pagina', 'spoiler'])
+export const temBotaoProprio = (m: ModeloDeMotion): boolean => COM_BOTAO_PROPRIO.has(m)
 
 const corHex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -336,6 +342,14 @@ export const INFO_DO_MODELO: Record<ModeloDeMotion, InfoDoModelo> = {
     dur: 5,
     y: { vertical: 0, horizontal: 0 },
   },
+  spoiler: {
+    nome: 'Alerta de spoiler',
+    dica: 'O vídeo vira mangá e o aviso bate na tela',
+    campos: { titulo: 'Palavra', apoio: 'De onde', extra: 'Capítulo' },
+    exemplo: { titulo: 'SPOILER', apoio: 'DO MANGÁ', escurecer: 0, corDeDestaque: '#e8192c' },
+    dur: QUADROS_DO_ALERTA / (24000 / 1001),
+    y: { vertical: 0, horizontal: 0 },
+  },
 }
 
 export function novoMotion(modelo: ModeloDeMotion, jeito: Partial<MotionDoClipe> = {}): MotionDoClipe {
@@ -511,14 +525,16 @@ export function casasDoNumero(valor: string): CasaDoNumero[] {
  */
 export function legendaNaTela(
   frame: number,
-  clipes: readonly { from: number; durationInFrames: number; semLegenda?: boolean | undefined }[],
+  clipes: readonly { from: number; durationInFrames: number; semLegenda?: boolean | undefined; motion?: { modelo: string } | null | undefined }[],
   quadros = 5,
 ): number {
   let o = 1
   for (const c of clipes) {
     if (!c.semLegenda) continue
     const antes = c.from - frame
-    const depois = frame - (c.from + c.durationInFrames - 1)
+    // Do alerta de spoiler, so a parte que cobre a tela: com o selo no canto a legenda volta.
+    const dura = c.motion?.modelo === 'spoiler' ? quadrosDoAlerta(c.durationInFrames) : c.durationInFrames
+    const depois = frame - (c.from + dura - 1)
     const fora = Math.max(antes, depois, 0)
     o = Math.min(o, fora / quadros)
   }

@@ -1,4 +1,5 @@
 import type { ModeloDeMotion } from './motion'
+import { ALERTA_SEC } from './spoiler'
 
 /**
  * (2.26) ONDE CABE: o roteiro ja diz onde um texto na tela ajuda -- a primeira
@@ -101,12 +102,19 @@ export function sugestoesDoRoteiro(palavras: readonly Palavra[], duracao: number
       if (total > 1) por(i, { modelo: 'passo', titulo: `${t.toLowerCase()} ${depois.toLowerCase()}`.replace(/^./, (c) => c.toUpperCase()), extra: `${ORDINAIS[k[i]!]}/${total}`, motivo: 'um item da lista' }, 2.6)
     }
   }
+  // --- O assunto passa do anime ("no manga", "spoiler"): o alerta, uma vez so, no comeco da frase.
+  const doManga = k.findIndex((x) => /^(spoilers?|mangas?)$/.test(x))
+  if (doManga >= 0) {
+    let a = doManga
+    while (a > 0 && !comeca[a] && doManga - a < 14) a--
+    por(a, { modelo: 'spoiler', titulo: 'SPOILER', apoio: 'do mangá', motivo: 'o assunto passa do anime' }, ALERTA_SEC)
+  }
   return respirar(saida.sort((a, b) => a.at - b.at), duracao)
 }
 
 /** Nunca duas em cima da outra, e no maximo uma letra pequena a cada seis segundos, em media. */
 function respirar(todas: readonly Sugestao[], duracao: number): Sugestao[] {
-  const valor = (s: Sugestao): number => ({ fonte: 5, passo: 4, dado: 3, nome: 2 })[s.modelo as string] ?? 1
+  const valor = (s: Sugestao): number => ({ spoiler: 6, fonte: 5, passo: 4, dado: 3, nome: 2 })[s.modelo as string] ?? 1
   const leves: Sugestao[] = []
   // O mesmo respiro que o medidor cobra (shared/equilibrio.ts): a sugestao nunca cria o aviso.
   const respiro = duracao > 180 ? 6 : 4

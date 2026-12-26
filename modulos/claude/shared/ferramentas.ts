@@ -296,6 +296,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
       'parar-musica {em, ate?} (sem ate: ate a frase acabar); voltar-musica {em}; ' +
       'quadro {titulo, itens: [{nome, em?}], abertura?, comSom?} (acha na fala onde cada item da lista entra); ' +
       'pagina {em, uso: poderes (1-6 itens) | ligacao (1-3, com elo) | conta (2-6, itens "+300", "x2", "=1200"), nome, itens: [{nome, elo?}], cor?, comSom?}; ' +
+      'spoiler {em, capitulo?, ate?} (o video vira manga com o ALERTA DE SPOILER; use quando o assunto passa do anime; ate: o selo fica no canto ate la); ' +
       'cena-fala {em, ver?, de?, ate?, escrever?, textos?: [traducao de cada fala do trecho], musica: para | baixa} (o anime fala no fim do bloco; ver: true so lista as falas; empurra o resto do video). ' +
       'A resposta diz onde cada um caiu e o equilibrio do video (avisos de som demais, arte demais, cena parada, sem respiro). Lista vazia: so mede. Desfaz a lista inteira com "desfazer".',
     inputSchema: {

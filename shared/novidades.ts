@@ -20,6 +20,15 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.32.0',
+    itens: [
+      'Alerta de spoiler (menu Explicar): quando o assunto passa do anime, a tinta cobre a tela, o vídeo vira página de mangá, ainda andando, e o SPOILER bate por cima com som. Vale para o anime, para você e para a tela dividida, em pé ou deitado.',
+      'O alerta escreve sozinho o capítulo que você fala ali perto, e pode deixar um selo pequeno no canto enquanto durar o assunto. A palavra, a cor, a altura e o som você muda no painel.',
+      'Transições com miniatura de verdade: paradas, mostram as duas cenas nítidas; com o mouse em cima, a transição toca com as suas cenas. As setas do Pan, do Desliza e do Zoom ficam dentro do cartão.',
+      'Desfazer (Ctrl+Z) um clipe que acabou de entrar não deixa mais o painel vazio.',
+    ],
+  },
+  {
     versao: '2.31.0',
     itens: [
       'O render não trava mais o computador: glitch e zoom com a camada de cor por cima gastavam memória demais. Agora saem leves, com a mesma imagem. E, se um pedaço parar no meio, o Dangai percebe e refaz sozinho, em vez de ficar preso no mesmo número.',

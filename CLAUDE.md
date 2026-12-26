@@ -108,6 +108,18 @@ As cinco primeiras também saem em lista, por `nucleo.mescla(passos)` (`shared/m
 
 Testes: `v-mescla`, `v-cena-fala`, `v-quadro`, `v-pagina`, `v-medidor`. Dangai antigo não abre projeto com os textos novos.
 
+## O alerta de spoiler (2.32)
+
+Para quando o assunto passa do anime: menu Explicar, "Alerta de spoiler" (`porSpoiler`, passo `spoiler` da mescla). A ideia é a notícia: O VÍDEO VIRA MANGÁ, ainda andando, com o SPOILER batido por cima.
+`shared/spoiler.ts` tem a conta, `src/remotion/Spoiler.tsx` o desenho em duas metades: `AtrasDoSpoiler` embrulha a pilha de cenas (anime, ele, tela dividida) num filtro, e `PecaSpoiler` vai por cima.
+A troca só acontece com a tinta cobrindo a tela inteira, e a tela só fecha duas vezes. Dura 2,4 s; clipe mais comprido deixa um selo no canto, e do selo a legenda volta e o Equilíbrio não conta (`alertaEmSegundos`).
+O capítulo sai da fala (`capituloDaFala`). Com o rosto dele na tela dividida a palavra mora na emenda (`alturaComRosto`). A cor nasce sempre vermelha, não a do projeto. Teste: `v-spoiler`.
+
+## As miniaturas das transições (2.32)
+
+Oito cartões (`FAMILIAS` em `EditorDeTransicao.tsx`), com as setas dentro para Zoom, Pan e Desliza. Parada, a miniatura mostra as duas cenas NÍTIDAS no arranjo do gesto, nunca um quadro do meio (era só borrão); com o mouse em cima toca
+a `Transicionada` de verdade, uma por vez. Sem as cenas (um clipe solto), só os ícones. O Ctrl+Z que tira o clipe escolhido também tira a escolha (`aplicar` em `undo.ts`), senão o painel ficava vazio.
+
 ## O personagem cortado nunca aparece cortado (2.31)
 
 "Nunca em hipótese alguma": o quadro do anime corta a testa, o ombro ou o corpo de quase todo mundo, e o recorte posto em outro lugar deixava essa linha reta à mostra.

@@ -52,7 +52,7 @@ export function tipoDaSelecao(s: ProjectState): TipoDaSelecao | null {
     if (o) {
       if (o.motion?.modelo === 'quadro') return 'quadro'
       if (o.pagina) return 'pagina'
-      if (o.tipo === 'motion') return o.motion && ehClean(o.motion.modelo) ? 'clean' : 'motion'
+      if (o.tipo === 'motion') return o.motion && (ehClean(o.motion.modelo) || o.motion.modelo === 'spoiler') ? 'clean' : 'motion'
       return o.tipo === 'texto' || o.tipo === 'ajuste' ? o.tipo : 'clipe'
     }
   }

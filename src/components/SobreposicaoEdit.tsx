@@ -18,6 +18,7 @@ import { ehClean } from '@shared/clean'
 import { CleanEdit } from './CleanEdit'
 import { ListaNoPainel } from './QuadroDaLista'
 import { PaginaNoPainel } from './PaginaDeExplicacao'
+import { SpoilerEdit } from './SpoilerEdit'
 import { CartaoEdit } from './CartaoEdit'
 import { tipoDaSelecao, usePainel } from '@/store/painel'
 
@@ -62,6 +63,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
 
   if (o.quadro) return <ListaNoPainel o={o} />
   if (o.pagina) return <PaginaNoPainel key={o.id} o={o} />
+  if (o.motion?.modelo === 'spoiler') return <SpoilerEdit key={o.id} o={o} motion={o.motion} />
 
   // (2.26) O clean mexe na cena inteira: giro, fade e transicao do clipe nao tem em que pegar.
   if (o.motion && ehClean(o.motion.modelo)) {

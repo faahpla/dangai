@@ -139,14 +139,17 @@ ok('a versao clean leva o mesmo texto', () => {
 
 ok('as sugestoes saem do que foi dito, e com respiro', () => {
   const texto = 'Hoje a gente vai falar de poder. Isso muda tudo no mundo dos magos. Quem chega primeiro é o Asta, que treina sem parar. Depois o Asta volta e luta outra vez contra todo mundo que apareceu na frente dele. No capítulo 331 do mangá ele vence. Mas ninguém esperava o que veio depois disso tudo acontecer ali no fim da batalha final.'
-  const palavras = texto.split(' ').map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.35 }))
-  const s = sugestoesDoRoteiro(palavras, 30)
-  assert.equal(s.filter((x) => x.titulo === 'Asta').length, 1)
-  assert.ok(s.some((x) => x.modelo === 'fonte' && x.titulo === 'Capítulo 331'))
-  // Por todas na tela nao pode fazer o medidor reclamar delas.
-  const clipes = s.map((x, i) => clipe(`s${i}`, x.modelo, x.at, x.dur))
-  assert.equal(equilibrioDo(clipes, { duracao: 30, formato: 'short', comRosto: true }).avisos.length, 0)
-  assert.ok(s.every((x) => x.at >= 0 && x.at + x.dur <= 30.001))
+  // Do manga: o alerta de spoiler, que ja leva o capitulo, toma o lugar da fonte. Sem a palavra, a fonte.
+  for (const [dito, modelo, titulo] of [[texto, 'spoiler', 'SPOILER'], [texto.replace(' do mangá', ''), 'fonte', 'Capítulo 331']] as const) {
+    const palavras = dito.split(' ').map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.35 }))
+    const s = sugestoesDoRoteiro(palavras, 30)
+    assert.equal(s.filter((x) => x.titulo === 'Asta').length, 1)
+    assert.deepEqual(s.filter((x) => x.modelo === 'fonte' || x.modelo === 'spoiler').map((x) => [x.modelo, x.titulo]), [[modelo, titulo]])
+    // Por todas na tela nao pode fazer o medidor reclamar delas.
+    const clipes = s.map((x, i) => clipe(`s${i}`, x.modelo, x.at, x.dur))
+    assert.equal(equilibrioDo(clipes, { duracao: 30, formato: 'short', comRosto: true }).avisos.length, 0)
+    assert.ok(s.every((x) => x.at >= 0 && x.at + x.dur <= 30.001))
+  }
 })
 
 ok('a area dos apps', () => {

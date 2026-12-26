@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { ehDeAnime } from '@shared/anime'
 import { novoMotion } from '@shared/motion'
 import { acharItens, INFO_DO_USO, tempoDaPagina, type ItemDaPagina, type Pagina, type UsoDaPagina } from '@shared/pagina'
+import { alertaEmSegundos } from '@shared/spoiler'
 import type { SomPronto } from '@shared/texto'
 import { abrirImagem, fotoDaCenaEm, imagemComUrl, recortarImagem } from './anime'
 import { clipeSemArquivo } from './motion'
@@ -70,7 +71,7 @@ export async function porPagina({ uso, nome, itens, som, cor }: PedidoDaPagina):
     palavras: s.transcript?.words ?? [],
     cortes: (s.plan?.scenes ?? []).map((c) => c.start),
     fimDoVideo: s.audio.durationSec,
-    cheias: s.sobreposicoes.filter((o) => o.quadro || o.pagina || (o.texto?.tela ?? 0) > 0.5 || (o.motion && ehDeAnime(o.motion.modelo))).map((o) => ({ de: o.at, ate: o.at + tocaDaSobreposicao(o) })),
+    cheias: s.sobreposicoes.filter((o) => o.quadro || o.pagina || (o.texto?.tela ?? 0) > 0.5 || o.motion?.modelo === 'spoiler' || (o.motion && ehDeAnime(o.motion.modelo))).map((o) => ({ de: o.at, ate: o.at + (o.motion?.modelo === 'spoiler' ? alertaEmSegundos(tocaDaSobreposicao(o)) : tocaDaSobreposicao(o)) })),
   })
   const pagina: Pagina = {
     uso,

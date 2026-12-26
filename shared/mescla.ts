@@ -4,7 +4,7 @@ import type { IdDoJeito } from './texto'
 
 /**
  * (2.31) A MESCLA POR FORA DA TELA: as funcoes do Long Form (texto na palavra,
- * quadro da lista, pagina de explicacao, parar a musica, deixar a cena falar)
+ * quadro da lista, pagina de explicacao, alerta de spoiler, parar a musica, deixar a cena falar)
  * pedidas numa lista, para um modulo usar. Quem faz e src/store/mescla.ts, com as
  * MESMAS acoes dos botoes: cada passo e um Ctrl+Z.
  */
@@ -18,6 +18,7 @@ export type PassoDaMescla =
   | { tipo: 'voltar-musica'; em: Onde; vez?: number }
   | { tipo: 'quadro'; titulo?: string; itens: readonly { nome: string; em?: Onde }[]; abertura?: boolean; comSom?: boolean }
   | { tipo: 'pagina'; em: Onde; vez?: number; uso: UsoDaPagina; nome: string; itens: readonly { nome: string; elo?: string }[]; cor?: string; comSom?: boolean }
+  | { tipo: 'spoiler'; em: Onde; vez?: number; /** Sem isto: o que ele cita por ali. Vazio: sem capitulo. */ capitulo?: string | number; /** O selo fica no canto ate aqui. */ ate?: Onde; comSom?: boolean }
   | {
       tipo: 'cena-fala'
       em: Onde

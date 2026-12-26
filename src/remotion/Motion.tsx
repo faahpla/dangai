@@ -9,6 +9,7 @@ import { PecaClean } from './Clean'
 import { Quadro } from './Quadro'
 import type { QuadroNaTela } from '@shared/quadro'
 import { Pagina } from './Pagina'
+import { PecaSpoiler } from './Spoiler'
 import type { Pagina as PaginaDoClipe } from '@shared/pagina'
 import {
   circuloAMao,
@@ -869,7 +870,7 @@ function Capitulo({ c }: { c: Contexto }) {
   )
 }
 
-const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime | ModeloClean | 'quadro' | 'pagina'>, (p: { c: Contexto }) => React.ReactNode> = {
+const MODELO: Record<Exclude<MotionDoClipe['modelo'], ModeloDeAnime | ModeloClean | 'quadro' | 'pagina' | 'spoiler'>, (p: { c: Contexto }) => React.ReactNode> = {
   ficha: Ficha,
   titulo: Titulo,
   numero: Numero,
@@ -901,6 +902,7 @@ export function FundoDoMotion({ motion: m, quadro = null, pagina = null, duracao
   if (ehDeAnime(m.modelo)) return null
   if (m.modelo === 'quadro') return quadro ? <Quadro quadro={quadro} duracao={duracao} /> : null
   if (m.modelo === 'pagina') return pagina ? <Pagina pagina={pagina} duracao={duracao} /> : null
+  if (m.modelo === 'spoiler') return <PecaSpoiler motion={m} duracao={duracao} y={y} />
   if (ehClean(m.modelo)) return <PecaClean motion={{ ...m, modelo: m.modelo }} duracao={duracao} x={x} y={y} />
   if (m.modelo === 'capitulo') {
     /*
@@ -987,7 +989,7 @@ export function MotionNoVideo(p: PropsDoMotion) {
       </AbsoluteFill>
     )
   }
-  if (m.modelo === 'quadro' || m.modelo === 'pagina') return null
+  if (m.modelo === 'quadro' || m.modelo === 'pagina' || m.modelo === 'spoiler') return null
   if (!ehDeAnime(m.modelo)) return <MotionDeTexto {...p} />
   if (p.fonte) carregarFonte(p.fonte.family, p.fonte.url)
   return (

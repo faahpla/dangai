@@ -62,7 +62,7 @@ function CaixaDoClipe({ quadroRef }: { quadroRef: React.RefObject<HTMLDivElement
 
   const toca = o ? (o.usarSec ?? o.durationSec - o.inicioSec) : 0
   // O clean que mora na pagina nao tem lugar para arrastar: sem caixa na previa.
-  const preso = o?.motion != null && ehClean(o.motion.modelo) && !cleanTemLugar(o.motion.modelo)
+  const preso = o?.motion != null && (o.motion.modelo === 'spoiler' || (ehClean(o.motion.modelo) && !cleanTemLugar(o.motion.modelo)))
   // E o que tem lugar so ANDA: o tamanho dele esta no painel, e o angulo e do desenho.
   const soAnda = o?.motion != null && ehClean(o.motion.modelo)
   const ativo = o !== undefined && !preso && playhead >= o.at - 1e-3 && playhead < o.at + toca

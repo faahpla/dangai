@@ -9,10 +9,12 @@ import { avisar } from '@/store/aviso'
 import { abrirPagina, fecharPagina, horasDosItens, lembrarCorDaPagina, mudarItemDaPagina, mudarPagina, porPagina, trocarFotoDaPagina, useJanelaDaPagina } from '@/store/pagina'
 import { useProject } from '@/store/project'
 import { abrirQuadro } from '@/store/quadro'
+import { porSpoiler } from '@/store/spoiler'
 import { MenuDaBarra } from './MenuDaBarra'
 import { Botaozinho, Coluna, Colunas, Grupo, Segmentos, ValorDigitavel } from './painel'
 import { Janela } from './RevisarCena'
 import { SeletorDeCor } from './SeletorDeCor'
+import { AmostraDoSpoiler } from './SpoilerEdit'
 import { SomDoTexto } from './TextoEdit'
 
 /**
@@ -55,11 +57,12 @@ export function BotaoDeExplicar() {
       id="explicar"
       nome="Explicar"
       disabled={!pode}
-      dica="Uma arte que se monta junto com a sua fala: a lista, os poderes, quem se liga com quem, ou uma conta"
+      dica="Uma arte que se monta junto com a sua fala: a lista, os poderes, quem se liga com quem, uma conta, ou o alerta de spoiler"
       icone={<Lightbulb size={14} strokeWidth={1.5} />}
       itens={[
         { id: 'lista', nome: temLista ? 'Quadro da lista: mudar' : 'Quadro da lista', dica: 'Vídeo de lista: um item acende por vez, no vídeo todo', amostra: <GalleryHorizontalEnd size={16} strokeWidth={1.5} className="text-white" />, fazer: abrirQuadro },
         ...(['poderes', 'ligacao', 'conta'] as const).map((u) => ({ id: u, nome: INFO_DO_USO[u].nome, dica: INFO_DO_USO[u].dica, amostra: AMOSTRA[u], fazer: () => abrirPagina(u) })),
+        { id: 'spoiler', nome: 'Alerta de spoiler', dica: 'O vídeo vira mangá e o aviso bate na tela', amostra: <AmostraDoSpoiler />, fazer: () => void porSpoiler() },
       ]}
     />
   )

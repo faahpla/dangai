@@ -119,8 +119,12 @@ export function fecharPassoAgora(): void {
 function aplicar(foto: Documento): void {
   aplicando = true
   try {
-    // A selecao pode apontar para um bloco que a fotografia nao tem.
-    useProject.setState({ ...foto, selectedScene: null })
+    // A selecao pode apontar para um bloco ou um clipe que a fotografia nao tem:
+    // desfazer o clipe que acabou de entrar deixava o painel vazio.
+    const { clipeSelecionado: clipe, outrosClipes: outros } = useProject.getState()
+    const existe = (c: NonNullable<typeof clipe>): boolean => (c.tipo === 'video' ? foto.sobreposicoes : foto.trilhas).some((x) => x.id === c.id)
+    const some = clipe !== null && !existe(clipe)
+    useProject.setState({ ...foto, selectedScene: null, ...(some ? { clipeSelecionado: null } : {}), ...(some || !outros.every(existe) ? { outrosClipes: some ? [] : outros.filter(existe) } : {}) })
   } finally {
     aplicando = false
   }

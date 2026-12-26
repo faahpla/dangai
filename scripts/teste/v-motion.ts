@@ -85,7 +85,8 @@ ok('clipe sem a marca nao mexe na legenda', legendaNaTela(320, noAr) === 1 && le
 
 for (const m of MODELOS_DE_MOTION) {
   const novo = novoMotion(m, { corDeDestaque: '#00ff00', fonte: 'pc:Poppins' })
-  ok(`${m}: nasce valido, com a cor dele`, novo.modelo === m && novo.corDeDestaque === '#00ff00' && novo.fonte === 'pc:Poppins' && INFO_DO_MODELO[m].dur > 1)
+  // O alerta de spoiler e a excecao: vermelho sempre, para o publico reconhecer.
+  ok(`${m}: nasce valido, com a cor dele`, novo.modelo === m && novo.corDeDestaque === (m === 'spoiler' ? '#e8192c' : '#00ff00') && novo.fonte === 'pc:Poppins' && INFO_DO_MODELO[m].dur > 1)
 }
 ok('modelo de versao futura vira titulo, sem perder o texto', motionDoClipeSchema.parse({ modelo: 'holograma', titulo: 'X' }).titulo === 'X')
 

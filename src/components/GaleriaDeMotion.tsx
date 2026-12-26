@@ -8,6 +8,7 @@ import { cabeMomento, type Equilibrio } from '@shared/equilibrio'
 import { sugestoesDoRoteiro, type Sugestao } from '@shared/onde-cabe'
 import { INFO_DO_MODELO, novoMotion, type ModeloDeMotion, type MotionDoClipe } from '@shared/motion'
 import { CLIMAS } from '@shared/acabamento'
+import { alertaEmSegundos } from '@shared/spoiler'
 import { AtrasDoClean } from '@/remotion/Clean'
 import { FundoDoMotion, MotionNoVideo } from '@/remotion/Motion'
 import { dicaDoAtalho } from '@/store/atalhos'
@@ -18,6 +19,7 @@ import { abrirGaleria, adicionarAnime, adicionarClean, adicionarClima, corDaCena
 import { resolverFonte } from '@/store/projeto/estilo'
 import { fonteDaLegenda, temNegritoDeVerdade } from '@shared/contract'
 import { useProject } from '@/store/project'
+import { ehSpoiler, porSpoiler } from '@/store/spoiler'
 import { botaoDaBarra } from './barra'
 import { Botaozinho, Segmentos } from './painel'
 import { Janela } from './RevisarCena'
@@ -135,7 +137,7 @@ function useSugestoes(): Sugestao[] {
   return useMemo(
     () =>
       todas.filter(
-        (s) => !sobreposicoes.some((o) => (o.tipo === 'motion' || o.tipo === 'texto') && s.at < o.at + tocaDaSobreposicao(o) + 0.5 && s.at + s.dur + 0.5 > o.at),
+        (s) => !sobreposicoes.some((o) => (o.tipo === 'motion' || o.tipo === 'texto') && s.at < o.at + (ehSpoiler(o) ? alertaEmSegundos(tocaDaSobreposicao(o)) : tocaDaSobreposicao(o)) + 0.5 && s.at + s.dur + 0.5 > o.at),
       ),
     [todas, sobreposicoes],
   )
@@ -369,7 +371,7 @@ function AbaSugestoes({ lista }: { lista: readonly Sugestao[] }) {
               >
                 Ver no vídeo
               </Botaozinho>
-                <Botaozinho onClick={() => ehClean(s.modelo) && void adicionarClean(s.modelo, { titulo: s.titulo, apoio: s.apoio, extra: s.extra }, { at: s.at, dur: s.dur })} title="Entra nesta fala, num lugar livre. Dá para mudar depois.">
+                <Botaozinho onClick={() => s.modelo === 'spoiler' ? void porSpoiler({ em: s.at }) : ehClean(s.modelo) && void adicionarClean(s.modelo, { titulo: s.titulo, apoio: s.apoio, extra: s.extra }, { at: s.at, dur: s.dur })} title="Entra nesta fala, num lugar livre. Dá para mudar depois.">
                   Pôr na tela
                 </Botaozinho>
             </li>

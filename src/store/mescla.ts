@@ -3,11 +3,13 @@ import { falasNoTrecho, pedacosDe, totalDas, trechoSugerido } from '@shared/cena
 import { ondeDiz, ordemDaMescla, type FeitoDaMescla, type Onde, type PassoDaMescla, type ResultadoDaMescla } from '@shared/mescla'
 import { INFO_DO_USO } from '@shared/pagina'
 import { pararMusica, silencioDaFala } from '@shared/parar-musica'
+import { alertaEmSegundos } from '@shared/spoiler'
 import { equilibrioDoVideo } from './medidor'
 import { daMusica, trocarTrilhas, alternarMusica } from './musica'
 import { porPagina } from './pagina'
 import { useProject } from './project'
 import { novoId, salvarQuadro } from './quadro'
+import { porSpoiler } from './spoiler'
 import { porTextoNaPalavra } from './texto-na-palavra'
 
 /**
@@ -97,6 +99,15 @@ async function fazer(p: PassoDaMescla, t: number): Promise<Omit<FeitoDaMescla, '
       const fim = o.at + tocaDaSobreposicao(o)
       const porCima = s.sobreposicoes.filter((x) => (x.quadro || x.pagina || (x.texto?.tela ?? 0) > 0.5) && x.at < fim - 0.05 && x.at + tocaDaSobreposicao(x) > o.at + 0.05).map((x) => x.fileName)
       return { em: o.at, detalhe: `${o.fileName} por ${seg(tocaDaSobreposicao(o))}: ${o.pagina!.itens.map((i) => `${i.nome} em ${seg(o.at + i.em)}`).join(', ')}${porCima.length ? `. ATENÇÃO: cobre ${porCima.join(', ')}` : ''}` }
+    }
+    case 'spoiler': {
+      const ate = p.ate === undefined ? undefined : instante(p.ate)
+      const id = await porSpoiler({ ...(p.capitulo !== undefined ? { capitulo: String(p.capitulo) } : {}), ...(ate !== undefined ? { ate } : {}), som: p.comSom === false ? null : 'impacto' })
+      const o = useProject.getState().sobreposicoes.find((x) => x.id === id)
+      if (!o?.motion) throw new Error('Não cabe um alerta aqui, tão perto do fim do vídeo.')
+      const toca = tocaDaSobreposicao(o)
+      const alerta = alertaEmSegundos(toca)
+      return { em: o.at, detalhe: `${o.fileName} por ${seg(alerta)}${toca > alerta ? `, e o selo no canto até ${seg(o.at + toca)}` : ''}` }
     }
     case 'cena-fala': {
       const b = blocoQueFala()

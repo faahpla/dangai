@@ -1,4 +1,5 @@
 import { ehDeAnime } from './anime'
+import { alertaEmSegundos } from './spoiler'
 import { duracaoDoTrecho, tocaDaSobreposicao, type Scene, type SobreposicaoSalva, type TrechoDeAudioSalvo } from './contract'
 import { EFEITO_ATE_SEC } from './encaixar-som'
 import { ehMusica, vaosEm } from './parar-musica'
@@ -71,7 +72,7 @@ export interface ParaMedir {
 }
 
 /** Cobre o anime inteiro: quadro, pagina, cena de anime e texto no preto. */
-const cobreATela = (o: SobreposicaoSalva): boolean => o.quadro !== undefined || o.pagina !== undefined || (o.motion !== undefined && ehDeAnime(o.motion.modelo)) || (o.texto?.tela ?? 0) >= 0.7
+const cobreATela = (o: SobreposicaoSalva): boolean => o.motion?.modelo === 'spoiler' || o.quadro !== undefined || o.pagina !== undefined || (o.motion !== undefined && ehDeAnime(o.motion.modelo)) || (o.texto?.tela ?? 0) >= 0.7
 const ehArte = (o: SobreposicaoSalva): boolean => o.tipo === 'texto' || o.tipo === 'motion'
 
 function juntar(trechos: readonly Trecho[], folga: number): Trecho[] {
@@ -87,7 +88,9 @@ const seg = (v: number): string => `${Math.round(v)} s`
 
 export function medir(p: ParaMedir): Medidor {
   const r = REGUA[p.formato]
-  const clipes = p.sobreposicoes.filter((o) => !p.mudas?.video.includes(o.faixa)).map((o) => ({ o, de: o.at, ate: Math.min(p.duracao, o.at + tocaDaSobreposicao(o)) }))
+  // Do alerta de spoiler conta o que cobre a tela; o selo no canto nao e arte.
+  const dura = (o: SobreposicaoSalva): number => (o.motion?.modelo === 'spoiler' ? alertaEmSegundos(tocaDaSobreposicao(o)) : tocaDaSobreposicao(o))
+  const clipes = p.sobreposicoes.filter((o) => !p.mudas?.video.includes(o.faixa)).map((o) => ({ o, de: o.at, ate: Math.min(p.duracao, o.at + dura(o)) }))
   const trilhas = p.trilhas.filter((t) => !p.mudas?.audio.includes(t.faixa))
   const avisos: AvisoDoMedidor[] = []
 

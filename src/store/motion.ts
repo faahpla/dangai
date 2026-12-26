@@ -8,6 +8,7 @@ import { ehCartaz, ehDeAnime, type ModeloDeAnime } from '@shared/anime'
 import { cenasDe, coresDaCena, lerRecorte, pedirLetraJaponesa, querDuas, recortarNoClipe } from './anime'
 import { kanjiDaFala } from '@shared/letras-do-cartaz'
 import { cleanSemLegenda, ehClean, fimNaPassagem, lugarDoClean, type ModeloClean } from '@shared/clean'
+import { alertaEmSegundos } from '@shared/spoiler'
 import { encaixarNosCortes, equilibrioDo, versaoClean, type Equilibrio } from '@shared/equilibrio'
 import { tocaDaSobreposicao } from '@shared/contract'
 import { useProject } from './project'
@@ -296,7 +297,7 @@ export function equilibrioDe(s: Pick<ReturnType<typeof useProject.getState>, 'so
   return equilibrioDo(
     s.sobreposicoes
       .filter((o) => !s.faixasMudas.video.includes(o.faixa))
-      .map((o) => ({ id: o.id, tipo: o.tipo, at: o.at, dur: tocaDaSobreposicao(o), motion: o.motion ? { modelo: o.motion.modelo, titulo: nomeDoMotion(o.motion) } : undefined })),
+      .map((o) => ({ id: o.id, tipo: o.tipo, at: o.at, dur: o.motion?.modelo === 'spoiler' ? alertaEmSegundos(tocaDaSobreposicao(o)) : tocaDaSobreposicao(o), motion: o.motion ? { modelo: o.motion.modelo, titulo: nomeDoMotion(o.motion) } : undefined })),
     videoDe(s),
   )
 }

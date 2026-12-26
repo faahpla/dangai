@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { CaseUpper, Dices, Feather, MessageSquareText, Pipette, Play, ScanFace, Shuffle } from 'lucide-react'
 import { tocaDaSobreposicao, type SobreposicaoSalva } from '@shared/contract'
-import { falaDoMotion, INFO_DO_MODELO, MODELOS_DE_MOTION, novoMotion, type MotionDoClipe } from '@shared/motion'
+import { falaDoMotion, INFO_DO_MODELO, MODELOS_DE_MOTION, novoMotion, temBotaoProprio, type MotionDoClipe } from '@shared/motion'
 import {
   ACABAMENTOS,
   COMPOSICOES,
@@ -193,7 +193,7 @@ export function MotionEdit({ o, alvos }: { o: SobreposicaoSalva; alvos: readonly
         </Grupo>
         <Grupo titulo="Trocar o modelo" dica="O que está escrito continua; só o desenho e o movimento mudam.">
           <div className="flex flex-wrap gap-1">
-            {MODELOS_DE_MOTION.filter((x) => !ehDeAnime(x) && !ehClean(x)).map((x) => (
+            {MODELOS_DE_MOTION.filter((x) => !ehDeAnime(x) && !ehClean(x) && !temBotaoProprio(x)).map((x) => (
               <Botaozinho key={x} active={m.modelo === x} onClick={() => mudar({ modelo: x })} title={INFO_DO_MODELO[x].dica}>
                 {INFO_DO_MODELO[x].nome}
               </Botaozinho>

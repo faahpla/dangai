@@ -85,25 +85,107 @@ export function IconeDaTransicao({ tipo, size = 13 }: { tipo: Transition; size?:
   }
 }
 
-/** As transicoes em grade: clique escolhe, arrastar leva para uma emenda da linha do tempo. */
-export function PaletaDeTransicoes({
-  atual,
-  onEscolher,
-  de = null,
-  para = null,
-  grande = false,
-}: {
+/** As transicoes por familia: as que so mudam de lado dividem um cartao, com as setas nele. */
+const FAMILIAS: readonly { nome: string; tipos: readonly Transition[] }[] = [
+  { nome: 'Corte seco', tipos: ['cut'] },
+  { nome: 'Crossfade', tipos: ['crossfade'] },
+  { nome: 'Zoom', tipos: ['zoom-in', 'zoom-out'] },
+  { nome: 'Pan', tipos: ['pan-left', 'pan-right', 'pan-up', 'pan-down'] },
+  { nome: 'Desliza', tipos: ['slide-left', 'slide-right'] },
+  { nome: 'Luz', tipos: ['light'] },
+  { nome: 'Glitch', tipos: ['glitch'] },
+  { nome: 'Papel rasgado', tipos: ['papel'] },
+]
+
+const dicaDa = (t: Transition): string => (t === 'cut' ? 'Sem transição' : `${TRANSITION_LABEL[t]}: clique aplica, ou arraste até um corte da linha do tempo`)
+
+interface PropsDaPaleta {
   atual?: Transition
   onEscolher: (t: Transition) => void
+  /** O ajuste do corte: a miniatura toca com a duracao e a forca dele. */
+  ajuste?: AjusteDaTransicao | undefined
   /** As miniaturas das duas cenas do corte: o efeito aparece com elas. */
   de?: string | null
   para?: string | null
-  /** No painel do editor: miniaturas grandes, quantas couberem. */
+  /** No painel do editor: cartoes grandes, no formato do video deitado. */
   grande?: boolean
-}) {
-  const [emCima, setEmCima] = useState<Transition | null>(null)
+}
+
+/** As transicoes: clique escolhe, arrastar leva para uma emenda da linha do tempo. Sem as cenas (um clipe solto), so os icones. */
+export function PaletaDeTransicoes(p: PropsDaPaleta) {
+  if (!p.de || !p.para) return <PaletaEmIcones {...p} />
   return (
-    <div className={grande ? 'grid grid-cols-[repeat(auto-fill,minmax(142px,1fr))] gap-x-2.5 gap-y-3' : 'grid grid-cols-5 gap-1.5'}>
+    <div className={p.grande ? 'grid grid-cols-4 gap-x-3 gap-y-3' : 'grid grid-cols-4 gap-x-2 gap-y-2.5'}>
+      {FAMILIAS.map((f) => (
+        <CartaoDaTransicao key={f.nome} {...f} atual={p.atual} onEscolher={p.onEscolher} ajuste={p.ajuste} de={p.de!} para={p.para!} grande={p.grande ?? false} />
+      ))}
+    </div>
+  )
+}
+
+function CartaoDaTransicao({ nome, tipos, atual, onEscolher, ajuste, de, para, grande }: { nome: string; tipos: readonly Transition[]; atual: Transition | undefined; onEscolher: (t: Transition) => void; ajuste: AjusteDaTransicao | undefined; de: string; para: string; grande: boolean }) {
+  const [emCima, setEmCima] = useState(false)
+  // O lado que ele usou por ultimo neste cartao; o que esta no corte manda.
+  const [lado, setLado] = useState<Transition>(tipos[0]!)
+  const [espiando, setEspiando] = useState<Transition | null>(null)
+  const ligado = atual !== undefined && tipos.includes(atual)
+  const escolhido = ligado ? atual : lado
+  const tipo = espiando ?? escolhido
+  const escolher = (t: Transition): void => {
+    setLado(t)
+    onEscolher(t)
+  }
+  return (
+    <div
+      data-transicao={escolhido}
+      draggable={tipo !== 'cut'}
+      onDragStart={(e) => iniciarArrasteDeTransicao(e, { tipo })}
+      onPointerEnter={() => setEmCima(true)}
+      onPointerLeave={() => {
+        setEmCima(false)
+        setEspiando(null)
+      }}
+      className={['group/t flex min-w-0 flex-col', grande ? 'gap-1.5' : 'gap-1', tipo === 'cut' ? '' : 'cursor-grab active:cursor-grabbing'].join(' ')}
+    >
+      <div
+        className={[
+          'relative aspect-video overflow-hidden rounded-md bg-elevated outline outline-2 transition-[outline-color]',
+          ligado ? 'outline-accent' : 'outline-transparent group-hover/t:outline-white/25',
+        ].join(' ')}
+      >
+        <MiniaturaDaTransicao tipo={tipo} ajuste={ligado ? ajuste : undefined} de={de} para={para} tocando={emCima} />
+        <button type="button" onClick={() => escolher(tipo)} aria-label={TRANSITION_LABEL[tipo]} aria-pressed={ligado} title={dicaDa(tipo)} className="absolute inset-0 cursor-[inherit] rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent focus-visible:outline-none" />
+        {tipos.length > 1 && (
+          <div className={['absolute left-1/2 flex -translate-x-1/2 rounded-full bg-black/65', grande ? 'bottom-1.5 gap-0.5 p-0.5' : 'bottom-1 p-px'].join(' ')}>
+            {tipos.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => escolher(t)}
+                onPointerEnter={() => setEspiando(t)}
+                onPointerLeave={() => setEspiando(null)}
+                aria-label={TRANSITION_LABEL[t]}
+                title={dicaDa(t)}
+                className={[
+                  'grid place-items-center rounded-full transition-colors',
+                  grande ? 'size-[22px]' : 'size-[17px]',
+                  t === escolhido && ligado ? 'bg-accent text-white' : t === tipo ? 'bg-white/25 text-white' : 'text-white/75 hover:bg-white/25 hover:text-white',
+                ].join(' ')}
+              >
+                <IconeDaTransicao tipo={t} size={grande ? 13 : 10} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <span className={['truncate text-center leading-4', grande ? 'text-[12px]' : 'text-[10.5px]', ligado ? 'font-medium text-ink' : 'text-ink-2 group-hover/t:text-ink'].join(' ')}>{nome}</span>
+    </div>
+  )
+}
+
+function PaletaEmIcones({ atual, onEscolher }: PropsDaPaleta) {
+  return (
+    <div className="grid grid-cols-5 gap-1.5">
       {TRANSITIONS_NA_TELA.map((t) => (
         <button
           key={t}
@@ -111,27 +193,13 @@ export function PaletaDeTransicoes({
           draggable={t !== 'cut'}
           onDragStart={(e) => iniciarArrasteDeTransicao(e, { tipo: t })}
           onClick={() => onEscolher(t)}
-          onPointerEnter={() => setEmCima(t)}
-          onPointerLeave={() => setEmCima((x) => (x === t ? null : x))}
-          title={t === 'cut' ? 'Sem transição' : `${TRANSITION_LABEL[t]} -- clique aplica, ou arraste até um corte da linha do tempo`}
-          className={[
-            'group/t flex min-w-0 flex-col items-stretch rounded-sm leading-none transition-colors',
-            grande ? 'gap-1.5 text-[11px]' : 'gap-1 text-[10px]',
-            atual === t ? 'text-ink' : 'text-ink-2 hover:text-ink',
-            t === 'cut' ? '' : 'cursor-grab active:cursor-grabbing',
-          ].join(' ')}
+          title={dicaDa(t)}
+          className={['group/t flex min-w-0 flex-col items-stretch gap-1 rounded-sm text-[10px]', atual === t ? 'text-ink' : 'text-ink-2 hover:text-ink', t === 'cut' ? '' : 'cursor-grab active:cursor-grabbing'].join(' ')}
         >
-          <span
-            className={[
-              'relative block overflow-hidden rounded-sm border bg-elevated',
-              // Sem as cenas (um clipe solto) fica so o icone: baixinho, para caber no painel.
-              de && para ? (grande ? 'h-[80px]' : 'h-[46px]') : 'h-[28px]',
-              atual === t ? 'border-accent ring-1 ring-accent' : 'border-line group-hover/t:border-line-strong',
-            ].join(' ')}
-          >
-            <MiniaturaDaTransicao tipo={t} de={de} para={para} tocando={emCima === t} />
+          <span className={['grid h-[28px] place-items-center rounded-sm border bg-elevated', atual === t ? 'border-accent text-ink ring-1 ring-accent' : 'border-line text-ink-3 group-hover/t:border-line-strong'].join(' ')}>
+            <IconeDaTransicao tipo={t} size={15} />
           </span>
-          <span className="truncate text-center">{TRANSITION_LABEL[t]}</span>
+          <span className="truncate text-center leading-[13px]">{TRANSITION_LABEL[t]}</span>
         </button>
       ))}
     </div>
@@ -406,7 +474,7 @@ export function EditorDaEmenda({
         </button>
       </div>
 
-      <PaletaDeTransicoes atual={atual.tipo} onEscolher={(t) => aplicarNaEmenda(emenda, t)} de={miniatura(emenda - 1) ?? miniatura(emenda)} para={miniatura(emenda) ?? miniatura(emenda - 1)} />
+      <PaletaDeTransicoes atual={atual.tipo} ajuste={atual.ajuste} onEscolher={(t) => aplicarNaEmenda(emenda, t)} de={miniatura(emenda - 1) ?? miniatura(emenda)} para={miniatura(emenda) ?? miniatura(emenda - 1)} />
 
       {atual.tipo !== 'cut' && (
         <>
