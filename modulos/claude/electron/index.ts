@@ -10,7 +10,7 @@ import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos } from './caminhos'
 import { ondesEmSegundos, type Regua } from '../../../shared/onde'
 import { cenasEnxutas, comPasta, problemasEmTexto, semPadrao } from '../shared/compacto'
-import { aspectoDe, folha, folhaDeVarios, gradeDaFolha, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
+import { aspectoDe, folha, folhaDeVarios, folhasDaPrevia, gradeDaFolha, gradeDaPrevia, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho, type TamanhoDaPrevia } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
 import { cacheDeVolume, conferirComMedidas } from './medidas'
 import { CacheDeMedidas, CacheDeMovimento } from './movimento'
@@ -425,6 +425,16 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
       const r = await pedirAJanela<{ feitos: { tipo: string; detalhe: string }[]; avisos: string[]; equilibrio: unknown }>('passos', args, 900_000)
       lembrar(antes.caminho, antes.arquivo)
       return [texto([...r.feitos.map((f, i) => `${i + 1}. ${f.detalhe}`), ...(r.avisos.length ? ['AVISOS:', ...r.avisos.map((a) => `- ${a}`)] : []), `equilibrio: ${JSON.stringify(r.equilibrio)}`].join('\n'))]
+    }
+    case 'ver_previa': {
+      const tamanho = (args['tamanho'] === 'grande' || args['tamanho'] === 'inteiro' ? args['tamanho'] : 'folha') as TamanhoDaPrevia
+      const deitado = (await projetoAberto()).arquivo['formato'] === 'long'
+      const g = gradeDaPrevia(tamanho, deitado)
+      const em = args['em'] === undefined ? [] : Array.isArray(args['em']) ? args['em'] : [args['em']]
+      const escala = Math.min(1, g.largura / (deitado ? 1920 : 1080))
+      const r = await pedirAJanela<{ quadros: { t: number; cena: number; fala: string; jpeg: Uint8Array }[] }>('previa', { ...args, em, escala }, 300_000)
+      const folhas = await folhasDaPrevia(r.quadros.map((q) => ({ jpeg: q.jpeg, rotulo: `${q.t.toFixed(2)} s  c${q.cena}${q.fala ? `  ${q.fala}` : ''}` })), tamanho, deitado)
+      return [texto(`${r.quadros.length} quadros finais, como no MP4 (instante, cena, o que ele diz ali).`), ...folhas.map((data): Conteudo => ({ type: 'image', mimeType: 'image/jpeg', data }))]
     }
     case 'palavras':
       return [texto(await pedirAJanela<string>('palavras', args, 600_000))]

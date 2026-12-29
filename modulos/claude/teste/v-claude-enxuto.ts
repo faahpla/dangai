@@ -13,7 +13,7 @@ import { comPasta, pastaComum, problemasEmTexto, relativo, semPadrao } from '../
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto } from '../shared/ferramentas'
 import { faixaDoPedido } from '../shared/trilhas'
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos, resolverCaminho } from '../electron/caminhos'
-import { gradeDaFolha } from '../electron/imagens'
+import { gradeDaFolha, gradeDaPrevia } from '../electron/imagens'
 
 let falhas = 0
 function ok(cond: unknown, msg: string): void {
@@ -158,6 +158,15 @@ console.log('a grade do ver_cenas')
     ok(W <= 1568 && escala >= 0.8, `${q} quadros x ${n} cenas: ${g.colunas} colunas, ${g.porFolha} por folha, ${W}x${H} px, o Claude ve a ${Math.round(escala * 100)}% (antes 62%)`)
   }
 }
+
+console.log('a folha do ver_previa cabe no que o Claude le sem encolher')
+for (const deitado of [false, true])
+  for (const t of ['folha', 'grande', 'inteiro'] as const) {
+    const g = gradeDaPrevia(t, deitado)
+    const W = g.porLinha * (g.largura + 6) - 6
+    const H = Math.ceil(g.porFolha / g.porLinha) * (g.altura + 24)
+    ok(W <= 1568 && H <= 1568 && Math.abs(g.largura / g.altura - (deitado ? 16 / 9 : 9 / 16)) < 0.01, `${deitado ? 'deitado' : 'em pe'} ${t}: ${g.porFolha} por folha, ${W}x${H}`)
+  }
 
 console.log(falhas ? `\n${falhas} FALHARAM` : '\ntudo ok')
 process.exitCode = falhas ? 1 : 0

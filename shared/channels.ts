@@ -205,6 +205,7 @@ export const IPC = {
   progressoDoResumo: 'resumo-de-manga:progresso',
   importImagesPulando: 'images:import-pulando',
   startRender: 'render:start',
+  verPrevia: 'render:previa',
   cancelRender: 'render:cancel',
   cancelAnalyze: 'plan:cancel',
   faceAt: 'faces:at',
@@ -303,6 +304,20 @@ export function classifyFile(
 export function isVisual(fileName: string): boolean {
   const kind = classifyFile(fileName)
   return kind === 'image' || kind === 'video'
+}
+
+/** (2.33) Quadros avulsos do video, desenhados como no MP4 (electron/services/previa-do-video.ts). */
+export interface PedidoDaPrevia {
+  props: RenderProps
+  quadros: readonly number[]
+  durationInFrames: number
+  /** 1 = o tamanho do MP4. */
+  escala: number
+}
+export interface QuadroDaPrevia {
+  quadro: number
+  /** JPEG. */
+  jpeg: Uint8Array
 }
 
 export interface StartRenderArgs {
@@ -1280,6 +1295,8 @@ export interface DangaiBridge {
   importImagesPulando(paths: readonly string[]): Promise<IpcResult<{ imagens: (ImageAsset | null)[]; erros: { indice: number; motivo: string }[] }>>
   /** Resolve com o caminho do MP4, ou com null se o usuario cancelou. */
   startRender(args: StartRenderArgs): Promise<IpcResult<string | null>>
+  /** (2.33) Quadros avulsos do video, como saem no MP4. Nao mexe na janela; recusa durante um render. */
+  verPrevia(pedido: PedidoDaPrevia): Promise<IpcResult<QuadroDaPrevia[]>>
   cancelRender(): Promise<IpcResult<null>>
   /**
    * Interrompe a leitura da narracao em andamento.

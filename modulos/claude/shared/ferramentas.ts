@@ -326,6 +326,23 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'ver_previa',
+    description:
+      'VE O VIDEO DE VERDADE: os quadros finais, desenhados como no MP4 (legenda, transicao, cartao, motion, cor). Nao mexe na agulha nem na tela dele. ' +
+      '"em": pontos do video (segundos ou a fala, como no "passos"); "cenas": o meio de cada uma, ou "todas". "seguidos": 8 mostra 8 quadros em volta de cada ponto (conferir uma emenda: em "cena:5"). ' +
+      'tamanho: folha (12 por imagem, o normal), grande (3 por imagem) ou inteiro (1 por imagem, para julgar arte). Ate 60 quadros por pedido; recusa durante um render.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        em: { description: 'Um ponto ou uma lista: 12.5, "espada", "cena:5", "video:fim-0.1".', anyOf: [{ type: 'number' }, { type: 'string' }, { type: 'array', items: { type: ['number', 'string'] } }] },
+        cenas: { description: 'Os numeros das cenas, ou "todas".', anyOf: [{ type: 'array', items: { type: 'number' } }, { type: 'string' }] },
+        seguidos: num('Quadros seguidos em volta de cada ponto (padrao 1).'),
+        passo: num('Nos seguidos, de quantos em quantos quadros (padrao 1).'),
+        tamanho: { type: 'string', enum: ['folha', 'grande', 'inteiro'] },
+      },
+    },
+  },
+  {
     name: 'palavras',
     description: 'A FALA com o instante de cada palavra (palavra@segundo), por trecho do roteiro (o numero do "marcar") e a cena em que ele cai; "..." = pausa. Peca so o pedaco que precisa.',
     inputSchema: {

@@ -20,6 +20,8 @@ import {
   type SaveProjectArgs,
   type SceneDescription,
   type SettingsPatch,
+  type PedidoDaPrevia,
+  type QuadroDaPrevia,
   type StartRenderArgs,
   type TesteDoGemini,
   type TiraDaCena,
@@ -160,7 +162,8 @@ import type {
   VideoBaixado,
   VideoDoLink,
 } from '@shared/ancut'
-import { cancelRender, RenderCancelled, renderVideo } from './services/render'
+import { aoComecarRender, cancelRender, RenderCancelled, renderVideo } from './services/render'
+import { fecharPrevia, verPrevia } from './services/previa-do-video'
 import { encerrarWhisper } from './services/whisper'
 import { analyze } from './services/transcribe'
 import { generateMetadata } from './services/metadata'
@@ -703,6 +706,10 @@ export function registerIpc(): void {
       throw err
     }
   })
+
+  // (2.33) O quadro final de alguns instantes, sem mexer na janela (services/previa-do-video.ts).
+  aoComecarRender(fecharPrevia)
+  handle<[PedidoDaPrevia], QuadroDaPrevia[]>(IPC.verPrevia, (pedido) => verPrevia(pedido))
 
   /*
    * Cancelar a leitura e MATAR o whisper-cli, e nao apenas parar de esperar.

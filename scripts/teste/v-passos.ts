@@ -54,6 +54,7 @@ async function tudo(): Promise<void> {
   const { useProject } = await import('../../src/store/project')
   const { startUndo, desfazer, refazer } = await import('../../src/store/undo')
   const { fazerPassos, falaDoProjeto } = await import('../../src/store/passos')
+  const { verOVideo } = await import('../../src/store/previa-do-video')
   const { FLASH_DA_ABERTURA, corrigirPalavra, faltasDeClipe, lugarDoSom, marcacaoDoTrecho } = await import('../../shared/passos')
   const { instanteDe, ondesEmSegundos } = await import('../../shared/onde')
   const { VIDEO_FPS } = await import('../../shared/contract')
@@ -320,6 +321,30 @@ async function tudo(): Promise<void> {
     const tudo = await falaDoProjeto()
     assert.equal(tudo.split('\n').length, 4)
     assert.equal([...tudo.matchAll(/@/g)].length, palavras.length)
+  }
+
+  // ---------------------------------------------------- 11. ver o video sem mexer nele
+  {
+    await abrir()
+    const pedidos: { quadros: number[]; durationInFrames: number; props: { scenes: unknown[] } }[] = []
+    ponte['verPrevia'] = async (p: (typeof pedidos)[number]) => {
+      pedidos.push(p)
+      return { ok: true, value: p.quadros.map((quadro) => ({ quadro, jpeg: new Uint8Array() })) }
+    }
+    const antes = foto()
+    // Um corte e o PRIMEIRO quadro da cena nova; os seguidos ficam em volta dele.
+    const corte = Math.round(st().plan!.scenes[1]!.start * VIDEO_FPS)
+    const r = await verOVideo({ em: ['cena:2'], seguidos: 4, escala: 0.25 })
+    assert.deepEqual(r.map((q) => q.quadro), [corte - 2, corte - 1, corte, corte + 1])
+    assert.deepEqual(r.map((q) => q.cena), [1, 1, 2, 2])
+    const m = await verOVideo({ cenas: 'todas', em: ['voce'], escala: 0.25 })
+    assert.equal(m.length, 5)
+    assert.ok(m.some((q) => q.fala === 'voce' && q.cena === 4))
+    assert.equal(pedidos[1]!.props.scenes.length, 4)
+    await assert.rejects(() => verOVideo({ em: [1, 3, 5, 7], seguidos: 40, escala: 1 }), /peça até 60/)
+    await assert.rejects(() => verOVideo({ escala: 1 }), /Diga o que ver/)
+    assert.equal(foto(), antes)
+    assert.equal(st().playhead, 3.3)
   }
 
   assert.ok(importacoes > 0)

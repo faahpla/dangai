@@ -173,6 +173,46 @@ export async function folha(ladrilhos: Ladrilho[], colunas: number): Promise<str
   return jpg.toString('base64')
 }
 
+/** Quanto o quadro final aparece: muitos por folha, poucos grandes, ou um por imagem. */
+const TAMANHOS_DA_PREVIA = {
+  emPe: { folha: { largura: 256, porLinha: 6, linhas: 2 }, grande: { largura: 516, porLinha: 3, linhas: 1 }, inteiro: { largura: 864, porLinha: 1, linhas: 1 } },
+  deitado: { folha: { largura: 512, porLinha: 3, linhas: 4 }, grande: { largura: 768, porLinha: 2, linhas: 2 }, inteiro: { largura: 1536, porLinha: 1, linhas: 1 } },
+} as const
+export type TamanhoDaPrevia = keyof typeof TAMANHOS_DA_PREVIA.emPe
+
+export function gradeDaPrevia(tamanho: TamanhoDaPrevia, deitado: boolean): { largura: number; altura: number; porLinha: number; porFolha: number } {
+  const { largura, porLinha, linhas } = TAMANHOS_DA_PREVIA[deitado ? 'deitado' : 'emPe'][tamanho]
+  return { largura, altura: Math.round(deitado ? (largura * 9) / 16 : (largura * 16) / 9), porLinha, porFolha: porLinha * linhas }
+}
+
+/** As folhas com os quadros FINAIS do video (JPEG vindo do Chrome do render), cada um com o rotulo embaixo. */
+export async function folhasDaPrevia(quadros: readonly { jpeg: Uint8Array; rotulo: string }[], tamanho: TamanhoDaPrevia, deitado: boolean): Promise<string[]> {
+  const g = gradeDaPrevia(tamanho, deitado)
+  const passoY = g.altura + 24
+  const folhas: string[] = []
+  for (let n = 0; n < quadros.length; n += g.porFolha) {
+    const lote = quadros.slice(n, n + g.porFolha)
+    const colunas = Math.min(g.porLinha, lote.length)
+    const camadas = await Promise.all(
+      lote.map(async (q, k): Promise<OverlayOptions[]> => {
+        const left = (k % colunas) * (g.largura + 6)
+        const top = Math.floor(k / colunas) * passoY
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${g.largura}" height="22"><text x="2" y="16" font-family="Arial" font-weight="bold" font-size="14" fill="#fff">${esc(q.rotulo)}</text></svg>`
+        return [
+          { input: await sharp(Buffer.from(q.jpeg)).resize(g.largura, g.altura, { fit: 'fill' }).toBuffer(), left, top },
+          { input: Buffer.from(svg), left, top: top + g.altura },
+        ]
+      }),
+    )
+    const jpg = await sharp({ create: { width: colunas * (g.largura + 6) - 6, height: Math.ceil(lote.length / colunas) * passoY - 2, channels: 3, background: '#141414' } })
+      .composite(camadas.flat())
+      .jpeg({ quality: 88 })
+      .toBuffer()
+    folhas.push(jpg.toString('base64'))
+  }
+  return folhas
+}
+
 type Caminho = { from?: CameraFrame; to?: CameraFrame; keys?: (CameraFrame & { t: number })[] } | null | undefined
 
 /**

@@ -1,4 +1,4 @@
-import { fonteDaLegenda, medidasDo, segundosDoClipe } from '@shared/contract'
+import { fonteDaLegenda, medidasDo, segundosDoClipe, type RenderProps } from '@shared/contract'
 import { marcaNoVideo, useMarcas } from '../marca-dagua'
 import { alvoDoRastreio, chavesDoCaminho, enquadrar, fonteDaCamera, janelaDaCamera } from '@shared/camera'
 import { toRenderProps, totalFrames } from '@shared/plan'
@@ -29,6 +29,49 @@ async function faxinaDepoisDoRender(get: GetProjeto): Promise<void> {
   } catch (err) {
     console.warn('[faxina] depois do render:', err)
   }
+}
+
+/**
+ * O VIDEO INTEIRO nas props da composicao: o que o render desenha, e o que os
+ * quadros avulsos (store/previa-do-video.ts) mostram. Uma conta so, senao o quadro que se
+ * conferiu nao seria o do MP4.
+ */
+export function propsDoVideo(s: ProjectState, imagens: ProjectState['images']): RenderProps {
+  if (!s.plan || !s.audio) throw new Error('Nenhum vídeo montado.')
+  return { ...toRenderProps(
+    s.plan,
+    imagens,
+    s.captionsEnabled ? s.captions : [],
+    { hook: s.hookText, hookSec: s.hookSec, end: s.endText, endSec: s.endSec },
+    s.captionColor,
+    s.captionY,
+    // O MESMO numero que vai na composicao logo abaixo. Eram duas contas
+    // separadas, e quando discordavam o fim do video ficava sem imagem.
+    s.audio.durationSec,
+    {
+      font: fonteDaLegenda(s.captionFont, s.captionFontEstilo).font,
+      fontSintese: fonteDaLegenda(s.captionFont, s.captionFontEstilo).sintese,
+      animation: s.captionAnimation,
+      animationFrames: s.captionAnimationFrames,
+      animationCurve: s.captionAnimationCurve,
+      mark: s.captionMark,
+      pontuacao: s.captionPontuacao,
+      shadow: s.captionShadow,
+      stroke: s.captionStroke,
+      scale: s.captionScale,
+    },
+    s.formato,
+    textosComFonte(
+      s.sobreposicoes.filter((o) => !s.faixasMudas.video.includes(o.faixa)),
+      s.fontes,
+      s.fontesDoPc,
+      s.quadro,
+    ),
+    undefined,
+    // Sem o arquivo do rosto, o video sairia com fotos no lugar dele.
+    s.rosto?.url ? s.rosto : null,
+    s.transcript?.words ?? [],
+  ), marcaDagua: marcaNoVideo(s.marcaDagua, useMarcas.getState().lista), grao: s.grao }
 }
 
 /** Do store do editor (ver ../project.ts): o render e o rastreio de rosto. */
@@ -153,40 +196,7 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
 
     const result = await window.dangai.startRender({
       // A marca d'agua do canal vai junto, por cima de tudo (store/marca-dagua.ts).
-      props: { ...toRenderProps(
-        plan,
-        imagens,
-        captionsEnabled ? captions : [],
-        { hook: hookText, hookSec, end: endText, endSec },
-        captionColor,
-        captionY,
-        // O MESMO numero que vai na composicao logo abaixo. Eram duas contas
-        // separadas, e quando discordavam o fim do video ficava sem imagem.
-        audio.durationSec,
-        {
-          font: fonteDaLegenda(get().captionFont, get().captionFontEstilo).font,
-          fontSintese: fonteDaLegenda(get().captionFont, get().captionFontEstilo).sintese,
-          animation: get().captionAnimation,
-          animationFrames: get().captionAnimationFrames,
-          animationCurve: get().captionAnimationCurve,
-          mark: get().captionMark,
-          pontuacao: get().captionPontuacao,
-          shadow: get().captionShadow,
-          stroke: get().captionStroke,
-          scale: get().captionScale,
-        },
-        get().formato,
-        textosComFonte(
-          get().sobreposicoes.filter((o) => !get().faixasMudas.video.includes(o.faixa)),
-          get().fontes,
-          get().fontesDoPc,
-          get().quadro,
-        ),
-        undefined,
-        // Sem o arquivo do rosto, o video sairia com fotos no lugar dele.
-        get().rosto?.url ? get().rosto : null,
-        get().transcript?.words ?? [],
-      ), marcaDagua: marcaNoVideo(get().marcaDagua, useMarcas.getState().lista), grao: get().grao },
+      props: propsDoVideo(get(), imagens),
       audioPath: audio.path,
       durationInFrames: totalFrames(audio.durationSec),
       // Os cues sao montados aqui e nao guardados no plano: eles dependem dos

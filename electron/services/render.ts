@@ -118,6 +118,20 @@ export class RenderCancelled extends Error {
 let activeCancel: (() => void) | null = null
 let cancelRequested = false
 
+/** Quantos renders estao de pe (um, na pratica): os quadros avulsos e o gravador esperam. */
+let emAndamento = 0
+export const estaRenderizando = (): boolean => emAndamento > 0
+/** Quem usa um Chrome a parte sai da frente quando um render comeca. */
+const antesDoRender: (() => Promise<void>)[] = []
+export function aoComecarRender(f: () => Promise<void>): void {
+  antesDoRender.push(f)
+}
+
+/** O que qualquer desenho avulso precisa para sair igual ao MP4: a composicao, o Chrome e os binarios. */
+export async function baseDoRender(onProgress: ProgressSink = () => undefined): Promise<{ serveUrl: string; id: string; browserExecutable: string | null; binariesDirectory: string | null }> {
+  return { browserExecutable: await resolveBrowser(onProgress), serveUrl: await getServeUrl(), id: COMPOSITION_ID, binariesDirectory: requirePaths().binariesDirectory }
+}
+
 export function cancelRender(): void {
   cancelRequested = true
   activeCancel?.()
@@ -136,7 +150,17 @@ export async function renderVideo(
   pedido: RenderRequest,
   onProgress: ProgressSink,
 ): Promise<string> {
-  cancelRequested = false
+  emAndamento++
+  try {
+    cancelRequested = false
+    await Promise.all(antesDoRender.map((f) => f().catch(() => {})))
+    return await renderizar(pedido, onProgress)
+  } finally {
+    emAndamento--
+  }
+}
+
+async function renderizar(pedido: RenderRequest, onProgress: ProgressSink): Promise<string> {
   // Clipe longo que ainda esta na copia: o render usa a copia, nunca o original (a cor sairia lavada).
   const request = {
     ...pedido,

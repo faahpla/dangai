@@ -402,6 +402,8 @@ const bridge: DangaiBridge = {
   startRender: (args: StartRenderArgs) =>
     ipcRenderer.invoke(IPC.startRender, args) as Promise<IpcResult<string | null>>,
 
+  verPrevia: (pedido) => ipcRenderer.invoke(IPC.verPrevia, pedido) as ReturnType<DangaiBridge['verPrevia']>,
+
   cancelRender: () => ipcRenderer.invoke(IPC.cancelRender) as Promise<IpcResult<null>>,
   cancelAnalyze: () => ipcRenderer.invoke(IPC.cancelAnalyze) as Promise<IpcResult<null>>,
   faceAt: (path, instantes) =>

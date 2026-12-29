@@ -187,6 +187,8 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
       await semMudancaPendente(n)
       return r
     }
+    case 'previa':
+      return { quadros: await n.verOVideo(p.args as unknown as Parameters<Nucleo['verOVideo']>[0]) }
     case 'palavras':
       return n.falaComTempos(p.args as Parameters<Nucleo['falaComTempos']>[0])
     default:
