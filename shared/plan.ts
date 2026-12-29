@@ -397,6 +397,26 @@ export interface CardText {
   endSec: number
 }
 
+/**
+ * Quantos quadros a transicao de ENTRADA de cada bloco dura de verdade: presa a
+ * metade do bloco mais curto dos dois, e zero onde o rosto dele ja faz a passagem.
+ */
+export function quadrosDasEmendas(
+  cenas: readonly Pick<Scene, 'transitionIn' | 'transicao'>[],
+  /** Quantos quadros cada bloco dura na linha do tempo. */
+  bases: readonly number[],
+  lugares: readonly LugarDoRosto[],
+): number[] {
+  const inteiro = (l: LugarDoRosto): boolean => l === 'nenhum' || l === 'cheio'
+  const passaSozinho = (a: LugarDoRosto, b: LugarDoRosto): boolean => (a === 'cheio' && !inteiro(b)) || (b === 'cheio' && !inteiro(a))
+  return cenas.map((scene, index) => {
+    if (index === 0) return 0
+    if (passaSozinho(lugares[index - 1]!, lugares[index]!)) return 0
+    const pedido = framesDaTransicao(scene.transitionIn, scene.transicao)
+    return Math.max(0, Math.min(pedido, Math.floor(Math.min(bases[index - 1]!, bases[index]!) / 2)))
+  })
+}
+
 export function toRenderProps(
   plan: ScenePlan,
   images: readonly ImageAsset[],
@@ -616,14 +636,7 @@ export function toRenderProps(
    * transicao da emenda nao entra, senao seriam duas passagens ao mesmo tempo.
    */
   const lugares: LugarDoRosto[] = usable.map((scene) => lugarDoBloco(scene, images[scene.imageIndex]?.path, rosto))
-  const inteiro = (l: LugarDoRosto): boolean => l === 'nenhum' || l === 'cheio'
-  const passaSozinho = (a: LugarDoRosto, b: LugarDoRosto): boolean => (a === 'cheio' && !inteiro(b)) || (b === 'cheio' && !inteiro(a))
-  const transitionFrames = usable.map((scene, index) => {
-    if (index === 0) return 0
-    if (passaSozinho(lugares[index - 1]!, lugares[index]!)) return 0
-    const pedido = framesDaTransicao(scene.transitionIn, scene.transicao)
-    return Math.max(0, Math.min(pedido, Math.floor(Math.min(bases[index - 1]!, bases[index]!) / 2)))
-  })
+  const transitionFrames = quadrosDasEmendas(usable, bases, lugares)
 
   /*
    * A ENTRADA E A SAIDA DO VIDEO: a transicao de entrada do primeiro bloco e a

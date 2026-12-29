@@ -155,6 +155,30 @@ export function naFolga(
   }
 }
 
+/** A camera livre a partir de onde o ASSUNTO esta (cx/cy da fonte): presa na folga, sem tarja. */
+export function cameraDosPontos(
+  pontos: readonly { t: number; cx: number; cy?: number; zoom?: number }[],
+  aspectoDaFonte: number,
+  aspectoDoQuadro: number,
+): { camera: { from: CameraFrame; to: CameraFrame; source: true; keys: (CameraFrame & { t: number })[] }; presos: number } {
+  if (!pontos.length) throw new Error('A camera livre precisa de pelo menos 1 ponto ({t, cx}).')
+  let presos = 0
+  const frame = (q: { cx: number; cy?: number; zoom?: number }): CameraFrame => {
+    const pedido = { scale: preso(q.zoom ?? 1, 1, 3), x: (0.5 - preso(q.cx, 0, 1)) * 100, y: (0.5 - preso(q.cy ?? 0.5, 0, 1)) * 100 }
+    const f = naFolga(pedido, aspectoDaFonte, aspectoDoQuadro)
+    if (Math.abs(f.x - pedido.x) > 0.5 || Math.abs(f.y - pedido.y) > 0.5) presos++
+    return { scale: Math.round(f.scale * 1000) / 1000, x: Math.round(f.x * 100) / 100, y: Math.round(f.y * 100) / 100 }
+  }
+  const ord = [...pontos].sort((a, b) => a.t - b.t)
+  const de = ord.find((q) => q.t <= 0.001) ?? ord[0]!
+  const ate = [...ord].reverse().find((q) => q.t >= 0.999) ?? ord[ord.length - 1]!
+  const meio = ord.filter((q) => q !== de && q !== ate && q.t > 0.001 && q.t < 0.999)
+  return {
+    camera: { from: frame(de), to: frame(ate), source: true, keys: meio.map((q) => ({ t: Math.round(q.t * 1000) / 1000, ...frame(q) })) },
+    presos,
+  }
+}
+
 /**
  * O CSS que poe esse retangulo na tela.
  *

@@ -69,18 +69,24 @@ export function segundosDaEmenda(emenda: Emenda): number {
  * tinha (trocar de Zoom para Light nao joga fora a duracao escolhida).
  */
 export function aplicarNaEmenda(e: number, tipo: Transition, ajuste?: AjusteDaTransicao): void {
+  void porNaEmenda(e, tipo, ajuste)
+}
+
+/** O mesmo, esperando o som do Pan entrar (e, com `som` false, sem ele). Devolve se entrou um som. */
+export async function porNaEmenda(e: number, tipo: Transition, ajuste?: AjusteDaTransicao, som = true): Promise<boolean> {
   const s = useProject.getState()
   const scenes = s.plan?.scenes ?? []
   const n = scenes.length
-  if (n === 0 || e < 0 || e > n) return
+  if (n === 0 || e < 0 || e > n) return false
   if (s.cenasTrancadas) {
     useProject.setState({ error: 'A faixa de cenas está trancada. Destranque no cadeado da faixa Cenas.' })
-    return
+    return false
   }
   // O som do Pan: entra quando a emenda VIRA Pan, sai quando deixa de ser (trocar de lado nao duplica).
   const antes = lerEmenda(scenes, e, s.audio?.durationSec ?? 0)
+  let entrando: Promise<void> | null = null
   if (antes) {
-    if (PANS.has(tipo) && !PANS.has(antes.tipo)) void porSomDoPan(antes.em)
+    if (som && PANS.has(tipo) && !PANS.has(antes.tipo)) entrando = porSomDoPan(antes.em)
     else if (!PANS.has(tipo) && PANS.has(antes.tipo)) tirarSomDoPan(antes.em)
   }
   if (e === n) {
@@ -89,9 +95,11 @@ export function aplicarNaEmenda(e: number, tipo: Transition, ajuste?: AjusteDaTr
       transitionOut: tipo === 'cut' ? undefined : tipo,
       transicaoSaida: ajuste ?? ultima.transicaoSaida,
     })
-    return
-  }
-  s.updateScene(e, { transitionIn: tipo, transicao: ajuste ?? scenes[e]!.transicao })
+  } else s.updateScene(e, { transitionIn: tipo, transicao: ajuste ?? scenes[e]!.transicao })
+  if (!entrando) return false
+  const tinha = useProject.getState().trilhas.length
+  await entrando
+  return useProject.getState().trilhas.length > tinha
 }
 
 /*

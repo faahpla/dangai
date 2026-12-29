@@ -37,6 +37,9 @@ const pilha: Pilha = { atras: [], frente: [] }
 /** Ligado enquanto aplicamos uma fotografia, para ela nao virar passo novo. */
 let aplicando = false
 
+/** Um pedido inteiro num passo so: o passo nao fecha sozinho enquanto ele anda. */
+let juntando = false
+
 /** O estado de antes do gesto atual, guardado ate o gesto fechar. */
 let antesDoGesto: Documento | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -63,6 +66,8 @@ export function startUndo(): () => void {
     if (antesDoGesto === null) antesDoGesto = fotografar(anterior)
 
     if (timer) clearTimeout(timer)
+    timer = null
+    if (juntando) return
     timer = setTimeout(fecharPasso, ESPERA_MS)
   })
 
@@ -114,6 +119,30 @@ function fecharAgora(): void {
  */
 export function fecharPassoAgora(): void {
   fecharAgora()
+}
+
+/**
+ * (2.33) TUDO NUM CTRL+Z, por mais que demore: uma lista de passos importa clipe,
+ * mede som, monta... e cada pausa de 400 ms fecharia um passo. Se `fn` falhar, o
+ * projeto volta como estava, e nao sobra passo nenhum.
+ */
+export async function emUmPassoSo<T>(fn: () => Promise<T>): Promise<T> {
+  if (juntando) throw new Error('Ainda estou fazendo o pedido anterior.')
+  fecharAgora()
+  const antes = fotografar(useProject.getState())
+  juntando = true
+  try {
+    return await fn()
+  } catch (e) {
+    if (timer) clearTimeout(timer)
+    timer = null
+    antesDoGesto = null
+    aplicar(antes)
+    throw e
+  } finally {
+    juntando = false
+    fecharAgora()
+  }
 }
 
 function aplicar(foto: Documento): void {

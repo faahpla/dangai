@@ -1,5 +1,6 @@
-import { naFolga } from '../../../shared/camera'
+import { cameraDosPontos } from '../../../shared/camera'
 import type { CameraFrame } from '../../../shared/contract'
+import { CURVA_DO_NUCLEO, CURVAS } from '../../../shared/passos'
 import { aplicarSons, type LoteDeSons } from './trilhas'
 /**
  * [claude] AS FERRAMENTAS DO MCP DO DANGAI (17/11) e o que aplica um lote de mudancas.
@@ -15,17 +16,8 @@ import { aplicarSons, type LoteDeSons } from './trilhas'
 
 export const EFEITOS = ['nenhum', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down'] as const
 
-/** O ritmo (o grafico da cena) em palavras -> o preset do nucleo ou a bezier desenhada. */
-export const CURVAS = ['constante', 'suave', 'acelera', 'freia', 'chega-rapido'] as const
-const CURVA_DO_NUCLEO: Record<(typeof CURVAS)[number], { curve: string; pontos: [number, number, number, number] | null }> = {
-  constante: { curve: 'linear', pontos: null },
-  suave: { curve: 'ease-in-out', pontos: null },
-  acelera: { curve: 'ease-in', pontos: null },
-  freia: { curve: 'ease-out', pontos: null },
-  // O pan do Levi (Nia E08, 24/11): chega rapido e assenta.
-  'chega-rapido': { curve: 'ease-out', pontos: [0, 0, 0.052, 0.964] },
-}
 export type Efeito = (typeof EFEITOS)[number]
+export { cameraDosPontos, CURVAS }
 
 export interface DefinicaoDeFerramenta {
   name: string
@@ -44,6 +36,8 @@ const DUCKING: Record<string, unknown> = {
 
 const num = (description: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ type: 'number', description, ...extra })
 const str = (description: string): Record<string, unknown> => ({ type: 'string', description })
+/** Um ponto do video: segundos, ou as palavras que ele diz ali (shared/onde.ts). */
+const quando = (description: string): Record<string, unknown> => ({ type: ['number', 'string'], description })
 
 export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
   {
@@ -166,7 +160,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
                 type: 'object',
                 properties: {
                   arquivo: str('Caminho do som.'),
-                  em: num('Instante no video (s).'),
+                  em: quando('Instante no video (s, ou a fala).'),
                   ganhoDb: num('Volume em dB (0 = original).'),
                   faixa: { type: ['number', 'string'], description: 'Faixa de audio: "A3" (como o listar_faixas mostra) ou 2 (0 = A1). Padrao: a primeira livre a partir da A2.' },
                   inicioSec: num('De que ponto do ARQUIVO comeca (s). Padrao 0.'),
@@ -187,7 +181,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
                 properties: {
                   id: str('id do som.'),
                   arquivo: str('Trocar o arquivo (a musica nova no mesmo lugar).'),
-                  em: num('Mover: instante no video (s).'),
+                  em: quando('Mover: instante no video (s, ou a fala).'),
                   faixa: { type: ['number', 'string'], description: 'Mover para a faixa: "A3" ou 2 (0 = A1).' },
                   inicioSec: num('De que ponto do arquivo comeca (s).'),
                   usarSec: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Quanto toca (s); null = ate o fim do arquivo.' },
@@ -204,7 +198,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
               description: 'Partir um som em dois no instante "em" do video (a 2a parte continua o arquivo, sem fade no corte), cada parte com o seu ganho.',
               items: {
                 type: 'object',
-                properties: { id: str('id do som.'), em: num('Instante no video (s).'), ganhoDbAntes: num('Ganho da 1a parte (dB).'), ganhoDbDepois: num('Ganho da 2a parte (dB).') },
+                properties: { id: str('id do som.'), em: quando('Instante no video (s, ou a fala).'), ganhoDbAntes: num('Ganho da 1a parte (dB).'), ganhoDbDepois: num('Ganho da 2a parte (dB).') },
                 required: ['id', 'em'],
               },
             },
@@ -220,7 +214,7 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
                 type: 'object',
                 properties: {
                   arquivo: str('Caminho do PNG/mp4/mov.'),
-                  em: num('Instante (s).'),
+                  em: quando('Instante (s, ou a fala).'),
                   duracao: num('Quanto tempo fica (s).'),
                   x: num('Deslocamento horizontal em % do quadro (0 = centro).'),
                   y: num('Deslocamento vertical em % do quadro (0 = centro).'),
@@ -303,6 +297,44 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
       type: 'object',
       properties: { passos: { type: 'array', items: { type: 'object' }, description: 'Os passos, cada um com "tipo".' } },
       required: ['passos'],
+    },
+  },
+  {
+    name: 'passos',
+    description:
+      'EDITA O PROJETO ABERTO sem reabrir, pelas acoes do proprio editor: a lista inteira e um Ctrl+Z so, e se um passo falha NADA muda (o erro diz qual). Mande tudo numa lista. ' +
+      'PONTO DO VIDEO (em, ate, para, bate, palavra, comecouEm) = segundos ou a fala: "espada", "espada#2" (2a vez), "espada@30" (a 1a de 30 s em diante), "fim:espada", "cena:5", "cena:5:fim", "video:fim", e com conta: "espada-0.24". ' +
+      '"cena" = o numero do listar_cenas ANTES do pedido (continua valendo depois de juntar/dividir), ou "em" = um ponto dentro dela, ou "cenas": [2, 5] = o mesmo em cada uma. Tipos: ' +
+      'cena {cena|em, clipe?, entrada?, comecouEm? (o ponto do video em que o ARQUIVO comecou: clipes do mesmo desenho emendam), velocidade 0.25-4, focoX, focoY, efeito, intensidade 0.02-0.2, zoom 1-4, zoomEm {x,y}, camera {pontos}|"desligar", curva, espelhar, giro; ' +
+      'na tela dividida: clipeB, entradaB, focoXB, focoYB, efeitoB ("segue" = igual ao de cima), intensidadeB, zoomB, cameraB, trocarMetades: true}; ' +
+      'transicao {cena|em|"todas"|"fim", transicao: cut|crossfade|zoom-in|zoom-out|glitch|papel|light|pan-left|pan-right|pan-up|pan-down|slide-left|slide-right, quadros? ou segundos?, intensidade? 0-1, borrao? 0-1, cor?, som? (false = sem o som que o Pan poe)}; ' +
+      'juntar {cena|em, com: anterior|proxima} (a cena sai e a vizinha fica com o tempo); mover-corte {cena, para} (onde a cena comeca); dividir {em}; ' +
+      'imagem {arquivo ou id, em, ate|duracao, faixa? "V2", x, y (% da tela), escala, rotacao, opacidade, fadeEntrada, fadeSaida, efeito, intensidade, curva, preencher, espelhar, semLegenda, cartao {cantos, sombra, inclinar, tombar, flutuar, entrada: subir|girar|aproximar|nenhuma, sair, fundo} (o padrao inclina -9, tomba 5, sai e escurece o fundo 0,4: mande 0/false para o cartao reto)|false, entra/sai (transicao), video: inicio, velocidade}; ' +
+      'ajuste {id?, em, ate|duracao, flash: true (o clarao da abertura), forca 0-1, cor {exposicao -3..3, contraste, saturacao, temperatura...}, acabamento {vinheta, brilho, aberracao, tremor, luz, barras}, fadeEntrada, fadeSaida}; ' +
+      'som {arquivo ou id, bate (a PANCADA cai ali, pulando o silencio do comeco do arquivo) | em, ate|duracao, inicio, volume (dB), faixa? "A3", fadeEntrada, fadeSaida} (a resposta diz se cobre a voz); tirar {ids}; ' +
+      'palavra {palavra, comeca?, termina?} (corrige o tempo dela: legenda e corte vao junto); ' +
+      'marcar {trecho (numero da ferramenta "palavras"), cenas: [{arquivo, palavra? (onde entra; a 1a entra com o trecho), junto? (divide a tela com a anterior, embaixo), + os campos do passo cena}]} e depois montar {} (os dois no MESMO pedido; dali em diante "cena" conta as novas); ' +
+      'tela {em, ate, lugar} (o rosto dele: cheio|baixo|cima|nenhum|janela...); video {legendas?, grao: false, marca: false, titulos?, descricao?, hashtags?}. ' +
+      'encaixar: true acerta sozinho a entrada do clipe que nao cobre a cena e a transicao. A resposta traz os AVISOS (clipe sem sobra, som que cobre a voz, clipe repetido) e o equilibrio.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        passos: { type: 'array', items: { type: 'object' }, description: 'Os passos, na ordem, cada um com "tipo".' },
+        encaixar: { type: 'boolean', description: 'Acerta a entrada dos clipes sem sobra (padrao false: so avisa).' },
+      },
+      required: ['passos'],
+    },
+  },
+  {
+    name: 'palavras',
+    description: 'A FALA com o instante de cada palavra (palavra@segundo), por trecho do roteiro (o numero do "marcar") e a cena em que ele cai; "..." = pausa. Peca so o pedaco que precisa.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        de: { description: 'De onde (segundos ou a fala).', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        ate: { description: 'Ate onde.', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        fins: { type: 'boolean', description: 'Tambem onde cada palavra acaba.' },
+      },
     },
   },
   {
@@ -490,30 +522,6 @@ export interface LoteDeMudancas {
 export interface Medidas {
   duracao: Record<string, number>
   aspecto: Record<string, number>
-}
-
-/** A camera livre a partir de onde o ASSUNTO esta (cx/cy da fonte): presa na folga, sem tarja. */
-export function cameraDosPontos(
-  pontos: readonly { t: number; cx: number; cy?: number; zoom?: number }[],
-  aspectoDaFonte: number,
-  aspectoDoQuadro: number,
-): { camera: { from: CameraFrame; to: CameraFrame; source: true; keys: (CameraFrame & { t: number })[] }; presos: number } {
-  if (!pontos.length) throw new Error('A camera livre precisa de pelo menos 1 ponto ({t, cx}).')
-  let presos = 0
-  const frame = (q: { cx: number; cy?: number; zoom?: number }): CameraFrame => {
-    const pedido = { scale: entre(q.zoom ?? 1, 1, 3), x: (0.5 - entre(q.cx, 0, 1)) * 100, y: (0.5 - entre(q.cy ?? 0.5, 0, 1)) * 100 }
-    const f = naFolga(pedido, aspectoDaFonte, aspectoDoQuadro)
-    if (Math.abs(f.x - pedido.x) > 0.5 || Math.abs(f.y - pedido.y) > 0.5) presos++
-    return { scale: Math.round(f.scale * 1000) / 1000, x: Math.round(f.x * 100) / 100, y: Math.round(f.y * 100) / 100 }
-  }
-  const ord = [...pontos].sort((a, b) => a.t - b.t)
-  const de = ord.find((q) => q.t <= 0.001) ?? ord[0]!
-  const ate = [...ord].reverse().find((q) => q.t >= 0.999) ?? ord[ord.length - 1]!
-  const meio = ord.filter((q) => q !== de && q !== ate && q.t > 0.001 && q.t < 0.999)
-  return {
-    camera: { from: frame(de), to: frame(ate), source: true, keys: meio.map((q) => ({ t: Math.round(q.t * 1000) / 1000, ...frame(q) })) },
-    presos,
-  }
 }
 
 /** O projeto como o .dangai guarda (so os campos que o lote toca; o resto passa intacto). */
@@ -776,8 +784,22 @@ export function resumoDasCenas(p: ArquivoDoProjeto, de = 1, ate = Number.POSITIV
           ? { camera: { pontos: [ponto(0, cam.from), ...(cam.keys ?? []).map((k) => ponto(k.t, k)), ponto(1, cam.to)] } }
           : {}),
         curva: curva ?? (Array.isArray(s['curvePoints']) ? `grafico [${(s['curvePoints'] as number[]).join(', ')}]` : (s['curve'] ?? 'ease-in-out')),
-        ...(b ? { grid: { clipe: b['path'], entrada: r(s['sourceStartB'] ?? 0), focoX: r(b['focusX']) } } : {}),
-        ...(typeof s['transitionIn'] === 'string' && s['transitionIn'] !== 'cut' && s['transitionIn'] !== 'none' ? { transicao: s['transitionIn'] } : {}),
+        // O que so o "passos" muda: aparece quando foge do normal.
+        ...(typeof img['focusY'] === 'number' && Math.abs(img['focusY'] - 0.5) > 0.004 ? { focoY: r(img['focusY']) } : {}),
+        ...(typeof s['velocidade'] === 'number' && s['velocidade'] !== 1 ? { velocidade: s['velocidade'] } : {}),
+        ...(b
+          ? {
+              grid: {
+                clipe: b['path'],
+                entrada: r(s['sourceStartB'] ?? 0),
+                focoX: r(b['focusX']),
+                ...(typeof s['effectB'] === 'string' ? { efeito: s['effectB'], ...(typeof s['intensityB'] === 'number' ? { intensidade: s['intensityB'] } : {}) } : {}),
+              },
+            }
+          : {}),
+        ...(typeof s['transitionIn'] === 'string' && s['transitionIn'] !== 'cut' && s['transitionIn'] !== 'none'
+          ? { transicao: s['transitionIn'], ...((s['transicao'] as { frames?: number } | undefined)?.frames ? { quadrosDaTransicao: (s['transicao'] as { frames: number }).frames } : {}) }
+          : {}),
         ...(typeof s['rotation'] === 'number' && s['rotation'] !== 0 ? { giro: s['rotation'] } : {}),
         ...(typeof s['escala'] === 'number' && s['escala'] > 1 ? { zoomFixo: s['escala'], origemDoZoom: s['escalaOrigem'] } : {}),
       }

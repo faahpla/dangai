@@ -26,6 +26,42 @@ import { cenasNoQuadro } from '@shared/ataque-da-fala'
 import { aplicarMarcacoes, legendasDoPlano, planoDosBlocos } from './apoio'
 import { quemAFraseCita, trechoNoInstante } from './citados'
 
+/**
+ * As escolhas da Biblioteca com um clipe trocado na linha do tempo: a fita do
+ * trecho que contem o bloco (`comeco` dele) troca junto. Ver `replaceSceneWith`.
+ */
+export function escolhasComATroca(
+  s: Pick<ProjectState, 'scriptBlocks' | 'blockClips'>,
+  comeco: number | undefined,
+  velho: string,
+  novo: string,
+): ProjectState['blockClips'] {
+  const { scriptBlocks, blockClips } = s
+  if (!scriptBlocks || comeco === undefined) return blockClips
+  let melhor = -1
+  let distancia = Number.POSITIVE_INFINITY
+  for (const [chave, fita] of Object.entries(blockClips)) {
+    const bloco = scriptBlocks[Number(chave)]
+    if (!bloco || !fita.includes(velho)) continue
+    /*
+     * A frase que CONTEM o bloco ganha de qualquer outra. So "a mais perto
+     * pelo comeco" errava quando o mesmo clipe estava tambem na frase
+     * seguinte: o segundo bloco de uma frase comeca mais perto da proxima
+     * frase do que da propria, e a troca ia parar na fita errada.
+     */
+    const contem = comeco >= bloco.start - 0.01 && comeco < bloco.end
+    const d = contem ? -1 : Math.abs(bloco.start - comeco)
+    if (d < distancia) {
+      distancia = d
+      melhor = Number(chave)
+    }
+  }
+  if (melhor < 0) return blockClips
+  const fita = [...blockClips[melhor]!]
+  fita[fita.indexOf(velho)] = novo
+  return { ...blockClips, [melhor]: fita }
+}
+
 /** Do store do editor (ver ../project.ts): a selecao por roteiro e os blocos da Biblioteca. */
 export type FatiaDaEscolhaDeCenas = Pick<ProjectState, 'openLibraryToReplace' | 'replaceSceneWith' | 'loadScriptBlocks' | 'trocarRoteiro' | 'setActiveBlock' | 'voltarParaSelecao' | 'toggleBlockClip' | 'alternarEscolhido' | 'removerEscolhido' | 'limparEscolhidos' | 'juntarTrechos' | 'separarTrecho' | 'reorderBlockClips' | 'toggleBlockSplit' | 'duplicateBlockClip' | 'setBlockWeight' | 'removeBlockClip' | 'setBlockCut' | 'clearBlockCuts' | 'applyBlockClips' | 'acertarTemposComANarracao' | 'narracaoNovaNoMesmoVideo' | 'aplicarResumoDoManga' | 'reconhecerRoteiroDeManga'>
 
@@ -69,35 +105,8 @@ export const fatiaDaEscolhaDeCenas = (set: SetProjeto, get: GetProjeto): FatiaDa
      * O trecho e o que contem o bloco -- e, se a mesma cena estiver em mais de
      * um, o mais perto no tempo.
      */
-    const caminhoVelho = images[alvo]!.path
     const cenaTrocada = get().plan?.scenes[replaceTarget!.scene]
-    const { scriptBlocks, blockClips } = get()
-    let selecao = blockClips
-    if (scriptBlocks && cenaTrocada) {
-      let melhor = -1
-      let distancia = Number.POSITIVE_INFINITY
-      for (const [chave, fita] of Object.entries(blockClips)) {
-        const bloco = scriptBlocks[Number(chave)]
-        if (!bloco || !fita.includes(caminhoVelho)) continue
-        /*
-         * A frase que CONTEM o bloco ganha de qualquer outra. So "a mais perto
-         * pelo comeco" errava quando o mesmo clipe estava tambem na frase
-         * seguinte: o segundo bloco de uma frase comeca mais perto da proxima
-         * frase do que da propria, e a troca ia parar na fita errada.
-         */
-        const contem = cenaTrocada.start >= bloco.start - 0.01 && cenaTrocada.start < bloco.end
-        const d = contem ? -1 : Math.abs(bloco.start - cenaTrocada.start)
-        if (d < distancia) {
-          distancia = d
-          melhor = Number(chave)
-        }
-      }
-      if (melhor >= 0) {
-        const fita = [...blockClips[melhor]!]
-        fita[fita.indexOf(caminhoVelho)] = path
-        selecao = { ...blockClips, [melhor]: fita }
-      }
-    }
+    const selecao = escolhasComATroca(get(), cenaTrocada?.start, images[alvo]!.path, path)
 
     set((state) => ({
       images: state.images.map((img, i) => (i === alvo ? importada.value[0]! : img)),

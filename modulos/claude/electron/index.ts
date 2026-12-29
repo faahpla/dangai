@@ -8,6 +8,7 @@ import { CANAIS_DO_CLAUDE as C, type AcaoDaJanela, type EstadoDoServidor, type R
 import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos } from './caminhos'
+import { ondesEmSegundos, type Regua } from '../../../shared/onde'
 import { cenasEnxutas, comPasta, problemasEmTexto, semPadrao } from '../shared/compacto'
 import { aspectoDe, folha, folhaDeVarios, gradeDaFolha, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
@@ -115,7 +116,7 @@ function conferenciaEmTexto(r: Awaited<ReturnType<typeof conferirComMedidas>>): 
 }
 
 /** As ferramentas que recebem caminho: o relativo (pasta + relativo das respostas) vira o inteiro. */
-const RECEBEM_CAMINHO = new Set(['editar', 'ver_clipe', 'ver_varios', 'dividir_cena', 'buscar_fala'])
+const RECEBEM_CAMINHO = new Set(['editar', 'passos', 'ver_clipe', 'ver_varios', 'dividir_cena', 'buscar_fala'])
 
 async function comCaminhosInteiros(nome: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!RECEBEM_CAMINHO.has(nome)) return args
@@ -146,6 +147,15 @@ function lembrar(caminho: string, antes: unknown): void {
   h.push(antes)
   if (h.length > 30) h.shift()
   historico.set(caminho, h)
+}
+
+/** Os campos do "editar" que sao um ponto do video. */
+const CAMPOS_DE_INSTANTE = new Set(['em'])
+
+function reguaDoArquivo(a: ArquivoDoProjeto): Regua {
+  const palavras = ((a['transcript'] as { words?: Regua['palavras'] } | undefined)?.words ?? [])
+  const cenas = a.plan.scenes as unknown as { start: number; end: number }[]
+  return { palavras, cenas, duracao: Number((a['audio'] as { durationSec?: number } | undefined)?.durationSec) || (cenas.at(-1)?.end ?? 0) }
 }
 
 async function medir(lote: LoteDeMudancas, arquivo: ArquivoDoProjeto): Promise<Medidas> {
@@ -345,13 +355,19 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
             id: o['id'],
             arquivo: o['path'],
             tipo: o['tipo'],
+            faixa: `V${(o['faixa'] as number) + 1}`,
             em: r(o['at']),
             duracao: r(o['usarSec'] ?? o['durationSec']),
             x: o['x'],
             y: o['y'],
             escala: o['escala'],
             rotacao: o['rotacao'],
-          }, { rotacao: 0 })),
+            opacidade: o['opacidade'],
+            fadeEntrada: o['fadeInSec'],
+            fadeSaida: o['fadeOutSec'],
+            efeito: o['efeito'],
+            ...(o['cartao'] ? { cartao: o['cartao'] } : {}),
+          }, { rotacao: 0, opacidade: 1, fadeEntrada: 0, fadeSaida: 0, efeito: 'nenhum' })),
         }),
       ]
     }
@@ -375,8 +391,9 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
     case 'ver_clipe':
       return verClipe(String(args['caminho'] ?? ''), typeof args['focoX'] === 'number' ? args['focoX'] : 0.5)
     case 'editar': {
-      const lote = args as LoteDeMudancas
       const { caminho, arquivo } = await projetoAberto()
+      // "em" pode vir com as palavras que ele diz ali, como nos passos.
+      const lote = ondesEmSegundos(args as LoteDeMudancas, CAMPOS_DE_INSTANTE, reguaDoArquivo(arquivo))
       const { arquivo: novo, feito } = aplicarLote(arquivo, lote, await medir(lote, arquivo))
       if (!feito.length) return [texto('Nada para mudar.')]
       await gravarEReabrir(caminho, novo)
@@ -402,6 +419,15 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
       if (antes && r.feitos.some((f) => f.ok)) lembrar(antes.caminho, antes.arquivo)
       return [json(r)]
     }
+    case 'passos': {
+      // As acoes do editor, sem reabrir (shared/passos.ts): falhou um, nada muda.
+      const antes = await projetoAberto()
+      const r = await pedirAJanela<{ feitos: { tipo: string; detalhe: string }[]; avisos: string[]; equilibrio: unknown }>('passos', args, 900_000)
+      lembrar(antes.caminho, antes.arquivo)
+      return [texto([...r.feitos.map((f, i) => `${i + 1}. ${f.detalhe}`), ...(r.avisos.length ? ['AVISOS:', ...r.avisos.map((a) => `- ${a}`)] : []), `equilibrio: ${JSON.stringify(r.equilibrio)}`].join('\n'))]
+    }
+    case 'palavras':
+      return [texto(await pedirAJanela<string>('palavras', args, 600_000))]
     case 'dividir_cena': {
       const pedido = args as unknown as PedidoDeDivisao
       if (typeof pedido.cena !== 'number' || (typeof pedido.em !== 'number' && typeof pedido.em !== 'string')) {

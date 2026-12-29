@@ -7,6 +7,8 @@ import { semSujar } from '@/store/quiet'
 import { aplicarEstiloSemVirarPadrao } from '@/store/estilo-legenda'
 import { fazerMescla } from '@/store/mescla'
 import type { PassoDaMescla, ResultadoDaMescla } from '@shared/mescla'
+import { falaDoProjeto, fazerPassos } from '@/store/passos'
+import type { PassoDaEdicao, ResultadoDosPassos } from '@shared/passos'
 import { ouvir, type EventosDoNucleo } from './ganchos'
 import { useModulos } from './lista'
 import type { ModuloPublico } from '@shared/modulos'
@@ -125,6 +127,15 @@ export interface Nucleo {
    * cada passo e um Ctrl+Z. Lista vazia = so mede o equilibrio do video.
    */
   mescla(passos: readonly PassoDaMescla[]): Promise<ResultadoDaMescla>
+  /**
+   * (2.33) A edicao inteira pedida em lista (shared/passos.ts): cenas, transicoes,
+   * imagens, sons, palavras, marcar e montar. Pelas acoes do editor, sem reabrir, num
+   * Ctrl+Z so; se um passo falha, nada muda. `encaixar` acerta a entrada do clipe
+   * que nao cobre a cena e a transicao.
+   */
+  passos(passos: readonly PassoDaEdicao[], opcoes?: { encaixar?: boolean }): Promise<ResultadoDosPassos>
+  /** (2.33) A fala com o instante de cada palavra, por trecho do roteiro. */
+  falaComTempos(p?: { de?: number | string; ate?: number | string; fins?: boolean }): Promise<string>
 
   /** O Ctrl+Z e o Ctrl+Y do projeto. Devolvem se havia o que fazer. */
   desfazer(): boolean
@@ -193,6 +204,8 @@ export function criarNucleo(id: string): Nucleo {
     travarTranscript: (travado) => store().travarTranscript(travado),
 
     mescla: (passos) => fazerMescla(passos),
+    passos: (passos, opcoes) => fazerPassos(passos, opcoes),
+    falaComTempos: (p) => falaDoProjeto(p),
 
     desfazer: () => desfazer(),
     refazer: () => refazer(),

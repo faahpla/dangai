@@ -1,6 +1,7 @@
 import { segundosDoClipe, tocaDaSobreposicao } from '@shared/contract'
 import { falasNoTrecho, pedacosDe, totalDas, trechoSugerido } from '@shared/cena-fala'
-import { ondeDiz, ordemDaMescla, type FeitoDaMescla, type Onde, type PassoDaMescla, type ResultadoDaMescla } from '@shared/mescla'
+import { ordemDaMescla, type FeitoDaMescla, type Onde, type PassoDaMescla, type ResultadoDaMescla } from '@shared/mescla'
+import { instanteDe } from '@shared/onde'
 import { INFO_DO_USO } from '@shared/pagina'
 import { pararMusica, silencioDaFala } from '@shared/parar-musica'
 import { alertaEmSegundos } from '@shared/spoiler'
@@ -34,15 +35,10 @@ const palavras = (): readonly { text: string; start: number; end: number }[] => 
 const seg = (v: number): string => `${v.toFixed(2)} s`
 
 function instante(onde: Onde, vez = 1): number {
-  if (typeof onde === 'number') {
-    const fim = useProject.getState().audio?.durationSec ?? 0
-    if (!Number.isFinite(onde) || onde < 0 || onde > fim) throw new Error(`${onde} s fica fora do vídeo (${seg(fim)}).`)
-    return onde
-  }
-  const t = ondeDiz(onde, palavras(), vez)
-  if (t === null) throw new Error(`Não achei "${onde}"${vez > 1 ? ` pela ${vez}ª vez` : ''} na narração.`)
+  const s = useProject.getState()
+  const t = instanteDe(onde, { palavras: palavras(), cenas: s.plan?.scenes ?? [], duracao: s.audio?.durationSec ?? 0 }, vez)
   // Um triz para dentro: a agulha fica NA palavra, e nao na anterior.
-  return t + 0.01
+  return typeof onde === 'number' ? t : t + 0.01
 }
 const comeco = (p: PassoDaMescla): number => (p.tipo === 'quadro' ? 0 : instante(p.em, p.vez))
 

@@ -182,6 +182,13 @@ export async function executar(n: Nucleo, p: PedidoDoClaude): Promise<unknown> {
       await semMudancaPendente(n)
       return r
     }
+    case 'passos': {
+      const r = await n.passos((Array.isArray(p.args['passos']) ? p.args['passos'] : []) as Parameters<Nucleo['passos']>[0], { encaixar: p.args['encaixar'] === true })
+      await semMudancaPendente(n)
+      return r
+    }
+    case 'palavras':
+      return n.falaComTempos(p.args as Parameters<Nucleo['falaComTempos']>[0])
     default:
       throw new Error(`Acao desconhecida: ${String(p.acao)}`)
   }

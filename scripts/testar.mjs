@@ -15,7 +15,7 @@ import { readdirSync } from 'node:fs'
 
 const TSX = 'tsx@4.23.15'
 // O que importa codigo da janela (alias @/) precisa do tsconfig dela.
-const COM_O_DA_JANELA = new Set(['v-recentes-modulos.ts'])
+const COM_O_DA_JANELA = new Set(['v-passos.ts', 'v-recentes-modulos.ts'])
 
 const testes = readdirSync('scripts/teste')
   .filter((nome) => /^v-.*\.ts$/.test(nome))
