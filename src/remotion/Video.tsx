@@ -32,7 +32,7 @@ import { AtrasDoCartao, EmCartao } from './Cartao'
 import { Rastro } from './Rastro'
 import { GraoDeFilme } from './Grao'
 import { AreaDoAnime, CamadaDoRosto, RostoNaCena } from './Rosto'
-import { ehDividido } from '@shared/rosto'
+import { parteDaCena } from '@shared/rosto'
 
 /**
  * A composicao inteira, no formato do projeto: 1080x1920 no vertical,
@@ -202,13 +202,13 @@ export function Video({
               {...(premount > 0 ? { premountFor: premount } : {})}
             >
               <NaArea rosto={rosto ?? null} scene={scene} from={inicios[index]!}>
-                <Transicionada entrada={entrada} saida={saida} duracao={scene.durationInFrames} area={areaDaTransicao(scene, rosto ?? null)}>
+                <Transicionada entrada={entrada} saida={saida} duracao={scene.durationInFrames} area={parteDaCena(scene.lugar, rosto ?? null)}>
                   {rosto && scene.soRosto === 'aqui' ? (
                     <RostoNaCena rosto={rosto} from={inicios[index]!} duracao={scene.durationInFrames} />
                   ) : (
                     // Desfoque, mosaico e tarja do bloco, no quadro que sai (shared/efeitos.ts).
                     <ComEfeitos efeitos={scene.efeitos} opaco>
-                      <Scene {...scene} parteDaTela={areaDaTransicao(scene, rosto ?? null)} />
+                      <Scene {...scene} parteDaTela={parteDaCena(scene.lugar, rosto ?? null)} />
                     </ComEfeitos>
                   )}
                 </Transicionada>
@@ -295,14 +295,6 @@ function NaArea({ rosto, scene, from, children }: { rosto: NonNullable<RenderPro
     </AreaDoAnime>
   )
 }
-
-/** Que fracao da tela a cena ocupa quando o rosto divide com ela: o borrao da transicao e a camera contam por ai. */
-function areaDaTransicao(scene: RenderProps['scenes'][number], rosto: NonNullable<RenderProps['rosto']> | null): { w: number; h: number } {
-  if (!rosto || !ehDividido(scene.lugar)) return TELA_TODA
-  const p = 1 - rosto.divisao
-  return scene.lugar === 'cima' || scene.lugar === 'baixo' ? { w: 1, h: p } : { w: p, h: 1 }
-}
-const TELA_TODA = { w: 1, h: 1 }
 
 /**
  * A transicao de ENTRADA de uma cena, pronta para desenhar. Props sem o campo

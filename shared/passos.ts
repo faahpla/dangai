@@ -20,6 +20,7 @@ import {
 import type { Acabamento } from './acabamento'
 import type { AvisoDoMedidor } from './medidor'
 import { acharNaFala, lerFala, type Onde, type Regua } from './onde'
+import { DIRECOES_DO_PARALLAX, PARALLAX_PADRAO, parallaxSchema, type Parallax } from './parallax'
 import { quadrosDasEmendas, totalFrames } from './plan'
 import { lugarDoBloco, type LugarDoRosto, type RostoDoProjeto } from './rosto'
 import { palavrasDoTrecho } from './trecho'
@@ -64,6 +65,9 @@ export interface MudancaDaCena {
   zoomEmB?: { x: number; y: number }
   camera?: PontosDaCamera
   cameraB?: PontosDaCamera
+  /** (2.33) Personagem e fundo em ritmos diferentes, numa imagem parada (o clipe congela na entrada). */
+  parallax?: boolean | Partial<Parallax>
+  parallaxB?: boolean | Partial<Parallax>
   curva?: string
   espelhar?: boolean
   espelharB?: boolean
@@ -182,7 +186,7 @@ export interface ResultadoDosPassos {
 
 // ------------------------------------------------------------- os campos
 
-const DA_CENA = ['entrada', 'entradaB', 'comecouEm', 'velocidade', 'focoX', 'focoY', 'focoXB', 'focoYB', 'efeito', 'intensidade', 'efeitoB', 'intensidadeB', 'zoom', 'zoomEm', 'zoomB', 'zoomEmB', 'camera', 'cameraB', 'curva', 'espelhar', 'espelharB', 'giro']
+const DA_CENA = ['entrada', 'entradaB', 'comecouEm', 'velocidade', 'focoX', 'focoY', 'focoXB', 'focoYB', 'efeito', 'intensidade', 'efeitoB', 'intensidadeB', 'zoom', 'zoomEm', 'zoomB', 'zoomEmB', 'camera', 'cameraB', 'parallax', 'parallaxB', 'curva', 'espelhar', 'espelharB', 'giro']
 const NO_TEMPO = ['id', 'em', 'vez', 'ate', 'duracao', 'faixa', 'fadeEntrada', 'fadeSaida']
 export const CAMPOS_DO_PASSO: Readonly<Record<PassoDaEdicao['tipo'], readonly string[]>> = {
   cena: ['cena', 'em', 'vez', 'clipe', 'clipeB', 'trocarMetades', ...DA_CENA],
@@ -308,7 +312,7 @@ export function mudancaDaCena(
   const s: Partial<Scene> = {}
   const dito: string[] = []
   const diz = (t: string): void => void dito.push(t)
-  const daB = (['entradaB', 'focoXB', 'focoYB', 'efeitoB', 'intensidadeB', 'zoomB', 'zoomEmB', 'cameraB', 'espelharB'] as const).filter((k) => m[k] !== undefined)
+  const daB = (['entradaB', 'focoXB', 'focoYB', 'efeitoB', 'intensidadeB', 'zoomB', 'zoomEmB', 'cameraB', 'parallaxB', 'espelharB'] as const).filter((k) => m[k] !== undefined)
   if (daB.length > 0 && !baixo) throw new Error(`A tela não está dividida nesta cena: ${daB.join(', ')} não ${daB.length > 1 ? 'valem' : 'vale'}.`)
 
   if (m.velocidade !== undefined) {
@@ -365,6 +369,27 @@ export function mudancaDaCena(
   }
   camera(m.camera, cima, 'camera')
   camera(m.cameraB, baixo, 'cameraB')
+  const parallax = (p: MudancaDaCena['parallax'], outro: boolean, campo: 'parallax' | 'parallaxB'): void => {
+    if (p === undefined) {
+      // Pediu outro movimento: o parallax manda no lugar deles, entao sai.
+      if (outro && cena[campo]) {
+        s[campo] = null
+        diz('parallax desligado')
+      }
+      return
+    }
+    if (p === false) {
+      s[campo] = null
+      diz('sem parallax')
+      return
+    }
+    const lido = parallaxSchema.safeParse({ ...PARALLAX_PADRAO, ...cena[campo], ...(p === true ? {} : p) })
+    if (!lido.success) throw new Error(`Parallax: "direcao" é ${DIRECOES_DO_PARALLAX.join(', ')}, e "forca" vai de 0 a 1.`)
+    s[campo] = lido.data
+    diz(`parallax ${lido.data.direcao} a ${Math.round(lido.data.forca * 100)}%`)
+  }
+  parallax(m.parallax, (m.efeito !== undefined && m.efeito !== 'nenhum') || (m.camera !== undefined && m.camera !== 'desligar'), 'parallax')
+  parallax(m.parallaxB, (m.efeitoB !== undefined && m.efeitoB !== 'nenhum') || (m.cameraB !== undefined && m.cameraB !== 'desligar'), 'parallaxB')
   if (m.curva !== undefined) {
     const c = curvaPedida(m.curva)
     s.curve = c.curve
@@ -410,6 +435,8 @@ export function metadesTrocadas(c: Scene): Scene {
     escalaOrigemB: c.escalaOrigem,
     camera: c.cameraB ?? null,
     cameraB: c.camera ?? null,
+    parallax: c.parallaxB ?? null,
+    parallaxB: c.parallax ?? null,
     espelhar: c.espelharB,
     espelharB: c.espelhar,
   }
@@ -470,8 +497,9 @@ export function faltasDeClipe(plan: ScenePlan, images: readonly ImageAsset[], ro
         velocidade: cabe >= 0 || rende < 0.25 ? null : rende,
       })
     }
-    ver(images[c.imageIndex], c.sourceStart ?? 0, 'cima')
-    if (c.imageIndexB !== null) ver(images[c.imageIndexB], c.sourceStartB ?? 0, 'baixo')
+    // Em parallax o clipe e um quadro congelado de proposito.
+    if (!c.parallax) ver(images[c.imageIndex], c.sourceStart ?? 0, 'cima')
+    if (c.imageIndexB !== null && !c.parallaxB) ver(images[c.imageIndexB], c.sourceStartB ?? 0, 'baixo')
   })
   return saida
 }

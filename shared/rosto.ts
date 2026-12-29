@@ -220,6 +220,14 @@ export function caixaDoAnime(lugar: LugarDoRosto, vizinho: LugarDoRosto, rosto: 
   }
 }
 
+/** Que fracao da tela a cena do anime ocupa neste lugar: tudo, ou o que o rosto dele deixa. */
+export function parteDaCena(lugar: LugarDoRosto, rosto: Pick<RostoDoProjeto, 'divisao'> | null): { w: number; h: number } {
+  if (!rosto || !ehDividido(lugar)) return PARTE_TODA
+  const p = 1 - rosto.divisao
+  return lugar === 'cima' || lugar === 'baixo' ? { w: 1, h: p } : { w: p, h: 1 }
+}
+const PARTE_TODA = { w: 1, h: 1 }
+
 /** Quantos quadros dura a troca de um jeito para o outro (~0,4 s). */
 export const QUADROS_DA_TROCA = 10
 

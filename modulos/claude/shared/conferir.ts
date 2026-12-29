@@ -194,6 +194,8 @@ export function conferirProjeto(
     const metades: ['cima' | 'baixo', unknown, unknown][] = [['cima', s['imageIndex'], s['sourceStart']]]
     if (typeof s['imageIndexB'] === 'number') metades.push(['baixo', s['imageIndexB'], s['sourceStartB']])
     for (const [metade, i, e] of metades) {
+      // Em parallax o clipe e um quadro congelado de proposito.
+      if (s[metade === 'cima' ? 'parallax' : 'parallaxB']) continue
       const c = caminhoDe(i)
       const dc = m.duracaoDoClipe[c]
       if (!(dc && dc > 0)) continue
@@ -287,7 +289,7 @@ export function conferirProjeto(
       const mov = Math.max(v.cima ?? -1, v.baixo ?? -1)
       if (mov < 0) return
       const d = (s['end'] as number) - (s['start'] as number)
-      const livre = Boolean(s['camera']) || Boolean(s['cameraB'])
+      const livre = Boolean(s['camera']) || Boolean(s['cameraB']) || Boolean(s['parallax']) || Boolean(s['parallaxB'])
       if (d >= L.longaSec - 1e-6 && mov < L.movimentoMinimo && !livre) {
         problemas.push({ cena: k + 1, tipo: 'pouco-movimento', nivel: 'aviso', msg: `${r2(d)} s com movimento ${r1(mov)} (< ${L.movimentoMinimo}): dividir numa palavra (dividir_cena) ou trocar por um plano animado.` })
       } else if (noGancho(s) && mov < L.movimentoMinimoNoGancho && !livre) {

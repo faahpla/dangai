@@ -4,9 +4,11 @@ import { falaDoTexto, seguePalavra } from './texto'
 import type { PalavraDita } from './estilo-do-motion'
 import { boundariesFrom, pickCuts } from './rhythm'
 import { fonteDaCamera } from './camera'
+import { cabeParallax, movimentoComum, origemDoParallax, type Camadas, type Parallax } from './parallax'
 import {
   cortesComZoom,
   ehDividido,
+  parteDaCena,
   legendaComRosto,
   lugarDoBloco,
   presencaDoRosto,
@@ -417,6 +419,13 @@ export function quadrosDasEmendas(
   })
 }
 
+/** (2.33) O tamanho da caixa em que uma cena (ou metade dela) e desenhada. Girada um quarto, a caixa deita. */
+export function janelaDaCena(quadro: { width: number; height: number }, lugar: LugarDoRosto, rosto: Pick<RostoDoProjeto, 'divisao'> | null, metades: 1 | 2, giro: number): { w: number; h: number } {
+  const parte = parteDaCena(lugar, rosto)
+  const [w, h] = [quadro.width * parte.w, (quadro.height * parte.h) / metades]
+  return (giro === 90 || giro === 270) && metades === 1 && !ehDividido(lugar) ? { w: h, h: w } : { w, h }
+}
+
 export function toRenderProps(
   plan: ScenePlan,
   images: readonly ImageAsset[],
@@ -495,6 +504,8 @@ export function toRenderProps(
   rosto: (RostoDoProjeto & { url: string }) | null = null,
   /** (15/12) As palavras da narracao, para o motion "na fala" entrar na hora delas. */
   palavras: readonly PalavraDita[] = [],
+  /** (2.33) As camadas do parallax ja prontas, pela chave de `origemDoParallax`. Faltando, o movimento comum. */
+  camadas: Readonly<Record<string, Camadas | null>> = {},
 ): RenderProps {
   /*
    * As sobreposicoes em quadros. Sem URL (projeto recem-aberto, arquivo ainda
@@ -699,6 +710,26 @@ export function toRenderProps(
     const soRosto = lugar !== 'cheio' ? null : comTransicao ? ('aqui' as const) : ('camada' as const)
 
     /*
+     * (2.33) O PARALLAX de uma metade: as camadas prontas, se cabem sem mostrar
+     * corte nenhum; senao o movimento comum parecido, no lugar do efeito e da
+     * camera. Sem parallax, o que a cena ja tinha.
+     */
+    const movimentoDe = (
+      p: Parallax | null | undefined,
+      img: ImageAsset,
+      entrada: number,
+      metades: 1 | 2,
+      padrao: { effect: Scene['effect']; intensity: number; camera: Scene['camera'] },
+    ): typeof padrao & { parallax: NonNullable<RenderProps['scenes'][number]['parallax']> | null } => {
+      if (!p) return { ...padrao, parallax: null }
+      const janela = janelaDaCena(quadro, lugar, rosto, metades, scene.rotation ?? 0)
+      const c = camadas[origemDoParallax(img, entrada).chave]
+      if (c && cabeParallax(c.imagem, { ...janela, focoX: img.focusX, focoY: img.focusY }, p)) return { effect: 'nenhum', intensity: padrao.intensity, camera: null, parallax: { ...p, camadas: c } }
+      return { ...movimentoComum(p), camera: null, parallax: null }
+    }
+    const daCena = movimentoDe(scene.parallax, image, scene.sourceStart ?? 0, scene.imageIndexB === null ? 1 : 2, { effect: scene.effect, intensity: scene.intensity, camera: scene.camera ?? null })
+
+    /*
      * So informa a duracao do clipe quando ela e MENOR que o bloco.
      *
      * Clipe que cobre o bloco inteiro nao precisa de congelamento nenhum -- e o
@@ -778,6 +809,12 @@ export function toRenderProps(
                     Math.max(total - 1, 0),
                   )
             const sobra = total === null ? null : Math.floor((total - inicio) / vel)
+            const deBaixo = movimentoDe(scene.parallaxB, parceira, scene.sourceStartB ?? 0, 2, {
+              // "Segue a de cima": com ela em parallax, o movimento comum parecido.
+              effect: scene.effectB ?? (scene.parallax ? movimentoComum(scene.parallax).effect : scene.effect),
+              intensity: scene.intensityB ?? (scene.parallax ? movimentoComum(scene.parallax).intensity : scene.intensity),
+              camera: scene.cameraB ?? null,
+            })
             return {
               url: parceira.urlSource ?? parceira.url,
               kind: parceira.kind,
@@ -791,14 +828,15 @@ export function toRenderProps(
                * AQUI -- o Remotion recebe o movimento ja resolvido, sem precisar
                * saber que existe heranca.
                */
-              effect: scene.effectB ?? scene.effect,
-              intensity: scene.intensityB ?? scene.intensity,
+              effect: deBaixo.effect,
+              intensity: deBaixo.intensity,
+              parallax: deBaixo.parallax,
               escala: scene.escalaB ?? 1,
               espelhar: scene.espelharB ?? false,
               escalaOrigem: scene.escalaOrigemB ?? { x: 0.5, y: 0.5 },
               // A camera de baixo enquadra o ORIGINAL desta metade -- a mesma
               // fonte que ela ja usa --, entao a conta precisa do aspecto dele.
-              camera: scene.cameraB ?? null,
+              camera: deBaixo.camera,
               aspecto: parceira.height > 0 ? parceira.width / parceira.height : null,
             }
           })()
@@ -824,8 +862,8 @@ export function toRenderProps(
      * duas regras disputando o mesmo eixo.
      */
     const cameraNaFonte =
-      abaixo === null && !dividido && !quarto && scene.camera != null
-        ? fonteDaCamera(image, scene.camera, aspectoDoQuadro)
+      abaixo === null && !dividido && !quarto && daCena.camera != null
+        ? fonteDaCamera(image, daCena.camera, aspectoDoQuadro)
         : null
 
     return {
@@ -843,18 +881,19 @@ export function toRenderProps(
         cameraNaFonte?.aspecto ??
         // Na tela dividida a metade de cima tambem parte do original: a camera
         // dela precisa do aspecto dele.
-        ((abaixo !== null || dividido) && scene.camera != null && image.height > 0 ? image.width / image.height : null),
+        ((abaixo !== null || dividido) && daCena.camera != null && image.height > 0 ? image.width / image.height : null),
       urlSource: image.urlSource ?? null,
       focusX: image.focusX,
       focusY: image.focusY,
       abaixo,
       durationInFrames,
-      effect: scene.effect,
-      intensity: scene.intensity,
+      effect: daCena.effect,
+      intensity: daCena.intensity,
+      parallax: daCena.parallax,
       curve: scene.curve,
       curvePoints: scene.curvePoints ?? null,
       // Camera livre, quando ele definiu as pontas a mao.
-      camera: scene.camera ?? null,
+      camera: daCena.camera,
       kind: image.kind,
       // So o preview usa: e a cama que evita o preto na troca de bloco.
       thumbnail: image.thumbnail ?? null,

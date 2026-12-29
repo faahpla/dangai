@@ -180,6 +180,8 @@ export const IPC = {
   letraJaponesa: 'anime:letra-japonesa',
   /** (2.33) A cena parada sem o personagem (electron/services/pecas.ts). */
   fundoSemPersonagem: 'anime:fundo',
+  /** (2.33) O personagem e o fundo, no tamanho da tela (shared/parallax.ts). */
+  camadasDoParallax: 'anime:camadas',
   /** O plano (close, meio, aberto) e a barra preta das cenas da Biblioteca. */
   planosDasCenas: 'biblioteca:planos',
   /** (2.30) O Conferir: um quadro de cada cena, com as cabecas e a barra preta. */
@@ -315,6 +317,9 @@ export interface PedidoDaPrevia {
   durationInFrames: number
   /** 1 = o tamanho do MP4. */
   escala: number
+}
+export interface CamadasProntas {
+  camadas: Camadas
 }
 /** (2.33) A cena parada sem o personagem. */
 export interface FundoPronto {
@@ -620,6 +625,7 @@ import type { LugarDoRosto, RostoDoProjeto } from './rosto'
 import type { PlanoDaCena } from './plano-da-cena'
 import type { QuadroVisto } from './conferir'
 import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from './anime'
+import type { Camadas } from './parallax'
 import type { PedidoDoResumo, ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from './resumo-de-manga'
 
 // ------------------------------------------------- juntar projetos (16/11)
@@ -1264,6 +1270,8 @@ export interface DangaiBridge {
   abrirCenaDeAnime(imagem: ImagemDoAnime): Promise<IpcResult<CenaDeAnimePronta>>
   /** (2.33) A mesma cena sem ele, com o buraco tapado. */
   fundoSemPersonagem(imagem: Pick<ImagemDoAnime, 'placa' | 'recorte' | 'caixa' | 'largura' | 'altura'>): Promise<IpcResult<FundoPronto>>
+  /** (2.33) As duas camadas do parallax. null = nao ha quem recortar nesta imagem (ou nao ha o modelo). */
+  camadasDoParallax(origem: string, instante: number, deitado: boolean): Promise<IpcResult<CamadasProntas | null>>
   /** A URL da letra com kanji, tirada do Windows. null = este PC nao tem. */
   letraJaponesa(): Promise<IpcResult<string | null>>
   /** Uma resposta por pedido, na ordem; null = nao deu para olhar. Guardado no perfil. */

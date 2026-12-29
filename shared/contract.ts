@@ -7,6 +7,7 @@ import { clipeDoQuadroSchema, quadroNaTelaSchema } from './quadro'
 import { paginaSchema } from './pagina'
 import { cartaoSchema } from './cartao'
 import { acabamentoSchema } from './acabamento'
+import { camadasSchema, parallaxSchema } from './parallax'
 import { enquadramentoDoRostoSchema, lugarDoRostoSchema, rostoDoProjetoSchema } from './rosto'
 
 /**
@@ -1056,6 +1057,13 @@ export const sceneSchema = z.object({
    */
   velocidade: z.number().min(0.25).max(4).optional(),
   /**
+   * (2.33) PARALLAX (shared/parallax.ts): a imagem parada (ou o quadro do clipe no
+   * ponto de entrada, congelado) com o personagem e o fundo em ritmos diferentes.
+   * Ligado, manda no lugar do efeito e da camera livre. `parallaxB` = a metade de baixo.
+   */
+  parallax: parallaxSchema.nullable().optional(),
+  parallaxB: parallaxSchema.nullable().optional(),
+  /**
    * Quantos graus o bloco gira, no sentido horario. 0 = como o arquivo veio.
    *
    * Com default para plano salvo antes disto abrir igual, e para a IA nao
@@ -1810,6 +1818,8 @@ export const sobreposicaoSchema = z.object({
 })
 export type SobreposicaoSalva = z.infer<typeof sobreposicaoSchema>
 
+const parallaxNoRenderSchema = parallaxSchema.extend({ camadas: camadasSchema })
+
 export const renderPropsSchema = z.object({
   /**
    * O quadro em que este video e montado.
@@ -1917,6 +1927,8 @@ export const renderPropsSchema = z.object({
       espelhar: z.boolean().default(false),
       /** Desfoque, mosaico e tarja do bloco, no quadro inteiro (as duas metades). */
       efeitos: efeitosSchema.default([]),
+      /** (2.33) As duas camadas do parallax, prontas e ja conferidas: cabem sem mostrar corte. */
+      parallax: parallaxNoRenderSchema.nullable().default(null),
       /** Para onde o zoom fixo aponta (0..1). */
       escalaOrigem: z.object({ x: z.number(), y: z.number() }).default({ x: 0.5, y: 0.5 }),
       /**
@@ -1952,6 +1964,7 @@ export const renderPropsSchema = z.object({
           camera: caminhoDaCameraSchema.nullable().default(null),
           /** Aspecto do arquivo desta metade -- a conta da camera precisa dele. */
           aspecto: z.number().positive().nullable().default(null),
+          parallax: parallaxNoRenderSchema.nullable().default(null),
         })
         .nullable()
         .default(null),

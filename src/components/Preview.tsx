@@ -17,6 +17,7 @@ import { AreaNoPreview } from './AreaNoPreview'
 import { AreaDoAppNaPrevia, MenuDaAreaDoApp } from './AreaDoApp'
 import { textosComFonte } from '@/store/textos'
 import { useUrlsDoAnime } from '@/store/anime'
+import { camadasDoVideo, useCamadas } from '@/store/parallax'
 import { useGuias, useVisor, useVisorCheio, ZOOM_DO_VISOR_MIN, type Guias } from '@/store/layout'
 import { andar } from '@/store/transporte'
 import { dicaDoAtalho } from '@/store/atalhos'
@@ -172,6 +173,8 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
   const fontesDoPc = useProject((s) => s.fontesDoPc)
   // (2.25) As cenas congeladas chegam depois do clipe: o preview se refaz com elas.
   const urlsDoAnime = useUrlsDoAnime((s) => s.urls)
+  // (2.33) As camadas do parallax tambem.
+  const camadas = useCamadas((s) => s.prontas)
   const lista = useProject((s) => s.quadro)
   /*
    * So a imagem que esta sendo ENQUADRADA AGORA toca o original, com o foco
@@ -244,6 +247,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
             // O rosto dele, quando a gravacao foi filmada (shared/rosto.ts).
             rosto?.url ? rosto : null,
             palavras,
+            planDoPreview ? camadasDoVideo({ plan: planDoPreview, images, formato }, camadas) : {},
           )
         : {
             formato,
@@ -267,6 +271,7 @@ export function Preview({ modo = 'coluna' }: { modo?: 'coluna' | 'livre' }) {
     }),
     [
       planDoPreview,
+      camadas,
       rosto,
       palavras,
       images,

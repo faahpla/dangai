@@ -2,6 +2,7 @@ import type { QuadroDaPrevia } from '@shared/channels'
 import { VIDEO_FPS } from '@shared/contract'
 import { instanteDe, type Onde } from '@shared/onde'
 import { totalFrames } from '@shared/plan'
+import { parallaxPronto } from './parallax'
 import { useProject } from './project'
 import { propsDoVideo } from './projeto/render'
 
@@ -32,6 +33,7 @@ export interface QuadroDoVideo extends QuadroDaPrevia {
 const MAXIMO = 60
 
 export async function verOVideo(p: PedidoDeVer): Promise<QuadroDoVideo[]> {
+  await parallaxPronto()
   const s = useProject.getState()
   const { plan, audio } = s
   if (!audio || !plan) throw new Error('Nenhum vídeo montado no Dangai.')

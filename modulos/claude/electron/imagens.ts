@@ -11,6 +11,8 @@ import { ritmoDaCena as ritmo } from '../shared/dividir'
  * imagens para o "editar".
  */
 
+const EH_IMAGEM = /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i
+
 const LARG = 120
 const ALT = 213
 
@@ -51,7 +53,7 @@ export async function sondar(caminho: string): Promise<{ duracao: number | null;
 
 /** Aspecto (largura/altura) de uma imagem ou video. */
 export async function aspectoDe(caminho: string): Promise<number | null> {
-  if (/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(caminho)) {
+  if (EH_IMAGEM.test(caminho)) {
     try {
       const m = await sharp(caminho).metadata()
       if (m.width && m.height) return m.width / m.height
@@ -74,8 +76,10 @@ async function quadro(caminho: string, t: number, cx: number, zoom: number, ox =
   const filtro =
     `scale=-2:540,crop=w='trunc(min(iw,ih*${a})/2)*2':h=ih:x='max(0,min(iw-ow,${cx.toFixed(4)}*iw-ow/2))':y=0,` +
     `crop=w='trunc(iw/${z.toFixed(4)}/2)*2':h='trunc(ih/${z.toFixed(4)}/2)*2':x='(iw-ow)*${ox.toFixed(3)}':y='(ih-oh)*${oy.toFixed(3)}',scale=${larg}:${alt}`
-  for (let k = 0; k < 4; k++) {
-    const ss = Math.max(0, t - 0.15 * k)
+  // Imagem parada nao tem "mais adiante": pedir o segundo 2 dela devolvia preto.
+  const parada = EH_IMAGEM.test(caminho)
+  for (let k = 0; k < (parada ? 1 : 4); k++) {
+    const ss = parada ? 0 : Math.max(0, t - 0.15 * k)
     const r = await rodar(['-v', 'error', '-ss', ss.toFixed(3), '-i', caminho, '-frames:v', '1', '-vf', filtro, '-f', 'image2pipe', '-vcodec', 'png', '-'])
     if (r.saida.length > 0) return r.saida
   }
@@ -416,7 +420,7 @@ export async function folhaDeVarios(caminhos: readonly string[], momento: number
       while (proxima < caminhos.length) {
         const k = proxima++
         const d = duracoes[k] ?? 1
-        const t = Math.max(0, Math.min(d - 0.05, d * momento))
+        const t = EH_IMAGEM.test(caminhos[k]!) ? 0 : Math.max(0, Math.min(d - 0.05, d * momento))
         const r = await rodar(['-v', 'error', '-ss', t.toFixed(3), '-i', caminhos[k]!, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '-f', 'image2pipe', '-vcodec', 'png', '-'])
         prontos[k] = r.saida.length ? r.saida : null
       }

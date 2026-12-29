@@ -286,6 +286,7 @@ const bridge: DangaiBridge = {
   prepararCenaDeAnime: (origem, instante, recortar) => ipcRenderer.invoke(IPC.prepararCenaDeAnime, origem, instante, recortar),
   abrirCenaDeAnime: (imagem) => ipcRenderer.invoke(IPC.abrirCenaDeAnime, imagem),
   fundoSemPersonagem: (imagem) => ipcRenderer.invoke(IPC.fundoSemPersonagem, imagem),
+  camadasDoParallax: (origem, instante, deitado) => ipcRenderer.invoke(IPC.camadasDoParallax, origem, instante, deitado),
   letraJaponesa: () => ipcRenderer.invoke(IPC.letraJaponesa),
   quadrosParaConferir: (pedidos) => ipcRenderer.invoke(IPC.quadrosParaConferir, pedidos),
   planosDasCenas: (pedidos) => ipcRenderer.invoke(IPC.planosDasCenas, pedidos),

@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import { AbsoluteFill, getRemotionEnvironment, Sequence, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { RenderProps } from '@shared/contract'
 import { ehDividido, enquadramentoNoQuadro, imagemNaCaixa, lugaresNoQuadro, zoomNoQuadro, type LugarDoRosto, type LugaresNoQuadro } from '@shared/rosto'
@@ -11,6 +12,9 @@ import { ClipeDeVideo } from './ClipeDeVideo'
 type Rosto = NonNullable<RenderProps['rosto']>
 
 /** A moldura da cena do anime: a tela toda, ou a parte que o rosto deixa. */
+/** (2.33) O tamanho da moldura da cena AGORA, em pixels: ela muda durante a troca. null = a tela toda. */
+export const TamanhoDaArea = createContext<{ w: number; h: number } | null>(null)
+
 export function AreaDoAnime({
   rosto,
   from,
@@ -34,9 +38,11 @@ export function AreaDoAnime({
    */
   const dentro = ehDividido(lugar) ? { w: Math.max(w, 1), h: Math.max(h, 1) } : { w: width, h: height }
   return (
+    <TamanhoDaArea.Provider value={ehDividido(lugar) ? dentro : null}>
     <div style={{ position: 'absolute', left: l.anime.x * width, top: l.anime.y * height, width: w, height: h, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: (w - dentro.w) / 2, top: (h - dentro.h) / 2, width: dentro.w, height: dentro.h }}>{children}</div>
     </div>
+    </TamanhoDaArea.Provider>
   )
 }
 

@@ -48,6 +48,7 @@ import { projectFileSchema } from '@shared/project-file'
 import { retemporizar } from '@shared/legendas'
 import { equilibrioDoVideo } from './medidor'
 import { medir } from './medida-do-som'
+import { parallaxPronto, situacaoDoParallax } from './parallax'
 import { useProject, type ProjectState } from './project'
 import { legendasDoPlano, palavrasDasLegendas } from './projeto/apoio'
 import { quemAFraseCita, trechoNoInstante } from './projeto/citados'
@@ -693,6 +694,17 @@ export async function fazerPassos(pedido: readonly PassoDaEdicao[], o: { encaixa
       outrosClipes: existe(tela.clipeSelecionado) ? tela.outrosClipes.filter(existe) : [],
       busy: null,
     })
+  }
+  // (2.33) O parallax e recortado por tras: espera, e diz onde ele nao entrou.
+  if (cenas().some((c) => c.parallax || c.parallaxB)) {
+    await parallaxPronto()
+    for (const [i] of cenas().entries()) {
+      for (const metade of ['cima', 'baixo'] as const) {
+        const r = situacaoDoParallax(agora(), i, metade)
+        if (r === 'sem') avisos.push(`Cena ${i + 1}${metade === 'baixo' ? ' (baixo)' : ''}: não deu para separar um personagem nesta imagem, então o parallax virou o movimento comum.`)
+        if (r === 'corte') avisos.push(`Cena ${i + 1}${metade === 'baixo' ? ' (baixo)' : ''}: neste enquadramento o parallax mostraria o lado em que a imagem corta o personagem, então virou o movimento comum. Mude focoX/focoY, a direção ou a força.`)
+      }
+    }
   }
   const m = equilibrioDoVideo(agora())
   return { feitos, avisos, equilibrio: m && { artes: m.artes.length, sons: m.sons.length, respiros: m.calmas.length, avisos: m.avisos } }

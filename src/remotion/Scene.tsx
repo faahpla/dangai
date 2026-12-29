@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import {
   AbsoluteFill,
   Easing,
@@ -11,6 +12,8 @@ import type { RenderProps } from '@shared/contract'
 import { amostrarCamera, estiloDaCamera, motionFor } from '@shared/camera'
 import { ehDividido } from '@shared/rosto'
 import { ClipeDeVideo } from './ClipeDeVideo'
+import { CenaEmParallax } from './Parallax'
+import { TamanhoDaArea } from './Rosto'
 
 type SceneProps = RenderProps['scenes'][number]
 
@@ -45,6 +48,7 @@ export function Scene({
   focoNaFonte,
   lugar,
   parteDaTela,
+  parallax,
 }: SceneProps & { parteDaTela: { w: number; h: number } }) {
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
@@ -178,6 +182,7 @@ export function Scene({
    * disputando o olho num quadro pela metade; somar movimento em cada uma
    * cansa mais do que ajuda, e ele pode dar ritmo com a duracao do bloco.
    */
+  const area = useContext(TamanhoDaArea) ?? { w: width * parteDaTela.w, h: height * parteDaTela.h }
   // (15/12) Dividindo a tela com o rosto dele: a cena enche a parte dela como uma metade.
   const aspectoDaArea = (width * parteDaTela.w) / (height * parteDaTela.h)
   const metades = abaixo ? 2 : 1
@@ -203,6 +208,8 @@ export function Scene({
           escalaOrigem={escalaOrigem}
           camera={camera}
           aspecto={sourceAspect}
+          parallax={parallax}
+          area={{ w: area.w, h: area.h / metades }}
         />
         {abaixo && <Metade
           aspectoDaMetade={aspectoDaArea * metades}
@@ -222,6 +229,8 @@ export function Scene({
           escalaOrigem={abaixo.escalaOrigem}
           camera={abaixo.camera}
           aspecto={abaixo.aspecto}
+          parallax={abaixo.parallax}
+          area={{ w: area.w, h: area.h / metades }}
           curve={curve}
           curvePoints={curvePoints}
         />}
@@ -270,7 +279,9 @@ export function Scene({
         }}
       >
       <div style={caixa}>
-        {kind === 'video' ? (
+        {parallax ? (
+          <CenaEmParallax parallax={parallax} w={quarto ? height : width} h={quarto ? width : height} focoX={focusX} focoY={focusY} u={eased} />
+        ) : kind === 'video' ? (
           /*
            * O clipe acabou antes do bloco: o ultimo frame fica parado ate o bloco
            * fechar. Sem isso o quadro cairia para preto no meio da narracao.
@@ -379,7 +390,12 @@ function Metade({
   camera,
   aspecto,
   aspectoDaMetade,
+  parallax,
+  area,
 }: {
+  parallax: SceneProps['parallax']
+  /** O tamanho desta metade, em pixels. */
+  area: { w: number; h: number }
   /** Largura/altura do pedaco de tela que esta metade ocupa. */
   aspectoDaMetade: number
   url: string
@@ -468,7 +484,9 @@ function Metade({
       }}
     >
       <div style={caixaDoZoom}>
-        {kind === 'video' ? (
+        {parallax ? (
+          <CenaEmParallax parallax={parallax} w={area.w} h={area.h} focoX={focusX} focoY={focusY} u={eased} />
+        ) : kind === 'video' ? (
           <Freeze frame={ultimoFrame} active={congelando}>
             <ClipeDeVideo
               src={url}

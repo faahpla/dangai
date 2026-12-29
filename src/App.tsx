@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
 import { aplicarPreparo } from '@/store/preparo'
+import { vigiarParallax } from '@/store/parallax'
 import { startAutosave } from '@/store/autosave'
 import { startSomPreso } from '@/store/texto-na-palavra'
 import { alternarMusica } from '@/store/musica'
@@ -175,6 +176,8 @@ export function App() {
 
   // O clipe longo que entrou com o original ganhou a copia dele.
   useEffect(() => window.dangai.onPreparoDeClipe(aplicarPreparo), [])
+  // (2.33) As camadas do parallax sao feitas por tras, tambem ao abrir um projeto.
+  useEffect(() => vigiarParallax(), [])
 
   // A primeira varredura da biblioteca gera as miniaturas locais e leva perto de
   // um minuto. Sem este sinal, um minuto parado parece travamento.

@@ -196,6 +196,7 @@ async function medir(lote: LoteDeMudancas, arquivo: ArquivoDoProjeto): Promise<M
 async function verCenas(arquivo: ArquivoDoProjeto, quais: number[]): Promise<Conteudo[]> {
   const cenas = arquivo.plan.scenes
   const numeros = (quais.length ? quais : cenas.map((_, k) => k + 1)).filter((n) => n >= 1 && n <= cenas.length)
+  let avisoDoParallax = ''
   if (!numeros.length) throw new Error(`Nenhuma dessas cenas existe (o projeto tem ${cenas.length}).`)
   const ladrilhos: Ladrilho[] = numeros.map((n) => {
     const s = cenas[n - 1]!
@@ -230,7 +231,8 @@ async function verCenas(arquivo: ArquivoDoProjeto, quais: number[]): Promise<Con
       rotulo: `#${n} ${(s['start'] as number).toFixed(1)}s${grid}${livre ? ' cam' : ''}`,
     }
   })
-  const saida: Conteudo[] = [texto(`Cenas ${numeros.join(', ')}: 1o e ultimo quadro de cada uma, no recorte 9:16 do video (grid: cima e baixo, cada metade 1080x960; linha amarela = a emenda).`)]
+  if (numeros.some((n) => cenas[n - 1]!['parallax'] || cenas[n - 1]!['parallaxB'])) avisoDoParallax = ' Cena em parallax: aqui aparece o clipe cru; o parallax so no ver_previa.'
+  const saida: Conteudo[] = [texto(`Cenas ${numeros.join(', ')}: 1o e ultimo quadro de cada uma, no recorte 9:16 do video (grid: cima e baixo, cada metade 1080x960; linha amarela = a emenda).${avisoDoParallax}`)]
   const { colunas, porFolha } = gradeDaFolha(Math.max(...ladrilhos.map((l) => l.quadros.length)), ladrilhos.length)
   for (let g = 0; g < ladrilhos.length; g += porFolha) {
     saida.push({ type: 'image', mimeType: 'image/jpeg', data: await folha(ladrilhos.slice(g, g + porFolha), colunas) })

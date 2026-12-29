@@ -43,6 +43,7 @@ import { PartesDaSelecao } from './TrilhoDoPainel'
 import { exportarPreset, importarPreset, nomeLivre } from '@/store/arquivo-de-preset'
 import { Botaozinho, Coluna, Colunas, Deslizante, Grupo, Linha, Segmentos, type Segmento } from './painel'
 import { EfeitosDoClipe } from './EfeitosDoClipe'
+import { ParallaxEdit } from './ParallaxEdit'
 import { Framing, proporcaoDoQuadro } from './Framing'
 import { Camera } from './Camera'
 import { GraficoDeCurva } from './GraficoDeCurva'
@@ -142,7 +143,7 @@ export function SceneEdit() {
    * recado; zoom, giro e espelhar continuam por cima dela. Com giro de 90/270
    * a camera nao manda, e o enquadramento volta.
    */
-  const cameraLigada = !imageB && scene.camera != null
+  const cameraLigada = !imageB && scene.camera != null && !scene.parallax
   /** A camera (ou as duas metades lado a lado) pede duas colunas; o ritmo e a velocidade dividem a terceira. */
   const larga = cameraLigada || !!imageB
   const cameraManda = cameraLigada && (scene.rotation ?? 0) !== 90 && (scene.rotation ?? 0) !== 270
@@ -289,7 +290,8 @@ export function SceneEdit() {
   const temMovimento =
     scene.effect !== 'nenhum' ||
     scene.camera != null ||
-    (imageB !== undefined && (efeitoB !== 'nenhum' || scene.cameraB != null))
+    !!scene.parallax ||
+    (imageB !== undefined && (efeitoB !== 'nenhum' || scene.cameraB != null || !!scene.parallaxB))
 
   /*
    * O GRUPO DO RITMO. Escolher um preset apaga o desenho -- guardar o desenho
@@ -568,7 +570,7 @@ export function SceneEdit() {
                  * o primeiro galho da decisao, e nao mais uma opcao no meio. Na
                  * tela dividida cada metade tem a sua, dentro da propria secao.
                  */}
-                {!imageB && (
+                {!imageB && !scene.parallax && (
                   <Botaozinho
                     title={
                       cameraLigada
@@ -594,7 +596,7 @@ export function SceneEdit() {
                 </>
               }
             >
-              {!imageB && scene.camera != null && (
+              {cameraLigada && scene.camera != null && (
                 <>
                   {/*
                     RASTREAR vem primeiro porque funciona sempre: o fluxo optico so
@@ -678,9 +680,10 @@ export function SceneEdit() {
                 nas duas".
               */}
               {imageB && <Subtitulo>Metade de cima</Subtitulo>}
-              {imageB && <CameraDaMetade index={index} scene={scene} image={image} metade="cima" />}
+              {!cameraLigada && <ParallaxEdit indice={index} metade="cima" alvos={alvos} />}
+              {imageB && !scene.parallax && <CameraDaMetade index={index} scene={scene} image={image} metade="cima" />}
 
-              {scene.camera == null && (
+              {scene.camera == null && !scene.parallax && (
                 <Linha label="Efeito" title={image.kind === 'video' ? avisoDoClipe : undefined}>
                   <Segmentos
                     opcoes={efeitos}
@@ -689,7 +692,7 @@ export function SceneEdit() {
                   />
                 </Linha>
               )}
-              {scene.camera == null && scene.effect !== 'nenhum' && (
+              {scene.camera == null && !scene.parallax && scene.effect !== 'nenhum' && (
                 <Linha label="Intensidade">
                   <Deslizante
                     valor={scene.intensity}
@@ -705,8 +708,9 @@ export function SceneEdit() {
               {imageB && (
                 <div className="flex min-w-0 flex-col gap-2.5">
                   <Subtitulo>Metade de baixo</Subtitulo>
-                  <CameraDaMetade index={index} scene={scene} image={imageB} metade="baixo" />
-                  {scene.cameraB == null && (
+                  <ParallaxEdit indice={index} metade="baixo" alvos={alvos} />
+                  {!scene.parallaxB && <CameraDaMetade index={index} scene={scene} image={imageB} metade="baixo" />}
+                  {scene.cameraB == null && !scene.parallaxB && (
                     <Linha label="Efeito" title={imageB.kind === 'video' ? avisoDoClipe : undefined}>
                       <Segmentos
                         opcoes={[
@@ -726,7 +730,7 @@ export function SceneEdit() {
                       />
                     </Linha>
                   )}
-                  {scene.cameraB == null && efeitoB !== 'nenhum' && (
+                  {scene.cameraB == null && !scene.parallaxB && efeitoB !== 'nenhum' && (
                     <Linha label="Intensidade">
                       <Deslizante
                         valor={intensidadeB}

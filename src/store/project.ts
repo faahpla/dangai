@@ -617,6 +617,9 @@ export interface ProjectState {
         | 'escalaB'
         // A camera livre da metade de baixo da tela dividida.
         | 'cameraB'
+        // (2.33) O parallax de cada metade.
+        | 'parallax'
+        | 'parallaxB'
         // O flip horizontal de cada metade.
         | 'espelhar'
         | 'espelharB'
@@ -1621,6 +1624,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         rotation: cena.rotation ?? 0,
         transitionIn: cena.transitionIn,
         transicao: cena.transicao,
+        parallax: cena.parallax ?? null,
       },
     })
   },
@@ -1856,4 +1860,5 @@ export interface AjustesDeBloco {
   rotation: Scene['rotation']
   transitionIn: Scene['transitionIn']
   transicao: Scene['transicao']
+  parallax?: Scene['parallax']
 }

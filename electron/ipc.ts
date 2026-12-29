@@ -21,6 +21,7 @@ import {
   type SceneDescription,
   type SettingsPatch,
   type PedidoDaPrevia,
+  type CamadasProntas,
   type FundoPronto,
   type QuadroDaPrevia,
   type StartRenderArgs,
@@ -164,7 +165,7 @@ import type {
   VideoDoLink,
 } from '@shared/ancut'
 import { aoComecarRender, cancelRender, RenderCancelled, renderVideo } from './services/render'
-import { fundoSemPersonagem } from './services/pecas'
+import { camadasDoParallax, fundoSemPersonagem } from './services/pecas'
 import { fecharPrevia, verPrevia } from './services/previa-do-video'
 import { encerrarWhisper } from './services/whisper'
 import { analyze } from './services/transcribe'
@@ -1249,6 +1250,7 @@ export function registerIpc(): void {
   handle<[string, number, boolean], CenaDeAnimePronta>(IPC.prepararCenaDeAnime, (origem, instante, recortar) => prepararCenaDeAnime(origem, instante, recortar))
   handle<[ImagemDoAnime], CenaDeAnimePronta>(IPC.abrirCenaDeAnime, (imagem) => abrirCenaDeAnime(imagem))
   handle<[Parameters<typeof fundoSemPersonagem>[0]], FundoPronto>(IPC.fundoSemPersonagem, (imagem) => fundoSemPersonagem(imagem))
+  handle<[string, number, boolean], CamadasProntas | null>(IPC.camadasDoParallax, (origem, instante, deitado) => camadasDoParallax(origem, instante, deitado))
   handle<[], string | null>(IPC.letraJaponesa, () => abrirLetraJaponesa())
   handle<[readonly PedidoDeQuadro[]], (QuadroVisto | null)[]>(IPC.quadrosParaConferir, (pedidos) => quadrosParaConferir(pedidos))
   handle<[readonly PedidoDePlano[]], (PlanoDaCena | null)[]>(IPC.planosDasCenas, (pedidos) => planosDasCenas(pedidos))

@@ -13,7 +13,8 @@ import { comPasta, pastaComum, problemasEmTexto, relativo, semPadrao } from '../
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto } from '../shared/ferramentas'
 import { faixaDoPedido } from '../shared/trilhas'
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos, resolverCaminho } from '../electron/caminhos'
-import { gradeDaFolha, gradeDaPrevia } from '../electron/imagens'
+import sharp from 'sharp'
+import { folha, gradeDaFolha, gradeDaPrevia } from '../electron/imagens'
 
 let falhas = 0
 function ok(cond: unknown, msg: string): void {
@@ -168,5 +169,19 @@ for (const deitado of [false, true])
     ok(W <= 1568 && H <= 1568 && Math.abs(g.largura / g.altura - (deitado ? 16 / 9 : 9 / 16)) < 0.01, `${deitado ? 'deitado' : 'em pe'} ${t}: ${g.porFolha} por folha, ${W}x${H}`)
   }
 
-console.log(falhas ? `\n${falhas} FALHARAM` : '\ntudo ok')
-process.exitCode = falhas ? 1 : 0
+async function imagemParada(): Promise<void> {
+  console.log('imagem parada como bloco nunca sai preta, em ponto nenhum da cena')
+  const pasta = mkdtempSync(join(tmpdir(), 'claude-parada-'))
+  const arq = join(pasta, 'arte.png')
+  await sharp({ create: { width: 320, height: 180, channels: 3, background: '#ff8800' } }).png().toFile(arq)
+  const f = Buffer.from(await folha([{ rotulo: '#1', quadros: [0, 1.4, 6].map((t) => ({ caminho: arq, t, cx: 0.5, zoom: 1 })) }], 1), 'base64')
+  const { data, info } = await sharp(f).raw().toBuffer({ resolveWithObject: true })
+  const cores = [60, 183, 306].map((x) => data[(100 * info.width + x) * info.channels]!)
+  ok(cores.every((c) => c > 200), `comeco, meio e fim: ${cores.join(', ')}`)
+  rmSync(pasta, { recursive: true, force: true })
+}
+
+void imagemParada().then(() => {
+  console.log(falhas ? `\n${falhas} FALHARAM` : '\ntudo ok')
+  process.exitCode = falhas ? 1 : 0
+})

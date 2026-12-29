@@ -9,6 +9,8 @@ import { emitir } from '@/modulos/ganchos'
 import type { GetProjeto, ProjectState, SetProjeto } from '../project'
 import { avisarQueFicouPronto } from '../som-de-pronto'
 import { salvarJa } from '../autosave'
+import { camadasDoVideo, parallaxPronto } from '../parallax'
+import { origemDoParallax } from '@shared/parallax'
 
 /**
  * DEPOIS DO RENDER: "depois de pronto e renderizado vc exclui esse cache
@@ -71,6 +73,7 @@ export function propsDoVideo(s: ProjectState, imagens: ProjectState['images']): 
     // Sem o arquivo do rosto, o video sairia com fotos no lugar dele.
     s.rosto?.url ? s.rosto : null,
     s.transcript?.words ?? [],
+    camadasDoVideo(s),
   ), marcaDagua: marcaNoVideo(s.marcaDagua, useMarcas.getState().lista), grao: s.grao }
 }
 
@@ -133,6 +136,9 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
      * Falhando, o render segue sem upscale em vez de morrer. Perder a melhoria
      * e chato; perder o render inteiro depois de esperar por ele e pior.
      */
+    // (2.33) O parallax sai com as camadas dele, nao com o movimento comum de enquanto espera.
+    await parallaxPronto()
+    const camadas = camadasDoVideo(get())
     let imagens = images
     if (get().upscale) {
       const usadas = new Set<number>()
@@ -171,8 +177,10 @@ export const fatiaDoRender = (set: SetProjeto, get: GetProjeto): FatiaDoRender =
       for (const cena of plan.scenes) {
         // So ele na tela: a cena do anime nao aparece, e melhorar o que ninguem ve so atrasa.
         if (rosto?.url && lugarDoBloco(cena, images[cena.imageIndex]?.path, rosto) === 'cheio') continue
-        alcancar(cena.imageIndex, cena, cena.sourceStart ?? 0)
-        if (cena.imageIndexB !== null) alcancar(cena.imageIndexB, cena, cena.sourceStartB ?? 0)
+        // O parallax ja sai das camadas dele: o clipe nem aparece.
+        const parado = (p: unknown, i: number, entrada: number): boolean => Boolean(p && camadas[origemDoParallax(images[i]!, entrada).chave])
+        if (!parado(cena.parallax, cena.imageIndex, cena.sourceStart ?? 0)) alcancar(cena.imageIndex, cena, cena.sourceStart ?? 0)
+        if (cena.imageIndexB !== null && !parado(cena.parallaxB, cena.imageIndexB, cena.sourceStartB ?? 0)) alcancar(cena.imageIndexB, cena, cena.sourceStartB ?? 0)
       }
       const alvos = images
         .filter((_, i) => usadas.has(i))
