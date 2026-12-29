@@ -213,6 +213,32 @@ export async function folhasDaPrevia(quadros: readonly { jpeg: Uint8Array; rotul
   return folhas
 }
 
+/** (2.33) As pecas lado a lado: a cena, o personagem sozinho (sobre xadrez) e o fundo sem ele. */
+export async function folhaDasPecas(imagens: readonly { caminho: string; rotulo: string }[]): Promise<string> {
+  const alto = 460
+  const lado = Math.floor((1568 - 8 * (imagens.length - 1)) / imagens.length)
+  const xadrez = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#c9c9c9"/><rect width="12" height="12" fill="#8f8f8f"/><rect x="12" y="12" width="12" height="12" fill="#8f8f8f"/></svg>')
+  const camadas: OverlayOptions[] = []
+  let x = 0
+  for (const i of imagens) {
+    const { data, info } = await sharp(i.caminho).resize(lado, alto, { fit: 'inside' }).ensureAlpha().png().toBuffer({ resolveWithObject: true })
+    const chao = await sharp({ create: { width: info.width, height: info.height, channels: 3, background: '#000' } }).composite([{ input: xadrez, tile: true }]).png().toBuffer()
+    camadas.push({ input: await sharp(chao).composite([{ input: data }]).png().toBuffer(), left: x, top: 0 })
+    camadas.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${info.width}" height="22"><text x="2" y="16" font-family="Arial" font-weight="bold" font-size="14" fill="#fff">${esc(i.rotulo)}</text></svg>`), left: x, top: alto })
+    x += info.width + 8
+  }
+  const jpg = await sharp({ create: { width: x - 8, height: alto + 24, channels: 3, background: '#141414' } }).composite(camadas).jpeg({ quality: 88 }).toBuffer()
+  return jpg.toString('base64')
+}
+
+/** Uma mira no ponto seguido, para ver se ele grudou. */
+export async function comMira(jpeg: Uint8Array, x: number, y: number): Promise<Uint8Array> {
+  const { width, height } = await sharp(Buffer.from(jpeg)).metadata()
+  const r = width * 0.06
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g fill="none" stroke-width="3"><g stroke="#000" transform="translate(1.5 1.5)"><circle cx="${x * width}" cy="${y * height}" r="${r}"/></g><g stroke="#3dff6e"><circle cx="${x * width}" cy="${y * height}" r="${r}"/><path d="M${x * width - r} ${y * height}h${2 * r}M${x * width} ${y * height - r}v${2 * r}"/></g></g></svg>`
+  return sharp(Buffer.from(jpeg)).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 88 }).toBuffer()
+}
+
 type Caminho = { from?: CameraFrame; to?: CameraFrame; keys?: (CameraFrame & { t: number })[] } | null | undefined
 
 /**

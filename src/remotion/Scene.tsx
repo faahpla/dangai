@@ -8,7 +8,7 @@ import {
   useVideoConfig,
 } from 'remotion'
 import type { RenderProps } from '@shared/contract'
-import { amostrarCamera, estiloDaCamera } from '@shared/camera'
+import { amostrarCamera, estiloDaCamera, motionFor } from '@shared/camera'
 import { ehDividido } from '@shared/rosto'
 import { ClipeDeVideo } from './ClipeDeVideo'
 
@@ -350,37 +350,6 @@ export function easingFor(
     case 'linear':
       // Sem easing: o interpolate ja e linear por natureza.
       return undefined
-  }
-}
-
-interface Motion {
-  scale: number
-  x: number
-  y: number
-}
-
-export function motionFor(
-  effect: Exclude<SceneProps['effect'], 'nenhum'>,
-  intensity: number,
-  t: number,
-): Motion {
-  // Deslocamento em % da propria imagem. A margem que a escala extra cria e
-  // (scale-1)/2 de cada lado; ficar abaixo disso garante que a borda nao entra.
-  const travel = (intensity / 2) * 100 * 0.8
-
-  switch (effect) {
-    case 'zoom-in':
-      return { scale: 1 + intensity * t, x: 0, y: 0 }
-    case 'zoom-out':
-      return { scale: 1 + intensity * (1 - t), x: 0, y: 0 }
-    case 'pan-left':
-      return { scale: 1 + intensity, x: -travel + travel * 2 * (1 - t), y: 0 }
-    case 'pan-right':
-      return { scale: 1 + intensity, x: travel - travel * 2 * (1 - t), y: 0 }
-    case 'pan-up':
-      return { scale: 1 + intensity, x: 0, y: -travel + travel * 2 * (1 - t) }
-    case 'pan-down':
-      return { scale: 1 + intensity, x: 0, y: travel - travel * 2 * (1 - t) }
   }
 }
 

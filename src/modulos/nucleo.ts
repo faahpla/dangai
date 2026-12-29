@@ -10,6 +10,7 @@ import type { PassoDaMescla, ResultadoDaMescla } from '@shared/mescla'
 import { falaDoProjeto, fazerPassos } from '@/store/passos'
 import type { PassoDaEdicao, ResultadoDosPassos } from '@shared/passos'
 import { verOVideo, type PedidoDeVer, type QuadroDoVideo } from '@/store/previa-do-video'
+import { pedirPecas, type PecasProntas, type PedidoDePecas } from '@/store/pecas'
 import { ouvir, type EventosDoNucleo } from './ganchos'
 import { useModulos } from './lista'
 import type { ModuloPublico } from '@shared/modulos'
@@ -137,6 +138,8 @@ export interface Nucleo {
   passos(passos: readonly PassoDaEdicao[], opcoes?: { encaixar?: boolean }): Promise<ResultadoDosPassos>
   /** (2.33) Os quadros FINAIS de alguns instantes, como saem no MP4. Nao mexe na tela. */
   verOVideo(p: PedidoDeVer): Promise<QuadroDoVideo[]>
+  /** (2.33) Recorte, cena parada, fundo sem o personagem, e o caminho de um ponto que anda. */
+  pecas(p: PedidoDePecas): Promise<PecasProntas>
   /** (2.33) A fala com o instante de cada palavra, por trecho do roteiro. */
   falaComTempos(p?: { de?: number | string; ate?: number | string; fins?: boolean }): Promise<string>
 
@@ -210,6 +213,7 @@ export function criarNucleo(id: string): Nucleo {
     passos: (passos, opcoes) => fazerPassos(passos, opcoes),
     falaComTempos: (p) => falaDoProjeto(p),
     verOVideo: (p) => verOVideo(p),
+    pecas: (p) => pedirPecas(p),
 
     desfazer: () => desfazer(),
     refazer: () => refazer(),

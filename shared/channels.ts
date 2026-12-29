@@ -178,6 +178,8 @@ export const IPC = {
   prepararCenaDeAnime: 'anime:preparar',
   abrirCenaDeAnime: 'anime:abrir',
   letraJaponesa: 'anime:letra-japonesa',
+  /** (2.33) A cena parada sem o personagem (electron/services/pecas.ts). */
+  fundoSemPersonagem: 'anime:fundo',
   /** O plano (close, meio, aberto) e a barra preta das cenas da Biblioteca. */
   planosDasCenas: 'biblioteca:planos',
   /** (2.30) O Conferir: um quadro de cada cena, com as cabecas e a barra preta. */
@@ -313,6 +315,11 @@ export interface PedidoDaPrevia {
   durationInFrames: number
   /** 1 = o tamanho do MP4. */
   escala: number
+}
+/** (2.33) A cena parada sem o personagem. */
+export interface FundoPronto {
+  caminho: string
+  url: string
 }
 export interface QuadroDaPrevia {
   quadro: number
@@ -1255,6 +1262,8 @@ export interface DangaiBridge {
   prepararCenaDeAnime(origem: string, instante: number, recortar: boolean): Promise<IpcResult<CenaDeAnimePronta>>
   /** As imagens de um projeto reaberto; refaz as que sumiram. */
   abrirCenaDeAnime(imagem: ImagemDoAnime): Promise<IpcResult<CenaDeAnimePronta>>
+  /** (2.33) A mesma cena sem ele, com o buraco tapado. */
+  fundoSemPersonagem(imagem: Pick<ImagemDoAnime, 'placa' | 'recorte' | 'caixa' | 'largura' | 'altura'>): Promise<IpcResult<FundoPronto>>
   /** A URL da letra com kanji, tirada do Windows. null = este PC nao tem. */
   letraJaponesa(): Promise<IpcResult<string | null>>
   /** Uma resposta por pedido, na ordem; null = nao deu para olhar. Guardado no perfil. */
@@ -1337,9 +1346,11 @@ export interface DangaiBridge {
     inicio: number,
     duracao: number,
     caixa: { x: number; y: number; width: number; height: number },
+    /** (2.33) `conferir` mede a confianca de cada ponto; sem isto, a conta de sempre. */
+    como?: { porSegundo?: number; conferir?: boolean },
   ): Promise<
     IpcResult<{
-      caminho: { t: number; centroX: number; centroY: number; pontos: number }[]
+      caminho: { t: number; centroX: number; centroY: number; pontos: number; confianca?: number }[]
       ateOnde: number
       quadros: number
     }>

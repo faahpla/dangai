@@ -64,6 +64,15 @@ export interface PontoDoCaminho {
   centroY: number
   /** Quantos pontos sustentaram esta medida. Zero = herdado do quadro anterior. */
   pontos: number
+  /** (2.33) O quanto da para confiar que ainda e ELE, de 0 a 1. So com `conferir`. */
+  confianca?: number
+}
+
+export interface ComoPerseguir {
+  /** Quadros por segundo (padrao 12). Um desenho grudado precisa de todos. */
+  porSegundo?: number
+  /** Mede a confianca: refaz cada passo de tras para a frente e compara com o alvo do comeco. */
+  conferir?: boolean
 }
 
 export interface Perseguicao {
@@ -86,6 +95,7 @@ function extrairSequencia(
   inicio: number,
   duracao: number,
   pasta: string,
+  porSegundo: number,
 ): string[] {
   mkdirSync(pasta, { recursive: true })
   execFileSync(
@@ -103,7 +113,7 @@ function extrairSequencia(
       '-t',
       duracao.toFixed(3),
       '-vf',
-      `fps=${POR_SEGUNDO},scale=${LARGURA}:-2`,
+      `fps=${porSegundo},scale=${LARGURA}:-2`,
       '-q:v',
       '4',
       '-y',
@@ -114,7 +124,7 @@ function extrairSequencia(
   return readdirSync(pasta)
     .filter((n) => n.startsWith('q-'))
     .sort()
-    .slice(0, MAXIMO_DE_QUADROS)
+    .slice(0, Math.round((MAXIMO_DE_QUADROS * porSegundo) / POR_SEGUNDO))
     .map((n) => join(pasta, n))
 }
 
@@ -130,6 +140,7 @@ export async function perseguir(
   inicio: number,
   duracao: number,
   caixa: { x: number; y: number; width: number; height: number },
+  { porSegundo = POR_SEGUNDO, conferir = false }: ComoPerseguir = {},
 ): Promise<Perseguicao> {
   const visao = await carregarOpenCv()
   if (!visao) return { caminho: [], ateOnde: 0, quadros: 0 }
@@ -137,7 +148,7 @@ export async function perseguir(
 
   const pasta = join(tmpdir(), `dangai-track-${Date.now()}`)
   try {
-    const quadros = extrairSequencia(path, inicio, duracao, pasta)
+    const quadros = extrairSequencia(path, inicio, duracao, pasta, porSegundo)
     if (quadros.length < 2) return { caminho: [], ateOnde: 0, quadros: quadros.length }
 
     const cinza = async (arquivo: string): Promise<{ mat: CvMat; w: number; h: number }> => {
@@ -171,13 +182,15 @@ export async function perseguir(
     const meiaAltura = Math.max((caixa.height * h) / 2, 8)
 
     const caminho: PontoDoCaminho[] = [
-      { t: 0, centroX: cx / w, centroY: cy / h, pontos: MINIMO_DE_PONTOS },
+      { t: 0, centroX: cx / w, centroY: cy / h, pontos: MINIMO_DE_PONTOS, ...(conferir ? { confianca: 1 } : {}) },
     ]
     let ateOnde = 0
+    const alvo = conferir ? retrato(atual.mat, cx, cy, meiaLargura, meiaAltura, w, h) : null
+    let firmeza = 1
 
     for (let i = 1; i < quadros.length; i++) {
       const proximo = await cinza(quadros[i]!)
-      const passo = seguirUmPasso(cv, atual.mat, proximo.mat, cx, cy, meiaLargura, meiaAltura, w, h)
+      const passo = seguirUmPasso(cv, atual.mat, proximo.mat, cx, cy, meiaLargura, meiaAltura, w, h, conferir)
 
       atual.mat.delete()
       atual = proximo
@@ -197,6 +210,12 @@ export async function perseguir(
       cy = passo.y
       ateOnde = t
       caminho.push({ t, centroX: cx / w, centroY: cy / h, pontos: passo.pontos })
+      if (alvo) {
+        // Quem escorregou nao volta sozinho: a firmeza so cai. O retrato pode voltar (piscou, virou).
+        firmeza = Math.min(firmeza, passo.firmeza)
+        const parece = semelhanca(alvo, retrato(atual.mat, cx, cy, meiaLargura, meiaAltura, w, h))
+        caminho.at(-1)!.confianca = Math.round(Math.min(firmeza, Math.max(0, Math.min(1, (parece - 0.1) / 0.6))) * 100) / 100
+      }
     }
 
     atual.mat.delete()
@@ -240,7 +259,8 @@ function seguirUmPasso(
   meiaAltura: number,
   w: number,
   h: number,
-): { x: number; y: number; pontos: number } | null {
+  conferir: boolean,
+): { x: number; y: number; pontos: number; firmeza: number } | null {
   const x0 = Math.max(Math.round(cx - meiaLargura), 0)
   const y0 = Math.max(Math.round(cy - meiaAltura), 0)
   const x1 = Math.min(Math.round(cx + meiaLargura), w)
@@ -255,6 +275,8 @@ function seguirUmPasso(
   const depois = new cv.Mat(0, 0, cv.CV_32FC2)
   const estado = new cv.Mat(0, 0, cv.CV_8UC1)
   const erro = new cv.Mat(0, 0, cv.CV_32FC1)
+  const volta = new cv.Mat(0, 0, cv.CV_32FC2)
+  const estadoDaVolta = new cv.Mat(0, 0, cv.CV_8UC1)
 
   try {
     cv.goodFeaturesToTrack(de, antes, 80, 0.01, 6, mascara, 3, false, 0.04)
@@ -273,13 +295,23 @@ function seguirUmPasso(
       new cv.TermCriteria(cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 30, 0.01),
     )
 
+    /*
+     * (2.33) IDA E VOLTA: o ponto que, seguido de tras para a frente, nao cai de
+     * novo onde estava, estava errado. Eles saem da conta e viram a firmeza.
+     */
+    if (conferir) {
+      cv.calcOpticalFlowPyrLK(para, de, depois, volta, estadoDaVolta, erro, new cv.Size(21, 21), 3, new cv.TermCriteria(cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 30, 0.01))
+    }
+    const bate = (i: number): boolean =>
+      !conferir || (estadoDaVolta.data[i] === 1 && Math.hypot(volta.data32F[i * 2]! - antes.data32F[i * 2]!, volta.data32F[i * 2 + 1]! - antes.data32F[i * 2 + 1]!) < 1.5)
+
     const dxs: number[] = []
     const dys: number[] = []
     const a = antes.data32F
     const b = depois.data32F
     const ok = estado.data
     for (let i = 0; i < quantos; i++) {
-      if (!ok[i]) continue
+      if (!ok[i] || !bate(i)) continue
       dxs.push(b[i * 2]! - a[i * 2]!)
       dys.push(b[i * 2 + 1]! - a[i * 2 + 1]!)
     }
@@ -291,14 +323,45 @@ function seguirUmPasso(
       x: Math.min(Math.max(cx + dx, 0), w),
       y: Math.min(Math.max(cy + dy, 0), h),
       pontos: dxs.length,
+      firmeza: Math.min(1, (dxs.length / quantos) * 1.25),
     }
   } finally {
+    volta.delete()
+    estadoDaVolta.delete()
     mascara.delete()
     antes.delete()
     depois.delete()
     estado.delete()
     erro.delete()
   }
+}
+
+/** O alvo em 24x24 tons, para saber se o que a caixa segura agora ainda e ele. */
+function retrato(m: CvMat, cx: number, cy: number, mw: number, mh: number, w: number, h: number): Float64Array {
+  const r = new Float64Array(24 * 24)
+  for (let j = 0; j < 24; j++)
+    for (let i = 0; i < 24; i++) {
+      const x = Math.max(0, Math.min(w - 1, Math.round(cx - mw + ((i + 0.5) / 24) * 2 * mw)))
+      const y = Math.max(0, Math.min(h - 1, Math.round(cy - mh + ((j + 0.5) / 24) * 2 * mh)))
+      r[j * 24 + i] = m.data[y * w + x]!
+    }
+  return r
+}
+
+/** De -1 a 1: 1 = o mesmo desenho, mesmo que a luz tenha mudado. */
+function semelhanca(a: Float64Array, b: Float64Array): number {
+  const media = (v: Float64Array): number => v.reduce((s, x) => s + x, 0) / v.length
+  const [ma, mb] = [media(a), media(b)]
+  let ab = 0
+  let aa = 0
+  let bb = 0
+  for (let i = 0; i < a.length; i++) {
+    const [x, y] = [a[i]! - ma, b[i]! - mb]
+    ab += x * y
+    aa += x * x
+    bb += y * y
+  }
+  return aa === 0 || bb === 0 ? 0 : ab / Math.sqrt(aa * bb)
 }
 
 function mediana(valores: number[]): number {

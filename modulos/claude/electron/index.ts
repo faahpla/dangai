@@ -10,7 +10,7 @@ import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos } from './caminhos'
 import { ondesEmSegundos, type Regua } from '../../../shared/onde'
 import { cenasEnxutas, comPasta, problemasEmTexto, semPadrao } from '../shared/compacto'
-import { aspectoDe, folha, folhaDeVarios, folhasDaPrevia, gradeDaFolha, gradeDaPrevia, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho, type TamanhoDaPrevia } from './imagens'
+import { aspectoDe, folha, folhaDeVarios, comMira, folhaDasPecas, folhasDaPrevia, gradeDaFolha, gradeDaPrevia, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho, type TamanhoDaPrevia } from './imagens'
 import { arquivosDaBusca, falasDoArquivo, procurarNasFalas } from './legendas'
 import { cacheDeVolume, conferirComMedidas } from './medidas'
 import { CacheDeMedidas, CacheDeMovimento } from './movimento'
@@ -435,6 +435,30 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
       const r = await pedirAJanela<{ quadros: { t: number; cena: number; fala: string; jpeg: Uint8Array }[] }>('previa', { ...args, em, escala }, 300_000)
       const folhas = await folhasDaPrevia(r.quadros.map((q) => ({ jpeg: q.jpeg, rotulo: `${q.t.toFixed(2)} s  c${q.cena}${q.fala ? `  ${q.fala}` : ''}` })), tamanho, deitado)
       return [texto(`${r.quadros.length} quadros finais, como no MP4 (instante, cena, o que ele diz ali).`), ...folhas.map((data): Conteudo => ({ type: 'image', mimeType: 'image/jpeg', data }))]
+    }
+    case 'pecas': {
+      const r = await pedirAJanela<{
+        imagem: { placa: string; recorte: string; contorno: string; caixa: unknown; toca: unknown; rosto: unknown; largura: number; altura: number } | null
+        fundo: string | null
+        seguido: { pontos: { t: number; x: number; y: number; confianca: number }[]; confianca: number; perdeuEm: number | null } | null
+        avisos: string[]
+      }>('pecas', args, 300_000)
+      const avisos = r.avisos.length ? `\nAVISOS:\n- ${r.avisos.join('\n- ')}` : ''
+      if (r.seguido) {
+        const { pontos, confianca } = r.seguido
+        const deitado = (await projetoAberto()).arquivo['formato'] === 'long'
+        const marcos = [...new Set([0, 0.2, 0.4, 0.6, 0.8, 1].map((f) => pontos[Math.round(f * (pontos.length - 1))]!))]
+        const v = await pedirAJanela<{ quadros: { t: number; jpeg: Uint8Array }[] }>('previa', { em: marcos.map((m) => m.t), escala: gradeDaPrevia('folha', deitado).largura / (deitado ? 1920 : 1080) }, 300_000)
+        const vistos = await Promise.all(v.quadros.map(async (q, i) => ({ jpeg: await comMira(q.jpeg, marcos[i]?.x ?? 0, marcos[i]?.y ?? 0), rotulo: `${q.t.toFixed(2)} s  ${Math.round((marcos[i]?.confianca ?? 0) * 100)}%` })))
+        return [
+          texto(`Seguido de ${pontos[0]!.t} a ${pontos.at(-1)!.t} s, confianca minima ${confianca}.${avisos}\n[t do video, x, y na tela, confianca]:\n${JSON.stringify(pontos.map((q) => [q.t, q.x, q.y, q.confianca]))}`),
+          ...(await folhasDaPrevia(vistos, 'folha', deitado)).map((data): Conteudo => ({ type: 'image', mimeType: 'image/jpeg', data })),
+        ]
+      }
+      const i = r.imagem!
+      const { placa, recorte, contorno, caixa, toca, rosto, largura, altura } = i
+      const data = await folhaDasPecas([{ caminho: placa, rotulo: 'a cena parada' }, ...(recorte ? [{ caminho: recorte, rotulo: 'o personagem' }] : []), ...(r.fundo ? [{ caminho: r.fundo, rotulo: 'o fundo sem ele' }] : [])])
+      return [texto(`${JSON.stringify({ placa, recorte, contorno, fundo: r.fundo, caixa, toca, rosto, largura, altura }, null, 1)}${avisos}`), { type: 'image', mimeType: 'image/jpeg', data }]
     }
     case 'palavras':
       return [texto(await pedirAJanela<string>('palavras', args, 600_000))]

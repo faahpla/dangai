@@ -285,6 +285,7 @@ const bridge: DangaiBridge = {
   abrirRosto: (caminho, narracao) => ipcRenderer.invoke(IPC.abrirRosto, caminho, narracao),
   prepararCenaDeAnime: (origem, instante, recortar) => ipcRenderer.invoke(IPC.prepararCenaDeAnime, origem, instante, recortar),
   abrirCenaDeAnime: (imagem) => ipcRenderer.invoke(IPC.abrirCenaDeAnime, imagem),
+  fundoSemPersonagem: (imagem) => ipcRenderer.invoke(IPC.fundoSemPersonagem, imagem),
   letraJaponesa: () => ipcRenderer.invoke(IPC.letraJaponesa),
   quadrosParaConferir: (pedidos) => ipcRenderer.invoke(IPC.quadrosParaConferir, pedidos),
   planosDasCenas: (pedidos) => ipcRenderer.invoke(IPC.planosDasCenas, pedidos),
@@ -410,8 +411,8 @@ const bridge: DangaiBridge = {
     ipcRenderer.invoke(IPC.faceAt, path, instantes) as ReturnType<DangaiBridge['faceAt']>,
   setFormato: (formato) =>
     ipcRenderer.invoke(IPC.setFormato, formato) as Promise<IpcResult<null>>,
-  trackBox: (path, inicio, duracao, caixa) =>
-    ipcRenderer.invoke(IPC.trackBox, path, inicio, duracao, caixa) as ReturnType<
+  trackBox: (path, inicio, duracao, caixa, como) =>
+    ipcRenderer.invoke(IPC.trackBox, path, inicio, duracao, caixa, como) as ReturnType<
       DangaiBridge['trackBox']
     >,
 

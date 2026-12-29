@@ -21,6 +21,7 @@ import {
   type SceneDescription,
   type SettingsPatch,
   type PedidoDaPrevia,
+  type FundoPronto,
   type QuadroDaPrevia,
   type StartRenderArgs,
   type TesteDoGemini,
@@ -61,7 +62,7 @@ import {
   type ImportFocus,
   type ImportSection,
 } from './services/assets'
-import { perseguir, type Perseguicao } from './services/tracker'
+import { perseguir, type ComoPerseguir, type Perseguicao } from './services/tracker'
 import { definirFormato } from './services/formato'
 import type { Formato } from '@shared/contract'
 import { expandDrop } from './services/folders'
@@ -163,6 +164,7 @@ import type {
   VideoDoLink,
 } from '@shared/ancut'
 import { aoComecarRender, cancelRender, RenderCancelled, renderVideo } from './services/render'
+import { fundoSemPersonagem } from './services/pecas'
 import { fecharPrevia, verPrevia } from './services/previa-do-video'
 import { encerrarWhisper } from './services/whisper'
 import { analyze } from './services/transcribe'
@@ -728,9 +730,9 @@ export function registerIpc(): void {
   })
 
   handle<
-    [string, number, number, { x: number; y: number; width: number; height: number }],
+    [string, number, number, { x: number; y: number; width: number; height: number }, ComoPerseguir | undefined],
     Perseguicao
-  >(IPC.trackBox, (path, inicio, duracao, caixa) => perseguir(path, inicio, duracao, caixa))
+  >(IPC.trackBox, (path, inicio, duracao, caixa, como) => perseguir(path, inicio, duracao, caixa, como))
 
   handle<[], null>(IPC.cancelAnalyze, async () => {
     encerrarWhisper()
@@ -1246,6 +1248,7 @@ export function registerIpc(): void {
   // (2.25) As cenas de anime (services/cena-de-anime.ts).
   handle<[string, number, boolean], CenaDeAnimePronta>(IPC.prepararCenaDeAnime, (origem, instante, recortar) => prepararCenaDeAnime(origem, instante, recortar))
   handle<[ImagemDoAnime], CenaDeAnimePronta>(IPC.abrirCenaDeAnime, (imagem) => abrirCenaDeAnime(imagem))
+  handle<[Parameters<typeof fundoSemPersonagem>[0]], FundoPronto>(IPC.fundoSemPersonagem, (imagem) => fundoSemPersonagem(imagem))
   handle<[], string | null>(IPC.letraJaponesa, () => abrirLetraJaponesa())
   handle<[readonly PedidoDeQuadro[]], (QuadroVisto | null)[]>(IPC.quadrosParaConferir, (pedidos) => quadrosParaConferir(pedidos))
   handle<[readonly PedidoDePlano[]], (PlanoDaCena | null)[]>(IPC.planosDasCenas, (pedidos) => planosDasCenas(pedidos))

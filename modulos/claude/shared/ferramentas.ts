@@ -343,6 +343,26 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'pecas',
+    description:
+      'AS PECAS para animar: a cena parada ("placa"), o personagem recortado (webp transparente, "caixa" = onde ele fica na placa, em fracao; "toca" = os lados que o quadro corta: c cima, b baixo, e esquerda, d direita) e o "contorno"; com fundo: true, a cena SEM ele, com o buraco tapado (so para o que aparece em volta: nao mostre o fundo inteiro sozinho sem olhar). ' +
+      'De uma "cena" (no ponto "em", padrao o meio) ou de um "arquivo" (clipe no "instante", print, arte). ' +
+      'seguir {naTela: {x, y}} (so em cena com clipe): o caminho daquele ponto quadro a quadro, de "em" ate "ate" (padrao a cena toda), ja no lugar da TELA FINAL (fracao 0-1), com a confianca de cada ponto (abaixo de 0,5, nao use). Escolha um ponto com desenho (olho, simbolo, fivela); 0,5 / 0,3 = meio, a 30% do topo.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cena: num('A cena (o numero do listar_cenas).'),
+        metade: { type: 'string', enum: ['cima', 'baixo'], description: 'Na tela dividida (padrao cima).' },
+        em: { description: 'O ponto do video (segundos ou a fala).', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        ate: { description: 'No seguir: ate onde.', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        arquivo: { type: 'string', description: 'Em vez da cena: um clipe, print ou arte.' },
+        instante: num('Com arquivo de video: o segundo dele.'),
+        fundo: { type: 'boolean', description: 'Tambem a cena sem o personagem.' },
+        seguir: { type: 'object', description: '{naTela {x, y} ou noArquivo {x, y}, tamanho? (lado da caixa, fracao da largura do clipe, padrao 0.12)}.' },
+      },
+    },
+  },
+  {
     name: 'palavras',
     description: 'A FALA com o instante de cada palavra (palavra@segundo), por trecho do roteiro (o numero do "marcar") e a cena em que ele cai; "..." = pausa. Peca so o pedaco que precisa.',
     inputSchema: {

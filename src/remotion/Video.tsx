@@ -13,7 +13,9 @@ import {
 } from 'remotion'
 import { rampaDoFade, resolverTransicao, SEM_SINTESE, VIDEO_FPS, type RenderProps } from '@shared/contract'
 import { transformNoTempo } from '@shared/transform'
-import { Scene, easingFor, motionFor } from './Scene'
+import { motionFor } from '@shared/camera'
+import { iniciosDasCenas } from '@shared/na-tela'
+import { Scene, easingFor } from './Scene'
 import { ClipeDeVideo } from './ClipeDeVideo'
 import { CamadaDeAjuste } from './Ajuste'
 import { ComEfeitos } from './Efeitos'
@@ -113,15 +115,7 @@ export function Video({
    * conta que o TransitionSeries fazia. A entrada do PRIMEIRO bloco e a do
    * video: nao sobrepoe nada.
    */
-  const inicios = useMemo(() => {
-    let t = 0
-    return scenes.map((scene, index) => {
-      if (index > 0) t -= scene.transitionInFrames
-      const from = t
-      t += scene.durationInFrames
-      return from
-    })
-  }, [scenes])
+  const inicios = useMemo(() => iniciosDasCenas(scenes), [scenes])
 
   /*
    * QUEM FICA POR CIMA na emenda: a cena nova, menos no papel rasgado -- ali e a
