@@ -363,6 +363,34 @@ export const FERRAMENTAS: DefinicaoDeFerramenta[] = [
     },
   },
   {
+    name: 'desenho',
+    description:
+      'DESENHO ANIMADO EM CODIGO: voce escreve o desenho, o Dangai grava com o Chrome do render e poe no video como clipe comum (em "Imagens", na pasta do video). SEMPRE primeiro sem "gravar": volta a folha de fotos; olhe, corrija, e so entao gravar: true (o codigo e o resto ficam lembrados pelo "nome"; mande so o que mudou). ' +
+      'O CODIGO: uma funcao quadro(t) que desenha o instante t em SEGUNDOS DO VIDEO (o relogio do video inteiro, nao do clipe: clipes seguidos do mesmo desenho emendam sem pulo). Ja existem: g (canvas 2d, limpo a cada quadro), W, H, FPS, em.<momento> (s do video), img.<nome> (Image ja carregada), A (o apoio) e, opcional, prepara() rodada uma vez. Ou uma pagina HTML inteira com um <canvas> do tamanho do video e quadro(t). Tudo sai do t: nada guardado de um quadro para o outro, sem sorteio (use A.acaso(semente)). Sem rede e sem arquivos: so as "imagens" informadas (png, jpg, webp; fonte ttf/otf/woff2 vira a familia com o nome dado). ' +
+      'MOMENTOS presos a PALAVRAS ({espada: "espada", fim: "fim:espada", b: "reino#2+0.1"}), nunca segundos: se a voz mudar, o clipe avisa e regrava sozinho certo. ' +
+      'APOIO: A.vai(t,a,b) A.suave(t,a,b) 0 a 1; A.entra/sai/meio/mola(k); A.pulso(t,em,dura); A.mistura(a,b,k); A.acaso(semente)(); A.brilho(g,x,y,r,cor,forca); A.clarao(g,forca,cor); A.tremor(t,em,forca)->{x,y}; A.poeira(g,t,{n,cor,sobe,forca}); A.estouro(g,t-em,{x,y,cor,n,alcance,dura}); A.traco("M..C..")->{path,tamanho,ponto(p)}; A.riscar(g,traco,p,{cor,grossura,luz,miolo}); A.camera(g,{x,y,zoom,gira},[{z,desenha(g)}]) (z 0 anda com a camera, maior = mais longe; 0,0 e o meio da tela); A.cobrir(g,img,{x,y,w,h,focoX,focoY,zoom}); A.malha(g,img,{x,y,w,h,colunas,linhas,dobra}) dobra a imagem, com A.vento(t,{forca,prende,desde}) (cabelo, capa), A.respira(t,{forca,cx,cy,raio}), A.pisca(t,{olhos:[{x,y,w,h}],em:[t],altura}) e A.juntas(...). ' +
+      'Personagem recortado (ferramenta pecas) nunca com o corte reto a mostra. No maximo dois clarões de tela cheia seguidos.',
+    inputSchema: {
+      type: 'object',
+      required: ['nome'],
+      properties: {
+        nome: { type: 'string', description: 'O nome do desenho (e do clipe na pasta).' },
+        codigo: { type: 'string', description: 'O codigo, ou o caminho de um arquivo .js/.html (mais barato para ir corrigindo). Sem ele: o ultimo deste nome.' },
+        imagens: { type: 'object', description: '{nome: caminho}. Vira img.<nome>. Mande todas de uma vez.' },
+        momentos: { type: 'object', description: '{nome: "palavra"}. Vira em.<nome>. Mande todos de uma vez.' },
+        fundo: { type: 'string', enum: ['cheio', 'transparente'], description: 'cheio (padrao) toma o lugar do clipe das "cenas"; transparente entra por cima do video, de "em" a "ate".' },
+        cenas: { type: 'array', description: 'As cenas do desenho cheio: numeros do listar_cenas, ou uma palavra dita nela.', items: { anyOf: [{ type: 'number' }, { type: 'string' }] } },
+        metade: { type: 'string', enum: ['cima', 'baixo'], description: 'Na tela dividida (o desenho aparece cortado no meio dele).' },
+        em: { description: 'Transparente: de onde (palavra ou segundos).', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        ate: { description: 'Transparente: ate onde.', anyOf: [{ type: 'number' }, { type: 'string' }] },
+        fotos: { type: 'array', description: 'Os instantes da folha (palavra ou segundos do video, ate 16). Padrao: o comeco, cada momento e o fim.', items: { anyOf: [{ type: 'number' }, { type: 'string' }] } },
+        tamanho: { type: 'string', enum: ['folha', 'grande'], description: 'O tamanho das fotos.' },
+        gravar: { type: 'boolean', description: 'Grava e poe no video, num Ctrl+Z.' },
+        regravar: { type: 'boolean', description: 'Refaz com os tempos de agora os clipes deste nome (nome vazio = todos os que ficaram desatualizados).' },
+      },
+    },
+  },
+  {
     name: 'palavras',
     description: 'A FALA com o instante de cada palavra (palavra@segundo), por trecho do roteiro (o numero do "marcar") e a cena em que ele cai; "..." = pausa. Peca so o pedaco que precisa.',
     inputSchema: {

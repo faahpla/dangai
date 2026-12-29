@@ -167,6 +167,7 @@ import type {
 import { aoComecarRender, cancelRender, RenderCancelled, renderVideo } from './services/render'
 import { camadasDoParallax, fundoSemPersonagem } from './services/pecas'
 import { fecharPrevia, verPrevia } from './services/previa-do-video'
+import { abrirReceita, cancelarDesenho, esperarDesenho, fotosDoDesenho, gravarDesenho, lerCodigo, lerDesenhos } from './services/desenhos'
 import { encerrarWhisper } from './services/whisper'
 import { analyze } from './services/transcribe'
 import { generateMetadata } from './services/metadata'
@@ -201,6 +202,7 @@ import type { AudioEditado, DescricaoDoPlugin, FamiliaDeFonteDoPc, OndaDaGravaca
 import type { CadeiaDeAudio, EdicaoDeAudio, OpcoesDosSilencios } from '@shared/edicao-de-audio'
 import type { RostoDoProjeto } from '@shared/rosto'
 import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from '@shared/anime'
+import type { DesenhoGravado, DesenhoNoDisco, FotosDoDesenho, PedidoDeFotos, PedidoDeGravacao, ReceitaAberta } from '@shared/desenho'
 import { planosDasCenas, type PedidoDePlano } from './services/planos'
 import type { PlanoDaCena } from '@shared/plano-da-cena'
 import { quadrosParaConferir, type PedidoDeQuadro } from './services/conferir-quadros'
@@ -712,6 +714,8 @@ export function registerIpc(): void {
 
   // (2.33) O quadro final de alguns instantes, sem mexer na janela (services/previa-do-video.ts).
   aoComecarRender(fecharPrevia)
+  // (2.33) Um desenho pela metade acaba antes: sao segundos, e os dois juntos se atrapalham.
+  aoComecarRender(esperarDesenho)
   handle<[PedidoDaPrevia], QuadroDaPrevia[]>(IPC.verPrevia, (pedido) => verPrevia(pedido))
 
   /*
@@ -1251,6 +1255,19 @@ export function registerIpc(): void {
   handle<[ImagemDoAnime], CenaDeAnimePronta>(IPC.abrirCenaDeAnime, (imagem) => abrirCenaDeAnime(imagem))
   handle<[Parameters<typeof fundoSemPersonagem>[0]], FundoPronto>(IPC.fundoSemPersonagem, (imagem) => fundoSemPersonagem(imagem))
   handle<[string, number, boolean], CamadasProntas | null>(IPC.camadasDoParallax, (origem, instante, deitado) => camadasDoParallax(origem, instante, deitado))
+  handle<[readonly string[]], DesenhoNoDisco[]>(IPC.lerDesenhos, async (pastas) => lerDesenhos(pastas))
+  handle<[string], ReceitaAberta>(IPC.abrirDesenho, async (receita) => abrirReceita(receita))
+  handle<[string], string>(IPC.lerCodigoDoDesenho, async (codigo) => lerCodigo(codigo))
+  handle<[PedidoDeFotos], FotosDoDesenho>(IPC.fotosDoDesenho, (pedido) => fotosDoDesenho(pedido))
+  handle<[PedidoDeGravacao], DesenhoGravado>(IPC.gravarDesenho, (pedido) =>
+    gravarDesenho(pedido, (p) => {
+      for (const janela of BrowserWindow.getAllWindows()) janela.webContents.send(IPC.progressoDoDesenho, p)
+    }),
+  )
+  handle<[], null>(IPC.cancelarDesenho, async () => {
+    cancelarDesenho()
+    return null
+  })
   handle<[], string | null>(IPC.letraJaponesa, () => abrirLetraJaponesa())
   handle<[readonly PedidoDeQuadro[]], (QuadroVisto | null)[]>(IPC.quadrosParaConferir, (pedidos) => quadrosParaConferir(pedidos))
   handle<[readonly PedidoDePlano[]], (PlanoDaCena | null)[]>(IPC.planosDasCenas, (pedidos) => planosDasCenas(pedidos))

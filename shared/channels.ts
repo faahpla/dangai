@@ -182,6 +182,14 @@ export const IPC = {
   fundoSemPersonagem: 'anime:fundo',
   /** (2.33) O personagem e o fundo, no tamanho da tela (shared/parallax.ts). */
   camadasDoParallax: 'anime:camadas',
+  /** (2.33) Os desenhos animados gravados pelo Dangai (shared/desenho.ts). */
+  lerDesenhos: 'desenho:ler',
+  abrirDesenho: 'desenho:abrir',
+  lerCodigoDoDesenho: 'desenho:codigo',
+  fotosDoDesenho: 'desenho:fotos',
+  gravarDesenho: 'desenho:gravar',
+  cancelarDesenho: 'desenho:cancelar',
+  progressoDoDesenho: 'desenho:progresso',
   /** O plano (close, meio, aberto) e a barra preta das cenas da Biblioteca. */
   planosDasCenas: 'biblioteca:planos',
   /** (2.30) O Conferir: um quadro de cada cena, com as cabecas e a barra preta. */
@@ -626,6 +634,7 @@ import type { PlanoDaCena } from './plano-da-cena'
 import type { QuadroVisto } from './conferir'
 import type { CenaDeAnimePronta, EstadoDoRecorte, ImagemDoAnime } from './anime'
 import type { Camadas } from './parallax'
+import type { DesenhoGravado, DesenhoNoDisco, FotosDoDesenho, PedidoDeFotos, PedidoDeGravacao, ProgressoDoDesenho, ReceitaAberta } from './desenho'
 import type { PedidoDoResumo, ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from './resumo-de-manga'
 
 // ------------------------------------------------- juntar projetos (16/11)
@@ -1272,6 +1281,16 @@ export interface DangaiBridge {
   fundoSemPersonagem(imagem: Pick<ImagemDoAnime, 'placa' | 'recorte' | 'caixa' | 'largura' | 'altura'>): Promise<IpcResult<FundoPronto>>
   /** (2.33) As duas camadas do parallax. null = nao ha quem recortar nesta imagem (ou nao ha o modelo). */
   camadasDoParallax(origem: string, instante: number, deitado: boolean): Promise<IpcResult<CamadasProntas | null>>
+  /** (2.33) As receitas ao lado dos clipes destas pastas. So le: nenhum codigo roda. */
+  lerDesenhos(pastas: readonly string[]): Promise<IpcResult<DesenhoNoDisco[]>>
+  /** O codigo e as imagens de uma receita, para gravar. */
+  abrirDesenho(receita: string): Promise<IpcResult<ReceitaAberta>>
+  /** O codigo mandado, ou o do arquivo .js/.html apontado. */
+  lerCodigoDoDesenho(codigo: string): Promise<IpcResult<string>>
+  fotosDoDesenho(pedido: PedidoDeFotos): Promise<IpcResult<FotosDoDesenho>>
+  gravarDesenho(pedido: PedidoDeGravacao): Promise<IpcResult<DesenhoGravado>>
+  cancelarDesenho(): Promise<IpcResult<null>>
+  onProgressoDoDesenho(listener: (p: ProgressoDoDesenho) => void): () => void
   /** A URL da letra com kanji, tirada do Windows. null = este PC nao tem. */
   letraJaponesa(): Promise<IpcResult<string | null>>
   /** Uma resposta por pedido, na ordem; null = nao deu para olhar. Guardado no perfil. */

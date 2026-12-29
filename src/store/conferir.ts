@@ -8,6 +8,7 @@ import { relogio } from '@shared/quadro'
 import { medidaPronta, medir, useMedidas } from './medida-do-som'
 import { useMedidor } from './medidor'
 import { useProject } from './project'
+import { regravar, useDesenhos } from './desenhos'
 
 /**
  * O CONFERIR (2.30). Os quadros sao olhados quando ele ABRE a lista; os avisos
@@ -61,6 +62,7 @@ export function useAvisosDoConferir(): Aviso[] {
   const olhou = useConferir((s) => s.olhou !== null && s.olhou === narracao)
   const medidas = useMedidas((s) => s.porArquivo)
   const medidor = useMedidor()
+  const desenhos = useDesenhos((d) => d.usos)
   return useMemo(() => {
     if (!plan || !olhou) return []
     const m = medidasDo(formato)
@@ -78,20 +80,26 @@ export function useAvisosDoConferir(): Aviso[] {
         plan.scenes,
       ),
       ...conferirSincronia(plan.scenes, captions, transcript),
+      ...Object.values(desenhos).flatMap((u): Aviso[] => (u.motivo ? [{ tipo: 'desenho-atrasado', texto: `${relogio(u.de)}: ${u.motivo}`, desenho: u.lugar, scene: 'cena' in u.lugar ? u.lugar.cena : Math.max(0, plan.scenes.findIndex((c) => u.de + 0.01 >= c.start && u.de + 0.01 < c.end)) }] : [])),
       ...(medidor?.avisos ?? []).map((a): Aviso => ({ tipo: 'ritmo', texto: `${relogio(a.de)}: ${a.texto}`, scene: Math.max(0, plan.scenes.findIndex((c) => a.de + 0.01 >= c.start && a.de + 0.01 < c.end)) })),
     ]
-  }, [plan, images, capa, formato, trilhas, captions, transcript, vistos, olhou, medidas, medidor])
+  }, [plan, images, capa, formato, trilhas, captions, transcript, vistos, olhou, medidas, medidor, desenhos])
 }
 
 /** Quais avisos tem conserto de um clique, e o que ele faz. */
 export const CONSERTOS: Partial<Record<AvisoTipo, string>> = {
   'som-alto': 'Desce o volume para baixo da voz',
   'som-fora-do-corte': 'Põe a batida do som no corte',
+  'desenho-atrasado': 'Grava o desenho de novo, com os tempos de agora. Ctrl+Z volta.',
   'fora-da-fala': 'Leva blocos, legendas e sons para o começo da fala. Ctrl+Z desfaz.',
 }
 
 /** O "Arrumar": poe o estalo no corte, desce para baixo da voz, ou sincroniza tudo com a fala. */
 export function arrumar(aviso: Aviso): void {
+  if (aviso.tipo === 'desenho-atrasado') {
+    if (aviso.desenho) regravar(aviso.desenho).catch((e: unknown) => useProject.setState({ error: e instanceof Error ? e.message : String(e) }))
+    return
+  }
   if (aviso.tipo === 'fora-da-fala') {
     void useProject.getState().ressincronizarLegendas()
     return

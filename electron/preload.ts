@@ -32,6 +32,7 @@ import type {
   Metadata,
   RenderProgress,
 } from '@shared/contract'
+import type { ProgressoDoDesenho } from '@shared/desenho'
 import type { OpenedProject, ProjectFile } from '@shared/project-file'
 import type { MedidaDoSom } from '@shared/loudness'
 import type { ResumoDoManga, ResumoNoProjeto, RoteiroDeMangaGuardado, SerieDoManga } from '@shared/resumo-de-manga'
@@ -287,6 +288,19 @@ const bridge: DangaiBridge = {
   abrirCenaDeAnime: (imagem) => ipcRenderer.invoke(IPC.abrirCenaDeAnime, imagem),
   fundoSemPersonagem: (imagem) => ipcRenderer.invoke(IPC.fundoSemPersonagem, imagem),
   camadasDoParallax: (origem, instante, deitado) => ipcRenderer.invoke(IPC.camadasDoParallax, origem, instante, deitado),
+  lerDesenhos: (pastas) => ipcRenderer.invoke(IPC.lerDesenhos, pastas),
+  abrirDesenho: (receita) => ipcRenderer.invoke(IPC.abrirDesenho, receita),
+  lerCodigoDoDesenho: (codigo) => ipcRenderer.invoke(IPC.lerCodigoDoDesenho, codigo),
+  fotosDoDesenho: (pedido) => ipcRenderer.invoke(IPC.fotosDoDesenho, pedido),
+  gravarDesenho: (pedido) => ipcRenderer.invoke(IPC.gravarDesenho, pedido),
+  cancelarDesenho: () => ipcRenderer.invoke(IPC.cancelarDesenho),
+  onProgressoDoDesenho: (listener) => {
+    const handler = (_event: unknown, p: ProgressoDoDesenho): void => listener(p)
+    ipcRenderer.on(IPC.progressoDoDesenho, handler)
+    return () => {
+      ipcRenderer.off(IPC.progressoDoDesenho, handler)
+    }
+  },
   letraJaponesa: () => ipcRenderer.invoke(IPC.letraJaponesa),
   quadrosParaConferir: (pedidos) => ipcRenderer.invoke(IPC.quadrosParaConferir, pedidos),
   planosDasCenas: (pedidos) => ipcRenderer.invoke(IPC.planosDasCenas, pedidos),

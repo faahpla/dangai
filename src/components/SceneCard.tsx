@@ -4,6 +4,7 @@ import { isVisual, type TiraDaCena } from '@shared/channels'
 import { VIDEO_FPS, velocidadeDa, type ImageAsset, type Scene } from '@shared/contract'
 import { useProject, formatTimecode } from '@/store/project'
 import { Chip } from './painel'
+import { Regravar } from './Regravar'
 
 /**
  * A coluna estreita: QUAL CENA e esta, e de onde ela parte.
@@ -106,6 +107,7 @@ export function SceneCard() {
         image={image}
         label={imageB ? 'Trecho do clipe de cima' : 'Trecho do clipe'}
       />
+      <Regravar lugar={{ cena: index, metade: 'cima' }} />
 
       {/*
         AS ACOES DA CENA em duas colunas, logo abaixo do trecho: eram tres
@@ -159,6 +161,7 @@ export function SceneCard() {
             campo="sourceStartB"
             label="Trecho do clipe de baixo"
           />
+          <Regravar lugar={{ cena: index, metade: 'baixo' }} />
           <div className="grid grid-cols-2 gap-1.5">
             {imageB.kind === 'video' && (
               <Inverter index={index} metade="baixo" invertido={imageB.invertido === true} />

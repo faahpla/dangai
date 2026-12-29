@@ -5,6 +5,7 @@ import { useVelocidadeDaPrevia } from './store/velocidade'
 import { useProject } from '@/store/project'
 import { aplicarPreparo } from '@/store/preparo'
 import { vigiarParallax } from '@/store/parallax'
+import { vigiarDesenhos } from '@/store/desenhos'
 import { startAutosave } from '@/store/autosave'
 import { startSomPreso } from '@/store/texto-na-palavra'
 import { alternarMusica } from '@/store/musica'
@@ -178,6 +179,8 @@ export function App() {
   useEffect(() => window.dangai.onPreparoDeClipe(aplicarPreparo), [])
   // (2.33) As camadas do parallax sao feitas por tras, tambem ao abrir um projeto.
   useEffect(() => vigiarParallax(), [])
+  // (2.33) Um desenho gravado que ficou para tras da voz avisa sozinho.
+  useEffect(() => vigiarDesenhos(), [])
 
   // A primeira varredura da biblioteca gera as miniaturas locais e leva perto de
   // um minuto. Sem este sinal, um minuto parado parece travamento.

@@ -20,6 +20,7 @@ import { ListaNoPainel } from './QuadroDaLista'
 import { PaginaNoPainel } from './PaginaDeExplicacao'
 import { SpoilerEdit } from './SpoilerEdit'
 import { CartaoEdit } from './CartaoEdit'
+import { Regravar } from './Regravar'
 import { tipoDaSelecao, usePainel } from '@/store/painel'
 
 /**
@@ -147,6 +148,7 @@ export function SobreposicaoEdit({ id }: { id: string }) {
             {alvos.length > 1 ? `${alvos.length} clipes escolhidos -- mexer aqui muda todos` : ehTexto ? 'Na tela por' : o.fileName}
             {alvos.length <= 1 && <span className="tnum ml-2 text-ink-3">{toca.toFixed(2)}s</span>}
           </p>
+          {alvos.length <= 1 && o.tipo === 'video' && <Regravar lugar={{ clipe: id }} />}
           <TransformDoClipe o={o} alvos={alvos} comPresetsDeGiro />
           {o.chaves && o.chaves.length > 1 && <RastroDaAnimacao valor={o.rastro ?? 0} onChange={(rastro) => ajustar(id, { rastro })} />}
         </Grupo>

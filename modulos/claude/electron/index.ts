@@ -462,6 +462,25 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
       const data = await folhaDasPecas([{ caminho: placa, rotulo: 'a cena parada' }, ...(recorte ? [{ caminho: recorte, rotulo: 'o personagem' }] : []), ...(r.fundo ? [{ caminho: r.fundo, rotulo: 'o fundo sem ele' }] : [])])
       return [texto(`${JSON.stringify({ placa, recorte, contorno, fundo: r.fundo, caixa, toca, rosto, largura, altura }, null, 1)}${avisos}`), { type: 'image', mimeType: 'image/jpeg', data }]
     }
+    case 'desenho': {
+      const deitado = (await projetoAberto()).arquivo['formato'] === 'long'
+      const tamanho: TamanhoDaPrevia = args['tamanho'] === 'grande' ? 'grande' : 'folha'
+      const r = await pedirAJanela<{
+        fotos: { t: number; jpeg: Uint8Array; fala: string }[]
+        momentos: Record<string, number>
+        trechos: { de: number; ate: number }[]
+        avisos: string[]
+        gravados: string[]
+        feito: { feitos: { tipo: string; detalhe: string }[] } | null
+      }>('desenho', { ...args, escala: gradeDaPrevia(tamanho, deitado).largura / (deitado ? 1920 : 1080) }, 600_000)
+      const onde = r.trechos.length ? `Trecho: ${r.trechos.map((t) => `${t.de.toFixed(2)}-${t.ate.toFixed(2)} s`).join(', ')}. em = ${JSON.stringify(r.momentos)}` : ''
+      const avisos = r.avisos.length ? `\nAVISOS:\n- ${r.avisos.join('\n- ')}` : ''
+      if (r.fotos.length > 0) {
+        const folhas = await folhasDaPrevia(r.fotos.map((f) => ({ jpeg: f.jpeg, rotulo: `${f.t.toFixed(2)} s${f.fala ? `  ${f.fala}` : ''}` })), tamanho, deitado)
+        return [texto(`Fotos do desenho (nada foi gravado). ${onde}${avisos}`), ...folhas.map((data): Conteudo => ({ type: 'image', mimeType: 'image/jpeg', data }))]
+      }
+      return [texto(`${r.gravados.length ? `Gravado e no vídeo, num Ctrl+Z: ${r.gravados.join(' | ')}` : 'Nada foi gravado.'} ${onde}${r.feito ? `\n- ${r.feito.feitos.map((f) => f.detalhe).join('\n- ')}` : ''}${avisos}`)]
+    }
     case 'palavras':
       return [texto(await pedirAJanela<string>('palavras', args, 600_000))]
     case 'dividir_cena': {

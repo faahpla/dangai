@@ -10,6 +10,7 @@ import type { PassoDaMescla, ResultadoDaMescla } from '@shared/mescla'
 import { falaDoProjeto, fazerPassos } from '@/store/passos'
 import type { PassoDaEdicao, ResultadoDosPassos } from '@shared/passos'
 import { verOVideo, type PedidoDeVer, type QuadroDoVideo } from '@/store/previa-do-video'
+import { pedirDesenho, type PedidoDoDesenho, type RespostaDoDesenho } from '@/store/desenhos'
 import { pedirPecas, type PecasProntas, type PedidoDePecas } from '@/store/pecas'
 import { ouvir, type EventosDoNucleo } from './ganchos'
 import { useModulos } from './lista'
@@ -140,6 +141,8 @@ export interface Nucleo {
   verOVideo(p: PedidoDeVer): Promise<QuadroDoVideo[]>
   /** (2.33) Recorte, cena parada, fundo sem o personagem, e o caminho de um ponto que anda. */
   pecas(p: PedidoDePecas): Promise<PecasProntas>
+  /** (2.33) Um desenho animado em codigo: as fotos, depois o clipe gravado e posto no video; ou o regravar. */
+  desenho(p: PedidoDoDesenho): Promise<RespostaDoDesenho>
   /** (2.33) A fala com o instante de cada palavra, por trecho do roteiro. */
   falaComTempos(p?: { de?: number | string; ate?: number | string; fins?: boolean }): Promise<string>
 
@@ -214,6 +217,7 @@ export function criarNucleo(id: string): Nucleo {
     falaComTempos: (p) => falaDoProjeto(p),
     verOVideo: (p) => verOVideo(p),
     pecas: (p) => pedirPecas(p),
+    desenho: (p) => pedirDesenho(p),
 
     desfazer: () => desfazer(),
     refazer: () => refazer(),

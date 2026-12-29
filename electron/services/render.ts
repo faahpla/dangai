@@ -711,6 +711,15 @@ async function resolveBrowser(onProgress: ProgressSink): Promise<string | null> 
   }
 }
 
+/** (2.33) O executavel do navegador do render, para quem abre um so dele (o gravador de desenhos). */
+export async function executavelDoNavegador(): Promise<string> {
+  const instalado = await resolveBrowser(() => undefined)
+  if (instalado) return instalado
+  const s = await ensureBrowser()
+  if ('path' in s) return s.path
+  throw new Error('Não achei o navegador do render.')
+}
+
 /**
  * O navegador do render ja baixado? Ele mora em <userData>/.remotion -- o cwd
  * do main e o userData (ver main.ts), e o Remotion guarda ao lado dele.

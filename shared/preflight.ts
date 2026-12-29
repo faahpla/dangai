@@ -50,6 +50,8 @@ export type AvisoTipo =
   | 'som-alto'
   | 'som-fora-do-corte'
   | 'fora-da-fala'
+  // (2.33) Um desenho gravado que ficou para tras da voz: ver shared/desenho.ts.
+  | 'desenho-atrasado'
   // (2.31) O equilibrio do video inteiro: ver shared/medidor.ts.
   | 'ritmo'
 
@@ -61,6 +63,8 @@ export interface Aviso {
   scene?: number
   /** (2.30) O som do aviso, para o "Arrumar". */
   som?: string
+  /** (2.33) O lugar do desenho, para o "Arrumar". */
+  desenho?: { cena: number; metade: 'cima' | 'baixo' } | { clipe: string }
 }
 
 /**
@@ -215,6 +219,7 @@ export const GRUPOS_DE_AVISO: Record<AvisoTipo, { titulo: string; importante: bo
   'cena-repetida': { titulo: 'Cenas repetidas', importante: true, ordem: 6 },
   'som-alto': { titulo: 'Som mais alto que a voz', importante: true, ordem: 7 },
   'som-fora-do-corte': { titulo: 'Som fora do corte', importante: false, ordem: 8 },
+  'desenho-atrasado': { titulo: 'Desenho animado fora da fala', importante: true, ordem: 7.5 },
   'fora-da-fala': { titulo: 'Imagem, legenda e voz desencontradas', importante: false, ordem: 9 },
   ritmo: { titulo: 'Equilíbrio do vídeo', importante: false, ordem: 9.5 },
   'bloco-curto': { titulo: 'Blocos curtos (passam como flash)', importante: false, ordem: 10 },

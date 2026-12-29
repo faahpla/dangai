@@ -8,8 +8,9 @@ import { BotaoDeExplicar, JanelaDaPagina } from './PaginaDeExplicacao'
 import { BotaoDeMotion } from './GaleriaDeMotion'
 import { BotaoDaMusica, BotaoDoTexto } from './BotoesDaMescla'
 import { rotuloDoClipe } from '@/modulos/ganchos'
+import { useDesenhos } from '@/store/desenhos'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Columns2, Laugh, MessageSquareQuote, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Columns2, Laugh, RefreshCw, MessageSquareQuote, Lock, LockOpen, Magnet, Shrink, SlidersHorizontal, SquareDashedMousePointer, Volume2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { classifyFile, isVisual } from '@shared/channels'
 import { FaixaDaTela } from './FaixaDaTela'
 import { EFEITO_ATE_SEC, estaloDoTrecho } from '@shared/encaixar-som'
@@ -128,6 +129,7 @@ export function Timeline() {
   const [linhaDoIma, setLinhaDoIma] = useState<number | null>(null)
   const trilhas = useProject((s) => s.trilhas)
   const sobreposicoes = useProject((s) => s.sobreposicoes)
+  const desenhos = useDesenhos((d) => d.usos)
   const marcadores = useProject((s) => s.marcadores)
   const cenasTrancadas = useProject((s) => s.cenasTrancadas)
   // As ondas finas (100 por segundo) da narracao e de cada arquivo das faixas.
@@ -755,6 +757,7 @@ export function Timeline() {
                 </span>
               )}
               <span className="pointer-events-none absolute right-0.5 bottom-0.5 flex gap-0.5">
+                <DesenhoAtrasado cena={index} />
                 {/* (2.21) A velocidade do bloco, quando nao e a normal. */}
                 {scene.velocidade !== undefined && scene.velocidade !== 1 && (
                   <span
@@ -1046,6 +1049,7 @@ export function Timeline() {
                 nome:
                   // (2.22) A velocidade aparece no nome do clipe ("0,5x · meme.mp4").
                   (o.tipo === 'video' && velocidadeDa(o) !== 1 ? `${String(velocidadeDa(o)).replace('.', ',')}x · ` : '') +
+                  (desenhos[o.id]?.motivo ? 'desatualizado · ' : '') +
                   (rotuloDoClipe({ tipo: 'video', clipe: o }) ??
                     (o.tipo === 'texto' ? (o.texto?.conteudo.replace(/\s+/g, ' ').trim() || 'Texto') : o.fileName)),
                 imagem: o.tipo === 'image' ? o.url : undefined,
@@ -1440,6 +1444,17 @@ export function Timeline() {
  * faixa estiver vazia vale o rodizio automatico de sempre, e a propria faixa
  * diz isso -- senao "sem som nenhum aqui" pareceria "sem som no video".
  */
+/** (2.33) O desenho deste bloco ficou para tras da voz: o motivo e o Regravar estao no painel. */
+function DesenhoAtrasado({ cena }: { cena: number }) {
+  const motivo = useDesenhos((d) => d.usos[`${cena}cima`]?.motivo ?? d.usos[`${cena}baixo`]?.motivo ?? null)
+  if (!motivo) return null
+  return (
+    <span title={`${motivo} Regrave no painel do bloco.`} className="pointer-events-auto grid size-[13px] place-items-center rounded-[3px] bg-accent text-white">
+      <RefreshCw size={8} strokeWidth={2.5} />
+    </span>
+  )
+}
+
 function FaixaSfx({
   duration,
   timeAt,

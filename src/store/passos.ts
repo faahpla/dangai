@@ -624,7 +624,45 @@ export async function falaDoProjeto(p: { de?: Onde; ate?: Onde; fins?: boolean }
   return falaComTempos({ palavras: s.transcript.words, trechos: s.scriptBlocks, cenas: s.plan?.scenes ?? [] }, { ...(de !== undefined ? { de } : {}), ...(ate !== undefined ? { ate } : {}), fins: p.fins === true })
 }
 
-export async function fazerPassos(pedido: readonly PassoDaEdicao[], o: { encaixar?: boolean } = {}): Promise<ResultadoDosPassos> {
+/** (2.33) Um clipe de desenho que foi gravado de novo, e onde ele estava. */
+export interface Regravado {
+  lugar: { cena: number; metade: 'cima' | 'baixo' } | { clipe: string }
+  arquivo: string
+  entrada: number
+  /** O trecho que ele tinha: se mudou enquanto gravava, nao troca. */
+  de?: number
+  ate?: number
+}
+
+/** Troca so o arquivo e a entrada: o zoom, a camera e o resto que ele ajustou ficam. */
+async function trocarRegravado(r: Regravado): Promise<void> {
+  const l = r.lugar
+  const mudou = (de: number, ate: number): boolean => r.de !== undefined && r.ate !== undefined && (Math.abs(de - r.de) > 0.02 || Math.abs(ate - r.ate) > 0.02)
+  if ('clipe' in l) {
+    const o = porId(l.clipe)
+    const toca = tocaDaSobreposicao(o)
+    if (mudou(o.at, o.at + toca)) throw new Error('O clipe mudou de lugar enquanto o desenho gravava: regrave de novo.')
+    await imagem({ tipo: 'imagem', id: o.id, arquivo: r.arquivo, em: o.at, duracao: toca, inicio: r.entrada, velocidade: 1 })
+    return
+  }
+  const c = cenas()[l.cena]
+  const alvo = imagemDaMetade(agora().plan, l.cena, l.metade)
+  const img = alvo === null ? undefined : agora().images[alvo]
+  if (!c || !img || mudou(c.start, c.end)) throw new Error('O bloco mudou enquanto o desenho gravava: regrave de novo.')
+  await trocarClipe(l.cena, l.metade, r.arquivo, { focoX: img.focusX, focoY: img.focusY })
+  mudarCena(l.cena, (x) => (l.metade === 'cima' ? { ...x, sourceStart: r.entrada, velocidade: x.imageIndexB === null ? undefined : x.velocidade } : { ...x, sourceStartB: r.entrada }))
+}
+
+/** O Regravar inteiro num Ctrl+Z. */
+export async function porOsRegravados(trocas: readonly Regravado[]): Promise<void> {
+  if (trocas.some((t) => 'cena' in t.lugar)) podeMexerNasCenas()
+  await emUmPassoSo(async () => {
+    for (const t of trocas) await trocarRegravado(t)
+    conferirArquivo()
+  })
+}
+
+export async function fazerPassos(pedido: readonly PassoDaEdicao[], o: { encaixar?: boolean } = {}, regravados: readonly Regravado[] = []): Promise<ResultadoDosPassos> {
   const s0 = agora()
   if (!s0.audio) throw new Error('Nenhum vídeo aberto no Dangai.')
   if (s0.busy) throw new Error(`O Dangai está ocupado: ${s0.busy}`)
@@ -650,6 +688,7 @@ export async function fazerPassos(pedido: readonly PassoDaEdicao[], o: { encaixa
           throw new Error(`Passo ${n + 1} (${p.tipo}): ${e instanceof Error ? e.message : String(e)} Nada foi mudado.`)
         }
       }
+      for (const t of regravados) await trocarRegravado(t)
       if (guardadas.size > 0 && passos.some((p) => p.tipo === 'marcar')) avisos.push('As cenas foram marcadas, mas o vídeo ainda não foi montado com elas: mande o passo "montar" (junto, para as entradas e os enquadramentos entrarem).')
       // A sobra do clipe se ve no fim: um passo muda a conta do outro.
       const s = agora()
