@@ -20,6 +20,16 @@ export interface Novidade {
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    versao: '2.33.0',
+    itens: [
+      'Parallax: numa página de mangá, arte, capa ou quadro parado, o personagem se descola do fundo e os dois andam em ritmos diferentes. Fica no painel do Bloco, com ligar, direção e força, e nunca mostra a borda da imagem.',
+      'Desenho animado feito pelo Claude: ele escreve a animação, o Dangai grava e ela entra na linha do tempo como um clipe comum, com cada momento preso na palavra que você fala. Se a fala mudar, o clipe avisa e o botão “Regravar” refaz.',
+      'O Claude edita sem fechar o projeto: transições, câmera, tela dividida, sons que batem na palavra e imagens por cima, tudo de uma vez, e um Ctrl+Z desfaz o pedido inteiro. Ele também vê o vídeo como vai sair, sem mexer na sua tela.',
+      'Seu rosto em tela cheia já entra aproximado: sem espaço vazio em cima, com o queixo acima da legenda e as mãos e o microfone na tela. Em projeto antigo, clique em “Enquadrar sozinho”.',
+      'Vídeo em pé com menos de 61 segundos: a etapa de Áudio avisa ao lado da velocidade e diz até quantos por cento dá para acelerar. O Conferir também avisa.',
+    ],
+  },
+  {
     versao: '2.32.0',
     itens: [
       'Alerta de spoiler (menu Explicar): quando o assunto passa do anime, a tinta cobre a tela, o vídeo vira página de mangá, ainda andando, e o SPOILER bate por cima com som. Vale para o anime, para você e para a tela dividida, em pé ou deitado.',

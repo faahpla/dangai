@@ -108,6 +108,20 @@ As cinco primeiras também saem em lista, por `nucleo.mescla(passos)` (`shared/m
 
 Testes: `v-mescla`, `v-cena-fala`, `v-quadro`, `v-pagina`, `v-medidor`. Dangai antigo não abre projeto com os textos novos.
 
+## O Claude edita e anima por dentro (2.33)
+
+A meta: nenhum script por fora. Tudo pelo MCP (`modulos/claude`, do Levi: a conta mora em `shared/` e no núcleo, e ele só chama a fachada).
+- **`passos`** (`nucleo.passos`, `shared/passos.ts` + `src/store/passos.ts`): a edição inteira numa lista, pelas ações do editor, sem reabrir e em UM Ctrl+Z; um passo que falha desfaz todos.
+  Todo ponto do vídeo é segundo ou FALA (`shared/onde.ts`: "espada#2", "fim:espada", "cena:5", "espada-0.24"). Função nova do editor entra lá também.
+- **`ver_previa`** (`electron/services/previa-do-video.ts`): os quadros finais pela composição do render, noutro Chrome; não mexe na agulha nem na janela dele, e recusa durante um render.
+- **`pecas`** (`electron/services/pecas.ts`, `tapar-fundo.ts`, `tracker.ts`): recorte, cena parada, fundo sem o personagem (preenchimento simples, sem modelo) e o caminho de um ponto com a confiança dele.
+- **Parallax**: `shared/parallax.ts` (a conta: nunca mostra a borda nem o buraco), `src/remotion/Parallax.tsx`, painel `ParallaxEdit.tsx`. Manda no lugar do efeito; sem o recorte, vira o movimento comum. Teste: `v-parallax`.
+- **Desenho em código** (`desenho`): `shared/desenho.ts` (tempos por palavra, quem ficou para trás, emenda), `electron/services/desenho/` (a página isolada, o gravador e o `apoio.js`), `electron/services/desenhos.ts` (disco).
+  O relógio do desenho é o do VÍDEO, por isso clipes seguidos emendam. A página não tem rede, Node nem relógio de verdade; ABRIR UM PROJETO NUNCA RODA CÓDIGO, só o Regravar e o MCP. O clipe fica em `Imagens/`
+  e a receita em `Imagens/Desenhos/<nome>/`: nunca grava por cima nem apaga. No Dangai antigo é um clipe comum. Teste: `v-desenho`.
+- **"Só eu" aproximado** (`enquadrarSoEu`, em `shared/rosto.ts`): o MENOR zoom que tira o vazio de cima com o pé da gravação na tela, contando o zoom dos cortes e a nitidez. Medido em sete gravações dele.
+- **61 segundos** (`shared/duracao-minima.ts`): regra fixa dele para vídeo em pé. Avisa na velocidade da voz, no Conferir e no `conferir` do MCP. Teste: `v-duracao-minima`.
+
 ## O alerta de spoiler (2.32)
 
 Para quando o assunto passa do anime: menu Explicar, "Alerta de spoiler" (`porSpoiler`, passo `spoiler` da mescla). A ideia é a notícia: O VÍDEO VIRA MANGÁ, ainda andando, com o SPOILER batido por cima.
