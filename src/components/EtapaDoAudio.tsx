@@ -15,9 +15,11 @@ import {
   Scissors,
   SkipForward,
   Trash2,
+  TriangleAlert,
   Wand2,
   X,
 } from 'lucide-react'
+import { avisoDaVelocidade } from '@shared/duracao-minima'
 import { classifyFile, type AudioEditado, type OndaDaGravacao, type PluginInstalado } from '@shared/channels'
 import {
   aparar,
@@ -170,6 +172,9 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
   const duracao = duracaoEditada(trechos)
   /** A velocidade da narracao final (1,15 = 115%). */
   const fator = fatorDaVelocidade(edicao.cadeia)
+  /** (2.33) Menos de 61 s num video em pe: a regra fixa dele. */
+  const formato = useProject((s) => s.formato)
+  const curto = avisoDaVelocidade(duracao, edicao.cadeia.velocidade, formato)
   const player = useRef<HTMLAudioElement | null>(null)
   if (!player.current) player.current = new Audio()
 
@@ -737,6 +742,12 @@ function Tela({ edicao }: { edicao: EdicaoDeAudio }) {
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <Velocidade valor={edicao.cadeia.velocidade} onChange={(v) => mudar((e) => ({ ...e, cadeia: { ...e.cadeia, velocidade: v } }))} />
+            {curto && (
+              <span role="status" title={curto.inteiro} className="tnum flex items-center gap-1.5 text-[11.5px] text-[#e8b65c]">
+                <TriangleAlert size={12} strokeWidth={1.75} className="shrink-0" />
+                {curto.curto}
+              </span>
+            )}
             {primeiroEscolhido && (
               <div className="flex w-[300px] items-center gap-2">
                 <span className="shrink-0 text-[11px] text-ink-3">{escolhidos.size > 1 ? `Volume dos ${escolhidos.size} trechos` : 'Volume do trecho'}</span>

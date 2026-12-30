@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
+import { MINIMO_DO_SHORT_SEC } from '@shared/duracao-minima'
 import { classifyFile } from '@shared/channels'
 import type { CadeiaDeAudio } from '@shared/edicao-de-audio'
 import { useProject } from '@/store/project'
@@ -74,7 +75,7 @@ function Tela() {
           </span>
           <div className="flex min-w-0 flex-col">
             <h2 className="text-[15px] font-semibold text-ink">Juntar projetos</h2>
-            <p className="text-[12px] text-ink-3">Vídeos de ~30 s viram um de 60 s+. Os projetos originais não mudam.</p>
+            <p className="text-[12px] text-ink-3">Vídeos de ~30 s viram um de {MINIMO_DO_SHORT_SEC} s ou mais. Os projetos originais não mudam.</p>
           </div>
           <span className="flex-1" />
           <button
@@ -116,13 +117,13 @@ function Tela() {
             Total <span className="tnum font-semibold text-ink">{relogio(total)}</span>
           </span>
           {partes.length >= 2 &&
-            (total >= 60 ? (
+            (total >= MINIMO_DO_SHORT_SEC ? (
               <span className="flex items-center gap-1 text-[12px] text-emerald-300">
-                <Check size={13} strokeWidth={2} /> passou de 1 minuto
+                <Check size={13} strokeWidth={2} /> passou de {MINIMO_DO_SHORT_SEC} s
               </span>
             ) : (
               <span className="flex items-center gap-1 text-[12px] text-[#e8b65c]">
-                <TriangleAlert size={13} strokeWidth={1.75} /> faltam {Math.ceil(60 - total)} s para 1 minuto
+                <TriangleAlert size={13} strokeWidth={1.75} /> faltam {Math.ceil(MINIMO_DO_SHORT_SEC - total)} s para {MINIMO_DO_SHORT_SEC} s
               </span>
             ))}
           {(erro || (juntando && busy)) && (

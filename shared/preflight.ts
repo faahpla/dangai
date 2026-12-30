@@ -8,6 +8,7 @@ import {
   type ScenePlan,
   type Transcript,
 } from './contract'
+import { avisoDeVideoCurto } from './duracao-minima'
 
 /**
  * O ROTEIRO QUE NAO BATEU com a narracao: havia roteiro, mas a transcricao
@@ -52,6 +53,8 @@ export type AvisoTipo =
   | 'fora-da-fala'
   // (2.33) Um desenho gravado que ficou para tras da voz: ver shared/desenho.ts.
   | 'desenho-atrasado'
+  // (2.33) O short com menos de 61 s: ver shared/duracao-minima.ts.
+  | 'video-curto'
   // (2.31) O equilibrio do video inteiro: ver shared/medidor.ts.
   | 'ritmo'
 
@@ -133,6 +136,9 @@ export function preflight({
     })
   }
 
+  const curto = avisoDeVideoCurto(durationSec, formato)
+  if (curto) avisos.push({ tipo: 'video-curto', texto: curto })
+
   plan.scenes.forEach((scene, index) => {
     const duracao = scene.end - scene.start
     if (duracao < BLOCO_CURTO_SEC) {
@@ -212,6 +218,7 @@ export function dedupe(avisos: readonly Aviso[]): Aviso[] {
 export const GRUPOS_DE_AVISO: Record<AvisoTipo, { titulo: string; importante: boolean; ordem: number }> = {
   'roteiro-nao-bate': { titulo: 'O roteiro não bate com a narração', importante: true, ordem: 0 },
   'sobra-de-audio': { titulo: 'Fim do vídeo sem imagem', importante: true, ordem: 1 },
+  'video-curto': { titulo: 'Vídeo com menos de 61 segundos', importante: true, ordem: 0.5 },
   'imagem-pequena': { titulo: 'Imagens pequenas (vão sair moles)', importante: true, ordem: 2 },
   'barra-preta': { titulo: 'Barra preta aparecendo', importante: true, ordem: 3 },
   'super-close': { titulo: 'Close demais', importante: true, ordem: 4 },

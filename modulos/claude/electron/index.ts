@@ -8,6 +8,7 @@ import { CANAIS_DO_CLAUDE as C, type AcaoDaJanela, type EstadoDoServidor, type R
 import { dividirCena, type PedidoDeDivisao } from '../shared/dividir'
 import { aplicarLote, resumoDasCenas, type ArquivoDoProjeto, type LoteDeMudancas, type Medidas } from '../shared/ferramentas'
 import { carregarPastas, lembrarPasta, pastasDoProjeto, resolverArgumentos } from './caminhos'
+import { avisoDeVideoCurto } from '../../../shared/duracao-minima'
 import { ondesEmSegundos, type Regua } from '../../../shared/onde'
 import { cenasEnxutas, comPasta, problemasEmTexto, semPadrao } from '../shared/compacto'
 import { aspectoDe, folha, folhaDeVarios, comMira, folhaDasPecas, folhasDaPrevia, gradeDaFolha, gradeDaPrevia, folhasDoReconhecer, janelaDaCena, janelaDaMetade, sondar, type Ladrilho, type TamanhoDaPrevia } from './imagens'
@@ -411,7 +412,9 @@ async function chamar(nome: string, argsCrus: Record<string, unknown>): Promise<
         const r = await pedirAJanela<{ biblioteca: boolean; personagens: Record<string, string[]> }>('personagens', { caminhos }, 180_000).catch(() => null)
         if (r?.biblioteca) personagens = r.personagens
       }
-      return [texto(conferenciaEmTexto(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume })))]
+      const conferido = conferenciaEmTexto(await conferirComMedidas(arquivo, caminho, { pular, detalhes: args['detalhes'] === true, personagens, movimento, volume }))
+      const curto = avisoDeVideoCurto(Number(arquivo.plan.scenes.at(-1)?.['end'] ?? 0), arquivo['formato'] === 'long' ? 'long' : 'short')
+      return [texto(curto ? `ERRO: ${curto}.\n${conferido}` : conferido)]
     }
     case 'mescla': {
       const passos = Array.isArray(args['passos']) ? (args['passos'] as Record<string, unknown>[]) : []
