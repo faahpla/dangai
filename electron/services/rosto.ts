@@ -8,6 +8,8 @@ import { FONTE_PRINCIPAL, type EdicaoDeAudio, type VideoDaGravacao } from '@shar
 import {
   acharDeslocamento,
   enquadrarNaCaixa,
+  enquadrarSoEu,
+  ZOOM_NOS_CORTES_NOVO,
   receitaDoRosto,
   videosDaEdicao,
   type PedacoDoRosto,
@@ -345,7 +347,7 @@ function tirarSubstituidos(atual: string): void {
 }
 
 /** Os enquadramentos de partida, com o rosto no lugar certo de cada jeito de tela. */
-function enquadramentos(face: RostoDeGente | null, medidas: { w: number; h: number }, aspecto: number): RostoDoProjeto['enquadramento'] {
+function enquadramentos(face: RostoDeGente | null, medidas: { w: number; h: number }, aspecto: number, zoomNosCortes: number): RostoDoProjeto['enquadramento'] {
   const fonte = { largura: medidas.w, altura: medidas.h }
   // Sem rosto achado: no meio, e um pouco acima, que e onde a cabeca costuma ficar.
   if (!face) {
@@ -354,7 +356,7 @@ function enquadramentos(face: RostoDeGente | null, medidas: { w: number; h: numb
   }
   const dividida = aspecto < 1 ? aspecto * 2 : aspecto / 2
   return {
-    cheio: enquadrarNaCaixa(face, fonte, aspecto, { alto: aspecto < 1 ? 0.2 : 0.3, y: aspecto < 1 ? 0.38 : 0.42 }),
+    cheio: aspecto < 1 ? enquadrarSoEu(face, fonte, aspecto, zoomNosCortes) : enquadrarNaCaixa(face, fonte, aspecto, { alto: 0.3, y: 0.42 }),
     dividido: enquadrarNaCaixa(face, fonte, dividida, { alto: aspecto < 1 ? 0.42 : 0.28, y: 0.46 }),
     janela: enquadrarNaCaixa(face, fonte, 0.8, { alto: 0.5, y: 0.46 }),
   }
@@ -473,20 +475,20 @@ export async function gravarRosto(
     divisao: 0.5,
     janela: { canto: 'baixo-direita' as const, tamanho: aspecto < 1 ? 0.36 : 0.22, redonda: false },
     troca: 'desliza' as const,
-    zoomNosCortes: 0.1,
+    zoomNosCortes: aspecto < 1 ? ZOOM_NOS_CORTES_NOVO : 0.1,
     linha: 0,
     corDaLinha: '#ffffff',
     espelhar: false,
     legendaDesvia: true,
   }
-  return { ...base, ...medido, enquadramento: enquadramentos(face, medidas, aspecto) }
+  return { ...base, ...medido, enquadramento: enquadramentos(face, medidas, aspecto, base.zoomNosCortes) }
 }
 
 /** Acha o rosto de novo e devolve os enquadramentos (o botao "Enquadrar sozinho"). null = nao achou. */
 export async function enquadrarRostoSozinho(rosto: RostoDoProjeto, aspecto: number): Promise<RostoDoProjeto['enquadramento'] | null> {
   if (!existsSync(rosto.caminho)) return null
   const face = await acharNoVideo(rosto.caminho, rosto.duracao)
-  return face ? enquadramentos(face, { w: rosto.largura, h: rosto.altura }, aspecto) : null
+  return face ? enquadramentos(face, { w: rosto.largura, h: rosto.altura }, aspecto, rosto.zoomNosCortes) : null
 }
 
 /** A URL do video do rosto nesta sessao. Pasta do projeto movida: procura ao lado da narracao. null = sumiu. */

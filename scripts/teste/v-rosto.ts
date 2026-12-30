@@ -10,6 +10,7 @@ import {
   cortesComZoom,
   ehCapaDoRosto,
   enquadrarNaCaixa,
+  enquadrarSoEu,
   imagemNaCaixa,
   lugaresNoQuadro,
   lugarDoBloco,
@@ -158,6 +159,36 @@ const video: VideoDaGravacao = { caminho: 'C:/g/eu.mp4', desloc: 0.5, largura: 1
   const cx = (i.left + face.x * i.width) / 1080
   confere('o rosto fora do centro vai para o meio da tela vertical', perto(cx, 0.5, 0.02), String(cx))
   confere('a imagem cobre a tela', i.left <= 0 && i.top <= 0 && i.left + i.width >= 1080 - 1e-6 && i.top + i.height >= 1920 - 1e-6)
+  // (2.33) O "so eu" ja aproximado: as sete gravacoes dele, com o zoom que ele aprovou onde ha um.
+  const gravacoes = [
+    { n: 'asta', f: { x: 0.4948, y: 0.473, alto: 0.3048 }, w: 1440, h: 2560, aprovado: 1.15, cabelo: 0.235, queixo: 0.64 },
+    { n: 'gohan', f: { x: 0.5109, y: 0.476, alto: 0.3218 }, w: 1440, h: 2560, aprovado: 1.15, cabelo: 0.2, queixo: 0.646 },
+    { n: 'julius', f: { x: 0.5125, y: 0.512, alto: 0.2855 }, w: 1440, h: 2560, aprovado: 1.25, cabelo: 0.278, queixo: 0.663 },
+    { n: 'yuno', f: { x: 0.5073, y: 0.4915, alto: 0.2849 }, w: 1440, h: 2560, cabelo: 0.28, queixo: 0.65 },
+    { n: 'chifre', f: { x: 0.4948, y: 0.3646, alto: 0.279 }, w: 1080, h: 1920, cabelo: 0.155, queixo: 0.525 },
+    { n: 'escala', f: { x: 0.5177, y: 0.478, alto: 0.3535 }, w: 1080, h: 1920, cabelo: 0.245, queixo: 0.67 },
+    { n: 'ia', f: { x: 0.4865, y: 0.4446, alto: 0.33 }, w: 1080, h: 1920, cabelo: 0.22, queixo: 0.64 },
+  ]
+  for (const g of gravacoes) {
+    const eu = enquadrarSoEu(g.f, { largura: g.w, altura: g.h }, 9 / 16, 0.05)
+    if (g.aprovado) confere(`${g.n}: o zoom que ele aprovou`, perto(eu.zoom, g.aprovado, 0.03), String(eu.zoom))
+    // Plano aberto e plano aproximado dos cortes, com os 2% da camera.
+    for (const extra of [1, 1.07]) {
+      const t = imagemNaCaixa(1080, 1920, g.w, g.h, eu, extra)
+      const onde = (y: number): number => (t.top + y * t.height) / 1920
+      confere(`${g.n} x${extra}: o cabelo perto do topo, sem encostar`, onde(g.cabelo) > 0.04 && onde(g.cabelo) < 0.17, onde(g.cabelo).toFixed(3))
+      confere(`${g.n} x${extra}: o queixo acima da legenda`, onde(g.queixo) < 0.69, onde(g.queixo).toFixed(3))
+      confere(`${g.n} x${extra}: sem amolecer`, t.width / g.w <= 1.201, (t.width / g.w).toFixed(3))
+      // As maos e o microfone moram no pe da gravacao: no plano aberto ele fica inteiro.
+      if (extra === 1) confere(`${g.n}: o pe da gravacao continua na tela`, t.top + t.height <= 1920 * 1.03, String((t.top + t.height) / 1920))
+      confere(`${g.n} x${extra}: ele no meio`, perto((t.left + g.f.x * t.width) / 1080, 0.5, 0.03))
+    }
+  }
+  const colado = enquadrarSoEu({ x: 0.5, y: 0.5, alto: 0.5 }, { largura: 1080, altura: 1920 }, 9 / 16, 0.05)
+  const c = imagemNaCaixa(1080, 1920, 1080, 1920, colado)
+  confere('colado na camera: nao aproxima mais', colado.zoom <= 1.05 && c.top <= 0, JSON.stringify(colado))
+  const longe = enquadrarSoEu({ x: 0.5, y: 0.4, alto: 0.08 }, { largura: 1440, altura: 2560 }, 9 / 16, 0.05)
+  confere('gravado de longe: aproxima ate onde continua nitido', longe.zoom > 1.4 && longe.zoom * 0.75 * 1.07 <= 1.2, JSON.stringify(longe))
   confere('emendas coladas nao piscam zoom', cortesComZoom([2, 2.3, 5]).length === 2)
 }
 

@@ -678,3 +678,54 @@ export function enquadrarNaCaixa(
     tamanho >= 0.999 ? 0.5 : Math.min(1, Math.max(0, (centro - tamanho * lugar) / (1 - tamanho)))
   return { zoom: Math.round(zoom * 100) / 100, x: foco(face.x, w, 0.5), y: foco(face.y, h, alvo.y) }
 }
+
+/** Do alto da caixa do rosto ate o alto do cabelo, e do pe dela ate o queixo, em alturas do rosto (medido em 7 gravacoes dele). */
+const CABELO = 0.3
+const QUEIXO = 0.05
+/** Onde o cabelo fica: 10% do topo, no meio do caminho entre o plano aberto e o aproximado dos cortes. */
+const TOPO_DO_CABELO = 0.1
+/** O queixo para aqui: a legenda do "so eu" fica em 74% e a primeira linha dela comeca perto de 68%. */
+const PE_DO_QUEIXO = 0.67
+/** Ate quanto a gravacao pode ser esticada na tela: mais que isto ela amolece. */
+const ESTICA_NO_MAXIMO = 1.2
+/** O zoom que alterna nos cortes de um projeto novo (0,1 cortava a mao dele a cada emenda). */
+export const ZOOM_NOS_CORTES_NOVO = 0.05
+
+/**
+ * (2.33) O "SO EU" JA APROXIMADO. "Tem um espaco gigantesco inutilizado em cima
+ * de mim" (23/12), e no video seguinte "nao acha que esta com zoom demais?".
+ *
+ * As duas reclamacoes tem a mesma resposta: o MENOR zoom que tira o vazio de cima
+ * com o pe da gravacao ainda na tela. As maos e o microfone moram embaixo, entao
+ * nada deles se perde. O zoom dos cortes entra na conta (ele soma por cima), e a
+ * nitidez tambem. Nas gravacoes que ele aprovou a mao (1,15 e 1,25), da 1,15 e 1,24.
+ */
+export function enquadrarSoEu(
+  face: { x: number; y: number; alto: number },
+  fonte: { largura: number; altura: number },
+  aspecto: number,
+  zoomNosCortes: number,
+): EnquadramentoDoRosto {
+  const fonteAspecto = fonte.largura / fonte.altura
+  /** O alto da janela de recorte sem zoom, em fracao da imagem. */
+  const inteira = Math.min(1, fonteAspecto / aspecto)
+  const cabelo = Math.max(0, face.y - face.alto * (0.5 + CABELO))
+  const queixo = Math.min(1, face.y + face.alto * (0.5 + QUEIXO))
+  const margem = 0.5 - (0.5 - TOPO_DO_CABELO) / (1 + zoomNosCortes / 2 + 0.01)
+
+  // O video tem 1080 no lado menor. O zoom dos cortes e os 2% da camera somam por cima.
+  const tela = aspecto < 1 ? { w: 1080, h: 1080 / aspecto } : { w: 1080 * aspecto, h: 1080 }
+  const cobre = Math.max(tela.w / fonte.largura, tela.h / fonte.altura)
+  const nitido = Math.max(1, ESTICA_NO_MAXIMO / (cobre * (1 + zoomNosCortes + 0.02)))
+  const semVazio = (inteira * (1 - margem)) / Math.max(1 - cabelo, 0.05)
+  // Gravado de longe: aproxima ate o rosto ter um quinto da tela, mesmo que as maos saiam.
+  const deLonge = (0.2 * inteira) / Math.max(face.alto, 0.02)
+  const zoom = Math.floor(Math.min(nitido, Math.max(1, semVazio, deLonge)) * 100) / 100
+
+  const h = inteira / zoom
+  const w = (h * aspecto) / fonteAspecto
+  // Gravado colado na camera: o queixo manda, e o cabelo sobe.
+  const topo = Math.max(cabelo - margem * h, queixo - PE_DO_QUEIXO * h)
+  const foco = (de: number, tamanho: number): number => (tamanho >= 0.999 ? 0.5 : Math.min(1, Math.max(0, de / (1 - tamanho))))
+  return { zoom, x: foco(face.x - w / 2, w), y: foco(topo, h) }
+}
